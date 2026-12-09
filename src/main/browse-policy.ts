@@ -1,4 +1,4 @@
-import type { BrowseAction, BrowseJob } from '@shared/protocol'
+import type { BrowseAction, BrowseForm, BrowseJob } from '@shared/protocol'
 
 const LOCAL_SCHEMES = new Set(['data:', 'blob:', 'about:'])
 const WEB_SCHEMES = new Set(['http:', 'https:'])
@@ -42,3 +42,40 @@ export const SNAPSHOT_SCRIPT = `(() => {
   }))
   return { title: document.title, finalUrl: location.href, text, links, forms }
 })()`
+
+export interface Snapshot {
+  title: string
+  finalUrl: string
+  text: string
+  links: string[]
+  forms: BrowseForm[]
+}
+
+const TEXT_CHARS = 6000
+const SHORT_CHARS = 500
+const MAX_LINKS = 60
+const MAX_FORMS = 20
+const MAX_FIELDS = 30
+
+export function toSnapshot(raw: unknown): Snapshot {
+  const value = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
+  const list = (v: unknown, max: number) => (Array.isArray(v) ? v.slice(0, max) : [])
+  return {
+    title: str(value.title, SHORT_CHARS),
+    finalUrl: str(value.finalUrl, SHORT_CHARS * 4),
+    text: str(value.text, TEXT_CHARS),
+    links: list(value.links, MAX_LINKS).map((l) => str(l, SHORT_CHARS * 4)),
+    forms: list(value.forms, MAX_FORMS).map((f) => {
+      const form = typeof f === 'object' && f !== null ? (f as Record<string, unknown>) : {}
+      return {
+        action: str(form.action, SHORT_CHARS * 4),
+        method: str(form.method, 20),
+        fields: list(form.fields, MAX_FIELDS).map((field) => {
+          const entry = typeof field === 'object' && field !== null ? (field as Record<string, unknown>) : {}
+          return { name: str(entry.name, SHORT_CHARS), type: str(entry.type, 40) }
+        })
+      }
+    })
+  }
+}

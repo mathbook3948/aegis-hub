@@ -1,6 +1,7 @@
 import type { BrowseAction, BrowseResult } from '@shared/protocol'
 import { GuardError, type Guard } from '../guard/guard'
 import type { Browse } from '../browser'
+import { startHostProxy } from './host-proxy'
 
 export interface PlaywrightInput {
   url: string
@@ -31,19 +32,28 @@ export async function playwright(
     if (action.type === 'fill' && action.value.length > MAX_VALUE) throw new GuardError('the value is too long')
   }
   await guard.acquire(signal)
-  const allowance = Math.min(MAX_PAGE_REQUESTS, guard.requestsLeft + 1)
-  const result = await browse(
-    {
-      host: guard.policy.host,
-      url: url.href,
-      actions,
-      maxRequests: allowance,
-      allowWriteMethods: guard.policy.allowWriteMethods,
-      timeoutMs: Math.min(Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1000), MAX_TIMEOUT_MS)
-    },
-    signal
-  )
-  guard.charge(result.requests - 1)
-  const budgetExhausted = guard.requestsLeft === 0 && result.blocked.some((b) => b.includes('budget'))
-  return { ...result, budgetExhausted }
+  const proxy = await startHostProxy(guard.policy.host)
+  const reserved = guard.reserve(MAX_PAGE_REQUESTS - 1)
+  let spent = reserved
+  try {
+    const result = await browse(
+      {
+        host: guard.policy.host,
+        url: url.href,
+        actions,
+        maxRequests: reserved + 1,
+        allowWriteMethods: guard.policy.allowWriteMethods,
+        intervalMs: Math.ceil(60_000 / guard.policy.ratePerMin),
+        proxyPort: proxy.port,
+        timeoutMs: Math.min(Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1000), MAX_TIMEOUT_MS)
+      },
+      signal
+    )
+    spent = Math.min(reserved, Math.max(0, result.requests - 1))
+    const blocked = [...result.blocked, ...proxy.refused.map((r) => `${r}: refused by the proxy`)]
+    return { ...result, blocked, budgetExhausted: result.budgetHit && reserved < MAX_PAGE_REQUESTS - 1 }
+  } finally {
+    guard.refund(reserved - spent)
+    await proxy.close()
+  }
 }

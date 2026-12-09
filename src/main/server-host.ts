@@ -11,6 +11,7 @@ export class ServerHost {
   private stopping = false
   private readonly clients = new Set<WebContents>()
   private readonly browser = new Browser()
+  private generation = 0
 
   start(): void {
     this.stopping = false
@@ -20,12 +21,13 @@ export class ServerHost {
       env: { ...process.env, AEGIS_DB_PATH: join(app.getPath('userData'), 'aegis.db') }
     })
     this.child = child
+    const generation = ++this.generation
 
     child.on('message', (message: unknown) => {
       const answering = isSecretRequest(message)
         ? answerSecret(message)
         : isBrowseRequest(message)
-          ? this.browser.handle(message)
+          ? this.browser.handle(message, generation)
           : null
       void answering?.then((reply) => {
         if (reply && this.child === child) child.postMessage(reply)
@@ -34,6 +36,7 @@ export class ServerHost {
 
     child.on('exit', (code) => {
       this.child = null
+      this.browser.cancelGeneration(generation)
       if (this.stopping) return
       if (code === SERVER_FATAL_EXIT_CODE) {
         console.error('[main] server failed to start, not restarting')

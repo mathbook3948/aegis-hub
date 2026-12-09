@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { BrowseJob } from '@shared/protocol'
-import { actionScript, judgeRequest } from './browse-policy'
+import { actionScript, judgeRequest, toSnapshot } from './browse-policy'
 
 const job: BrowseJob = {
   host: 'app.example.com',
@@ -8,6 +8,8 @@ const job: BrowseJob = {
   actions: [],
   maxRequests: 3,
   allowWriteMethods: false,
+  intervalMs: 0,
+  proxyPort: 1,
   timeoutMs: 10_000
 }
 
@@ -45,5 +47,26 @@ describe('actionScript', () => {
     const script = actionScript({ type: 'fill', selector: `a'); alert(1); ('`, value: '"); x("' })
     expect(script).toContain(JSON.stringify(`a'); alert(1); ('`))
     expect(script).toContain(JSON.stringify('"); x("'))
+  })
+})
+
+describe('toSnapshot', () => {
+  test('keeps only the expected fields and cuts them to size', () => {
+    const snapshot = toSnapshot({
+      title: 'x'.repeat(10_000),
+      text: 42,
+      links: Array.from({ length: 500 }, () => 'https://app.example.com/'),
+      forms: [{ action: '/login', method: 'post', fields: [{ name: 'user', type: 'text', extra: 'drop' }] }],
+      evil: 'ignored'
+    })
+    expect(snapshot.title).toHaveLength(500)
+    expect(snapshot.text).toBe('')
+    expect(snapshot.links).toHaveLength(60)
+    expect(snapshot.forms).toEqual([{ action: '/login', method: 'post', fields: [{ name: 'user', type: 'text' }] }])
+    expect(snapshot).not.toHaveProperty('evil')
+  })
+
+  test('turns anything else into an empty snapshot', () => {
+    expect(toSnapshot('nope')).toEqual({ title: '', finalUrl: '', text: '', links: [], forms: [] })
   })
 })

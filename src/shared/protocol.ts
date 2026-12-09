@@ -44,6 +44,8 @@ export interface BrowseJob {
   actions: BrowseAction[]
   maxRequests: number
   allowWriteMethods: boolean
+  intervalMs: number
+  proxyPort: number
   timeoutMs: number
 }
 
@@ -63,6 +65,7 @@ export interface BrowseResult {
   console: string[]
   requests: number
   blocked: string[]
+  budgetHit: boolean
   actionErrors: string[]
   error: string | null
 }

@@ -23,6 +23,7 @@ function fakeBrowse(requests: number, jobs: BrowseJob[] = [], blocked: string[] 
       console: [],
       requests: Math.min(requests, job.maxRequests),
       blocked,
+      budgetHit: blocked.length > 0,
       actionErrors: [],
       error: null
     } satisfies BrowseResult
@@ -54,6 +55,15 @@ describe('playwright', () => {
     expect(jobs[0].maxRequests).toBe(5)
     expect(g.requestsUsed).toBe(5)
     expect(result.budgetExhausted).toBe(true)
+  })
+
+  test('keeps the whole reservation when the page fails part way', async () => {
+    const g = guard(20)
+    const failing: Browse = async () => {
+      throw new Error('the browser did not answer')
+    }
+    await expect(playwright({ url: 'https://app.example.com/' }, g, failing)).rejects.toThrow(/did not answer/)
+    expect(g.requestsUsed).toBe(20)
   })
 
   test('refuses too many actions and empty selectors', async () => {
