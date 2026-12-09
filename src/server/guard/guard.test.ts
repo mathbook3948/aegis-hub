@@ -63,6 +63,16 @@ describe('Guard.acquire', () => {
     expect(guard.requestsUsed).toBe(3)
   })
 
+  test('an abort ends the rate limit wait and does not spend the budget', async () => {
+    const guard = new Guard({ ...policy, ratePerMin: 1 })
+    await guard.acquire()
+    const controller = new AbortController()
+    const waiting = guard.acquire(controller.signal)
+    controller.abort(new Error('cancelled'))
+    await expect(waiting).rejects.toThrow('cancelled')
+    expect(guard.requestsUsed).toBe(1)
+  })
+
   test('serializes concurrent callers', async () => {
     const clock = fakeClock()
     const guard = new Guard({ ...policy, ratePerMin: 30 }, clock)

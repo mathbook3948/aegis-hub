@@ -17,7 +17,10 @@ export function useTargets() {
     () =>
       server
         .call('target.list')
-        .then(setTargets)
+        .then((list) => {
+          setTargets(list)
+          setError('')
+        })
         .catch((e: Error) => setError(e.message)),
     []
   )

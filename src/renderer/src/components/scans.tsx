@@ -69,6 +69,8 @@ export function Scans({ targets }: { targets: Target[] }) {
             onChange={(e) => {
               setTargetId(Number(e.target.value))
               setSelected(null)
+              setScans([])
+              setDetail(null)
             }}
           >
             {targets.map((t) => (
