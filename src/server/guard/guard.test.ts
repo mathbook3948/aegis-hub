@@ -42,6 +42,23 @@ describe('Guard.check', () => {
     expect(new Guard({ ...policy, allowWriteMethods: true }).check('https://app.example.com/', 'DELETE')).toBeTruthy()
   })
 
+  test('blocks excluded paths and everything under them, however they are spelled', () => {
+    const fenced = new Guard({ ...policy, excludedPaths: ['/logout', '/admin/delete/'] })
+    for (const url of [
+      'https://app.example.com/logout',
+      'https://app.example.com/logout/now',
+      'https://app.example.com/LOGOUT',
+      'https://app.example.com//logout',
+      'https://app.example.com/%6cogout',
+      'https://app.example.com/x/../logout',
+      'https://app.example.com/admin/delete/7'
+    ]) {
+      expect(() => fenced.check(url, 'GET'), url).toThrow(/excluded/)
+    }
+    expect(fenced.check('https://app.example.com/logouts', 'GET')).toBeTruthy()
+    expect(fenced.check('https://app.example.com/admin/deleted', 'GET')).toBeTruthy()
+  })
+
   test('blocks methods outside the known set', () => {
     expect(() => guard.check('https://app.example.com/', 'TRACE')).toThrow(/not allowed/)
   })

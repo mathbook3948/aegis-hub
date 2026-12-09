@@ -117,6 +117,24 @@ describe('targets', () => {
   })
 })
 
+describe('target settings', () => {
+  test('updates limits, excluded paths and the note, and validates them', async () => {
+    const h = handlers()
+    const target = await h['target.create']({ kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    const base = { id: target.id, ratePerMin: 30, maxRequestsPerScan: 200, allowWriteMethods: true, note: ' staging ' }
+    const updated = await h['target.update']({ ...base, excludedPaths: [' /logout ', '', '/logout', '/admin/delete'] })
+    expect(updated).toMatchObject({ ...base, note: 'staging', excludedPaths: ['/logout', '/admin/delete'] })
+    expect((await h['target.list']())[0]).toEqual(updated)
+    await expect(h['target.update']({ ...base, ratePerMin: 0, excludedPaths: [] })).rejects.toThrow(/from 1 to 600/)
+    await expect(h['target.update']({ ...base, maxRequestsPerScan: 1.5, excludedPaths: [] })).rejects.toThrow(
+      /whole number/
+    )
+    await expect(h['target.update']({ ...base, excludedPaths: ['logout'] })).rejects.toThrow(/start with \//)
+    await expect(h['target.update']({ ...base, id: 999, excludedPaths: [] })).rejects.toThrow(/does not exist/)
+    expect(await h['target.assets']({ id: target.id })).toEqual({ ports: [], urls: [], tls: [] })
+  })
+})
+
 describe('llm connections', () => {
   const draft = (patch: Partial<LlmConnectionDraft> = {}): LlmConnectionDraft => ({
     name: '',

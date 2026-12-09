@@ -9,6 +9,7 @@ import {
 import type { ScanStatus } from '@shared/api'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { checklists } from '../checklists'
+import { listAssets } from '../assets'
 import { openDatabase, type AegisDb } from '../db'
 import { createTarget, getTarget } from '../targets'
 import { ScanRunner } from './runner'
@@ -278,6 +279,8 @@ describe('ScanRunner', () => {
     await r.idle()
     expect(probed).toEqual(['app.example.com:22', 'app.example.com:6379'])
     expect(r.store.countAttempts(scan.id)).toBe(1)
+    expect(listAssets(db, target.id).ports).toMatchObject([{ scanId: scan.id, detail: { port: 6379 } }])
+    expect(r.store.listScans(target.id)[0]?.stats).toMatchObject({ attempts: 1, intentsDone: checklists.length })
   })
 
   test('fails scans left running by a previous process', () => {

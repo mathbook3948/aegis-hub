@@ -1,8 +1,8 @@
-import type { Finding, Scan, Target } from '@shared/api'
+import type { Finding, ScanSummary, Target } from '@shared/api'
 import { server } from './server'
 
 export interface ScanRow {
-  scan: Scan
+  scan: ScanSummary
   target: Target
 }
 

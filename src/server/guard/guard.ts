@@ -10,6 +10,7 @@ export interface GuardPolicy {
   ratePerMin: number
   maxRequests: number
   allowWriteMethods: boolean
+  excludedPaths?: string[]
 }
 
 export interface Clock {
@@ -63,6 +64,8 @@ export class Guard {
     if (url.hostname !== this.policy.host) {
       throw new GuardError(message('guard.host_denied', { host: url.hostname, target: this.policy.host }))
     }
+    const excluded = this.policy.excludedPaths?.find((path) => isUnder(url.pathname, path))
+    if (excluded) throw new GuardError(message('guard.path_excluded', { path: url.pathname }))
     const method = rawMethod.toUpperCase()
     if (WRITE_METHODS.has(method)) {
       if (!this.policy.allowWriteMethods) throw new GuardError(message('guard.method_disabled', { method }))
@@ -92,5 +95,20 @@ export class Guard {
     signal?.throwIfAborted()
     this.used += 1
     this.nextAt = this.clock.now() + Math.ceil(60_000 / this.policy.ratePerMin)
+  }
+}
+
+function isUnder(pathname: string, prefix: string): boolean {
+  const path = safeDecode(pathname).toLowerCase()
+  const rule = prefix.toLowerCase()
+  if (rule.endsWith('/')) return path.startsWith(rule)
+  return path === rule || path.startsWith(`${rule}/`)
+}
+
+function safeDecode(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname).replace(/\/{2,}/g, '/')
+  } catch {
+    return pathname
   }
 }

@@ -1,5 +1,6 @@
 import type {
   AppMessage,
+  AssetKind,
   EdgeRel,
   NodeKind,
   Scan,
@@ -7,7 +8,10 @@ import type {
   ScanDetail,
   ScanEdge,
   ScanNode,
-  ScanStatus
+  ScanStats,
+  ScanStatus,
+  ScanSummary,
+  Severity
 } from '@shared/api'
 import type { AegisDb } from '../db'
 import { AppError } from '@shared/i18n/errors'
@@ -92,9 +96,49 @@ export class ScanStore {
     return toScan(row as unknown as ScanRow)
   }
 
-  listScans(targetId: number): Scan[] {
+  listScans(targetId: number): ScanSummary[] {
     const rows = this.db.prepare('SELECT * FROM scan WHERE target_id = ? ORDER BY id DESC').all(targetId)
-    return rows.map((row) => toScan(row as unknown as ScanRow))
+    const stats = this.statsByScan(targetId)
+    return rows.map((row) => {
+      const scan = toScan(row as unknown as ScanRow)
+      return { ...scan, stats: stats.get(scan.id) ?? emptyStats() }
+    })
+  }
+
+  private statsByScan(targetId: number): Map<number, ScanStats> {
+    const out = new Map<number, ScanStats>()
+    const get = (id: number) => {
+      let s = out.get(id)
+      if (!s) {
+        s = emptyStats()
+        out.set(id, s)
+      }
+      return s
+    }
+    const nodes = this.db
+      .prepare(
+        `SELECT n.scan_id, n.kind, n.state, json_extract(n.payload_json, '$.severity') AS severity
+         FROM node n JOIN scan s ON s.id = n.scan_id
+         WHERE s.target_id = ? AND n.kind IN ('intent', 'finding')`
+      )
+      .all(targetId) as { scan_id: number; kind: string; state: string; severity: unknown }[]
+    for (const n of nodes) {
+      const s = get(n.scan_id)
+      if (n.kind === 'intent') {
+        s.intentsTotal += 1
+        if (n.state === 'done' || n.state === 'blocked') s.intentsDone += 1
+      } else if (n.state === 'confirmed') {
+        const severity = SEVERITY_KEYS.includes(n.severity as Severity) ? (n.severity as Severity) : 'info'
+        s.findings[severity] += 1
+      }
+    }
+    const attempts = this.db
+      .prepare(
+        'SELECT a.scan_id, COUNT(*) AS n FROM attempt a JOIN scan s ON s.id = a.scan_id WHERE s.target_id = ? GROUP BY a.scan_id'
+      )
+      .all(targetId) as { scan_id: number; n: number }[]
+    for (const a of attempts) get(a.scan_id).attempts = a.n
+    return out
   }
 
   markRunning(id: number): void {
@@ -186,6 +230,20 @@ export class ScanStore {
       })
   }
 
+  recordAsset(scanId: number, kind: AssetKind, key: string, detail: object): void {
+    this.db
+      .prepare(
+        `INSERT INTO asset (target_id, scan_id, kind, key, detail_json)
+         SELECT s.target_id, s.id, ?, ?, ? FROM scan s
+         WHERE s.id = ? AND (SELECT COUNT(*) FROM asset a WHERE a.target_id = s.target_id) < ?
+         ON CONFLICT(target_id, kind, key) DO UPDATE SET
+           scan_id = excluded.scan_id,
+           detail_json = excluded.detail_json,
+           last_seen_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+      )
+      .run(kind, key.slice(0, MAX_ASSET_KEY), JSON.stringify(detail), scanId, MAX_ASSETS_PER_TARGET)
+  }
+
   countAttempts(scanId: number): number {
     const row = this.db.prepare('SELECT COUNT(*) AS n FROM attempt WHERE scan_id = ?').get(scanId) as { n: number }
     return row.n
@@ -209,6 +267,20 @@ export class ScanStore {
     return { scan, nodes, edges }
   }
 }
+
+const SEVERITY_KEYS: Severity[] = ['critical', 'high', 'medium', 'low', 'info']
+
+function emptyStats(): ScanStats {
+  return {
+    intentsDone: 0,
+    intentsTotal: 0,
+    findings: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+    attempts: 0
+  }
+}
+
+const MAX_ASSETS_PER_TARGET = 2000
+const MAX_ASSET_KEY = 1000
 
 interface AttemptRow {
   id: number

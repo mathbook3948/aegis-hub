@@ -29,6 +29,12 @@ export const codesEn: MessageCatalog = {
   'scan.time_limit': () => 'The scan time limit was reached.',
   'scan.max_turns': ({ turns }) => `Stopped after ${turns} turns.`,
   'scan.no_finish': () => 'The agent stopped without calling finish.',
+  'target.bad_number': ({ field, min, max }) =>
+    `${field === 'rate_per_min' ? 'Requests per minute' : 'Requests per scan'} must be a whole number from ${min} to ${max}.`,
+  'target.bad_path': ({ path }) => `Excluded paths must start with / and have no spaces: ${path}`,
+  'target.too_many_paths': ({ max }) => `No more than ${max} excluded paths.`,
+  'target.note_too_long': ({ max }) => `The note can be at most ${max} characters.`,
+  'guard.path_excluded': ({ path }) => `The path ${path} is excluded for this target.`,
   'finding.not_found': ({ id }) => `Finding ${id} does not exist.`,
   'guard.bad_url': ({ url }) => `Not a valid URL: ${url}`,
   'guard.protocol': ({ protocol }) => `Protocol ${protocol} is not allowed.`,

@@ -23,7 +23,59 @@ export interface Target {
   ratePerMin: number
   maxRequestsPerScan: number
   allowWriteMethods: boolean
+  excludedPaths: string[]
+  note: string
   createdAt: string
+}
+
+export interface TargetSettings {
+  id: number
+  ratePerMin: number
+  maxRequestsPerScan: number
+  allowWriteMethods: boolean
+  excludedPaths: string[]
+  note: string
+}
+
+export type AssetKind = 'port' | 'url' | 'tls'
+
+export interface PortAsset {
+  port: number
+  banner: string
+}
+
+export interface UrlAsset {
+  url: string
+  method: string
+  status: number | null
+  tool: 'curl' | 'playwright'
+}
+
+export interface TlsAsset {
+  port: number
+  versions: string[]
+  protocol: string | null
+  cipher: string | null
+  subject: string | null
+  issuer: string | null
+  validTo: string | null
+  daysLeft: number | null
+  selfSigned: boolean | null
+  authorized: boolean | null
+}
+
+export interface Asset<D> {
+  id: number
+  scanId: number | null
+  firstSeenAt: string
+  lastSeenAt: string
+  detail: D
+}
+
+export interface TargetAssets {
+  ports: Asset<PortAsset>[]
+  urls: Asset<UrlAsset>[]
+  tls: Asset<TlsAsset>[]
 }
 
 export interface NewTarget {
@@ -111,6 +163,17 @@ export interface ScanAttempt {
   createdAt: string
 }
 
+export interface ScanStats {
+  intentsDone: number
+  intentsTotal: number
+  findings: Record<Severity, number>
+  attempts: number
+}
+
+export interface ScanSummary extends Scan {
+  stats: ScanStats
+}
+
 export interface ScanDetail {
   scan: Scan
   nodes: ScanNode[]
@@ -189,9 +252,11 @@ export interface ServerMethods {
   'target.create': { params: NewTarget; result: Target }
   'target.remove': { params: { id: number }; result: { removed: boolean } }
   'target.test': { params: { id: number }; result: CurlResult }
+  'target.update': { params: TargetSettings; result: Target }
+  'target.assets': { params: { id: number }; result: TargetAssets }
   'scan.start': { params: { targetId: number }; result: Scan }
   'scan.cancel': { params: { scanId: number }; result: { cancelled: boolean } }
-  'scan.list': { params: { targetId: number }; result: Scan[] }
+  'scan.list': { params: { targetId: number }; result: ScanSummary[] }
   'scan.get': { params: { scanId: number }; result: ScanDetail }
   'scan.attempts': { params: { scanId: number; nodeId: number }; result: ScanAttempt[] }
   'scan.report': { params: { scanId: number; locale?: Locale }; result: ScanReport }
