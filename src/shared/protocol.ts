@@ -39,7 +39,7 @@ export type SecretRequest =
 
 export type SecretReply =
   | { type: 'secret'; id: number; ok: true; text: string; reencrypt?: boolean }
-  | { type: 'secret'; id: number; ok: false; error: string }
+  | { type: 'secret'; id: number; ok: false; error: string; unavailable?: boolean }
 
 export const SERVER_FATAL_EXIT_CODE = 78
 

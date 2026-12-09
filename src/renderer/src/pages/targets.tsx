@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useState } from 'react'
 import { ArrowLeft, Play, Plus, Search, Trash2, Wifi } from 'lucide-react'
 import type { Target, TargetKind } from '@shared/api'
+import { message } from '@shared/i18n/messages'
 import {
   EmptyRow,
   ErrorText,
@@ -235,7 +236,7 @@ function TestDetail({ state }: { state: TestState | undefined }) {
 }
 
 function TargetView({ targetId, navigate }: { targetId: number; navigate: Navigate }) {
-  const { t, time } = useI18n()
+  const { t, time, say } = useI18n()
   const targets = useQuery(loadTargets)
   const loadScans = useCallback(() => server.call('scan.list', { targetId }), [targetId])
   const loadFindings = useCallback(() => server.call('finding.list', { targetId }), [targetId])
@@ -246,6 +247,7 @@ function TargetView({ targetId, navigate }: { targetId: number; navigate: Naviga
   const actions = useTargetActions(navigate, back)
   const target = targets.data?.find((item) => item.id === targetId)
   const open = (findings.data ?? []).filter(isOpen)
+  const missing = targets.data !== null && target === undefined
 
   return (
     <>
@@ -254,7 +256,7 @@ function TargetView({ targetId, navigate }: { targetId: number; navigate: Naviga
         {t.targets.allTargets}
       </Button>
       <PageHeader
-        title={target?.value ?? t.scans.loading}
+        title={target?.value ?? (missing ? say(message('target.not_found', { id: targetId })) : t.scans.loading)}
         description={t.targets.description}
         actions={
           target && (

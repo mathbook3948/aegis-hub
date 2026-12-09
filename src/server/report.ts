@@ -108,7 +108,10 @@ function findingLines(f: Finding, ui: Messages): string[] {
 
 function outcomeLine(intent: ScanNode, say: (m: AppMessage) => string): string {
   const outcome = intent.payload.outcome as IntentOutcome | undefined
-  if (!outcome) return ''
+  if (!outcome) {
+    const legacy = /\n\n(?:Result|Stopped): ([^\n]*)$/.exec(intent.detail)
+    return legacy ? ` (${inline(legacy[1])})` : ''
+  }
   return ` (${inline(outcome.kind === 'finished' ? outcome.summary : say(outcome.reason))})`
 }
 

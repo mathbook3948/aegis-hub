@@ -9,7 +9,7 @@ import {
 import { CUSTOM_PROVIDER, type LlmCheck, type LlmCheckRequest, type LlmSettings } from '@shared/api'
 import type { AegisDb } from './db'
 import { SecretTimeoutError, type Secrets } from './secrets'
-import { AppError, toAppMessage } from '@shared/i18n/errors'
+import { AppError } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
 
 const DEFAULT_PROVIDER = 'anthropic'
@@ -126,7 +126,11 @@ export async function checkLlm(db: AegisDb, secrets: Secrets, request: LlmCheckR
     }
     return { ok: true, ms: Date.now() - started }
   } catch (error) {
-    return { ok: false, error: toAppMessage(error) }
+    if (error instanceof AppError) return { ok: false, error: error.detail }
+    return {
+      ok: false,
+      error: message('llm.check_failed', { detail: error instanceof Error ? error.message : String(error) })
+    }
   }
 }
 
