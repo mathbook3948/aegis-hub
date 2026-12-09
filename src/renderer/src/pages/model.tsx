@@ -61,17 +61,13 @@ export function ModelSettings() {
     }
   }
 
-  const pickProvider = async (provider: string) => {
-    setNotice({ kind: 'idle' })
-    setError('')
-    const request = ++latest.current
-    try {
+  const pickProvider = (provider: string) =>
+    run(async () => {
+      setNotice({ kind: 'idle' })
+      const request = ++latest.current
       const next = await server.call('llm.get', { provider })
       if (request === latest.current) show(next)
-    } catch (e) {
-      if (request === latest.current) setError((e as Error).message)
-    }
-  }
+    })
 
   const save = () =>
     run(async () => {
