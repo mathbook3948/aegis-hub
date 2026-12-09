@@ -2,7 +2,8 @@ import { fauxAssistantMessage, fauxToolCall, registerFauxProvider } from '@mario
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { checklists } from './checklists'
 import { openDatabase, type AegisDb } from './db'
-import { getFinding, listFindings, setFindingState } from './findings'
+import { csvCell, exportFindings } from './finding-export'
+import { getFinding, listFindings, updateFinding } from './findings'
 import { buildReport } from './report'
 import { ScanRunner } from './scan/runner'
 import { createTarget } from './targets'
@@ -75,12 +76,75 @@ describe('findings', () => {
     expect(list[0]).toMatchObject({ category: 'A01', evidence: finding.evidence, state: 'confirmed', retest: null })
   })
 
-  test('a finding can be dismissed and restored', async () => {
+  test('a finding moves through its statuses and keeps its own severity', async () => {
     const r = runner()
     await scanWithFinding(r)
     const [first] = listFindings(db)
-    expect(setFindingState(db, first.id, 'dismissed').state).toBe('dismissed')
-    expect(setFindingState(db, first.id, 'confirmed').state).toBe('confirmed')
+    expect(first).toMatchObject({
+      status: 'open',
+      severity: 'high',
+      originalSeverity: 'high',
+      note: '',
+      updatedAt: null
+    })
+    expect(updateFinding(db, { findingId: first.id, status: 'false_positive' })).toMatchObject({
+      status: 'false_positive',
+      state: 'dismissed'
+    })
+    const changed = updateFinding(db, {
+      findingId: first.id,
+      status: 'in_progress',
+      severity: 'critical',
+      note: ' owner: ops '
+    })
+    expect(changed).toMatchObject({
+      status: 'in_progress',
+      state: 'confirmed',
+      severity: 'critical',
+      originalSeverity: 'high',
+      note: 'owner: ops'
+    })
+    expect(updateFinding(db, { findingId: first.id, status: 'fixed' })).toMatchObject({
+      status: 'fixed',
+      severity: 'critical',
+      note: 'owner: ops'
+    })
+    expect(updateFinding(db, { findingId: first.id, severity: null }).severity).toBe('high')
+    expect(() => updateFinding(db, { findingId: first.id, status: 'gone' as never })).toThrow(/not a finding status/)
+    expect(() => updateFinding(db, { findingId: first.id, severity: 'huge' as never })).toThrow(/not a severity/)
+    expect(() => updateFinding(db, { findingId: 999, status: 'fixed' })).toThrow(/does not exist/)
+  })
+
+  test('findings export as JSON, CSV and Markdown', async () => {
+    const r = runner()
+    const { target } = await scanWithFinding(r)
+    const [first] = listFindings(db)
+    updateFinding(db, { findingId: first.id, note: '=HYPERLINK("http://x")' })
+    const now = new Date('2026-12-10T00:00:00.000Z')
+    const json = exportFindings(db, 'json', target.id, 'en', now)
+    expect(json).toMatchObject({ fileName: 'aegis-findings-app.example.com-2026-12-10.json', mime: 'application/json' })
+    expect(JSON.parse(json.content)[0]).toMatchObject({ id: first.id, status: 'open', severity: 'high' })
+    const csv = exportFindings(db, 'csv', undefined, 'en', now).content
+    expect(csv.startsWith('\uFEFFid,target,title')).toBe(true)
+    expect(csv).toContain('"\'=HYPERLINK(""http://x"")"')
+    const md = exportFindings(db, 'md', target.id, 'ko', now).content
+    expect(md).toContain('# Aegis Hub 취약점: app.example.com')
+    expect(md).toContain('- 상태: 미해결')
+  })
+
+  test('CSV cells cannot start a formula', () => {
+    expect(csvCell('plain')).toBe('plain')
+    expect(csvCell('-1+2')).toBe('"\'-1+2"')
+    expect(csvCell('@SUM(A1)')).toBe('"\'@SUM(A1)"')
+    expect(csvCell('a,b')).toBe('"a,b"')
+    expect(csvCell(' =1+1')).toBe(`"' =1+1"`)
+    expect(csvCell('"=cmd"')).toBe(`"'""=cmd"""`)
+    expect(csvCell('＝SUM(A1)')).toBe(`"'＝SUM(A1)"`)
+  })
+
+  test('export rejects an unknown format and falls back to English', () => {
+    expect(() => exportFindings(db, 'xml' as never)).toThrow()
+    expect(exportFindings(db, 'md', undefined, 'fr' as never).content).toContain('Findings')
   })
 
   test('a retest that finds the issue again marks it still present', async () => {
@@ -161,7 +225,7 @@ describe('findings', () => {
     const scan = await r.start(target)
     await r.idle()
     const [only] = listFindings(db)
-    setFindingState(db, only.id, 'dismissed')
+    updateFinding(db, { findingId: only.id, status: 'false_positive' })
     const { markdown } = buildReport(db, r.store, scan.id)
     expect(markdown).toContain('No findings.')
     expect(markdown).toContain('## Dismissed findings')

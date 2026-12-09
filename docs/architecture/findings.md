@@ -10,7 +10,13 @@
 
 - Findings 화면은 모든 대상의 finding을 심각도 순으로 모아 보여 준다.
 - finding의 근거는 그 finding을 proves로 가리키는 fact의 내용이다.
-- 사용자는 finding을 dismissed로 숨기거나 다시 confirmed로 되돌릴 수 있다.
+- 사용자가 정하는 finding 상태는 open, in_progress, fixed, accepted, false_positive 다섯 가지이고 `finding_triage` 테이블에 둔다.
+- open과 in_progress는 미해결로 세고, 재점검에서 fixed가 나오면 미해결에서 뺀다.
+- false_positive로 바꾸면 그래프의 finding 노드를 dismissed로, 다른 상태로 바꾸면 confirmed로 맞춘다.
+- 사용자가 심각도를 바꾸면 덮어쓴 값만 저장하고, 에이전트가 매긴 원래 심각도는 노드에 그대로 둔다.
+- finding마다 메모를 4000자까지 남길 수 있다.
+- finding 목록은 Markdown, CSV, JSON으로 내보낼 수 있고, 대상 하나로 좁힐 수 있다.
+- CSV는 Excel이 UTF-8로 읽도록 BOM을 붙이고, `=`, `+`, `-`, `@`, 탭, CR로 시작하는 칸은 앞에 작은따옴표를 붙여 수식으로 실행되지 않게 한다.
 - 재점검은 finding 하나만 다시 확인하는 별도 스캔이고, scan의 retest_of가 원래 finding을 가리킨다.
 - 재점검 스캔은 그 finding의 근거 요청만 되풀이하는 intent 하나로 시작하고 planner를 돌리지 않는다.
 - 재점검 결과는 저장하지 않고 가장 최근 재점검 스캔의 상태와 그 스캔의 finding 수로 정한다.
@@ -29,3 +35,4 @@
 
 - PDF나 HTML 같은 다른 보고서 형식
 - 여러 스캔을 묶은 대상 단위 보고서
+- 재점검에서 fixed가 나왔을 때 상태를 자동으로 fixed로 바꿀지 여부

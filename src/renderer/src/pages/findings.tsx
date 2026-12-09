@@ -1,10 +1,13 @@
-import { Fragment, useState } from 'react'
-import { AlertTriangle, Bug, ChevronRight, Info, RotateCcw, Search, ShieldAlert } from 'lucide-react'
-import type { Finding, Severity } from '@shared/api'
+import { type ReactNode, useCallback, useState } from 'react'
+import { AlertTriangle, ArrowLeft, Bug, Download, Info, RotateCcw, Search, ShieldAlert } from 'lucide-react'
+import { type ExportFormat, FINDING_STATUSES, type Finding, type FindingStatus, type Severity } from '@shared/api'
+import { message } from '@shared/i18n/messages'
 import {
   EmptyRow,
   ErrorText,
-  FindingStatus,
+  FindingStatus as FindingStatusBadge,
+  FormRow,
+  FormSection,
   LinkRow,
   PageHeader,
   Panel,
@@ -17,31 +20,57 @@ import {
 import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
+import { Textarea } from '@renderer/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
-import { useI18n } from '@renderer/i18n'
-import { isOpen, loadFindings } from '@renderer/lib/data'
+import { type Locale, useI18n } from '@renderer/i18n'
+import { isOpen, loadFindings, loadTargets } from '@renderer/lib/data'
 import { useQuery } from '@renderer/lib/hooks'
+import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
-import { cn } from '@renderer/lib/utils'
 
-type StateFilter = Finding['state'] | 'all'
+type StatusFilter = FindingStatus | 'unresolved' | 'all'
 
-export function Findings() {
-  const { t } = useI18n()
+const FORMATS: { format: ExportFormat; label: string }[] = [
+  { format: 'md', label: 'Markdown' },
+  { format: 'csv', label: 'CSV' },
+  { format: 'json', label: 'JSON' }
+]
+
+export function Findings({ findingId, navigate }: { findingId: number | null; navigate: Navigate }) {
+  return findingId === null ? (
+    <FindingList navigate={navigate} />
+  ) : (
+    <FindingView findingId={findingId} navigate={navigate} />
+  )
+}
+
+async function download(format: ExportFormat, targetId: number | undefined, locale: Locale): Promise<void> {
+  const file = await server.call('finding.export', { format, targetId, locale })
+  const url = URL.createObjectURL(new Blob([file.content], { type: file.mime }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = file.fileName
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function FindingList({ navigate }: { navigate: Navigate }) {
+  const { t, time, locale } = useI18n()
   const findings = useQuery(loadFindings, 'scan.updated')
-  const [open, setOpen] = useState<number | null>(null)
+  const targets = useQuery(loadTargets)
   const [query, setQuery] = useState('')
   const [severity, setSeverity] = useState<Severity | 'all'>('all')
-  const [state, setState] = useState<StateFilter>('confirmed')
+  const [status, setStatus] = useState<StatusFilter>('unresolved')
+  const [targetId, setTargetId] = useState('all')
   const [busy, setBusy] = useState<number | null>(null)
   const [error, setError] = useState<unknown>(null)
 
-  const act = async (id: number, work: () => Promise<unknown>) => {
+  const retest = async (id: number) => {
     setError(null)
     setBusy(id)
     try {
-      await work()
-      await findings.reload()
+      const scan = await server.call('finding.retest', { findingId: id })
+      navigate({ page: 'scans', scanId: scan.id })
     } catch (e) {
       setError(e)
     } finally {
@@ -55,14 +84,30 @@ export function Findings() {
   const needle = query.trim().toLowerCase()
   const visible = all.filter(
     (f) =>
-      (state === 'all' || f.state === state) &&
+      (status === 'all' || (status === 'unresolved' ? isOpen(f) : f.status === status)) &&
       (severity === 'all' || f.severity === severity) &&
-      (!needle || `${f.title} ${f.detail} ${f.target} ${f.category}`.toLowerCase().includes(needle))
+      (targetId === 'all' || String(f.targetId) === targetId) &&
+      (!needle || `${f.title} ${f.detail} ${f.target} ${f.category} ${f.note}`.toLowerCase().includes(needle))
   )
+  const scope = targetId === 'all' ? undefined : Number(targetId)
 
   return (
     <>
-      <PageHeader title={t.nav.findings} description={t.findings.description} />
+      <PageHeader
+        title={t.nav.findings}
+        description={t.findings.description}
+        actions={FORMATS.map(({ format, label }) => (
+          <Button
+            key={format}
+            variant="outline"
+            onClick={() => download(format, scope, locale).catch(setError)}
+            aria-label={t.findings.exportAs(label)}
+          >
+            <Download />
+            {label}
+          </Button>
+        ))}
+      />
       <div className="mb-6 grid grid-cols-5 gap-3">
         <StatCard label={t.findings.open} value={unresolved.length} icon={Bug} />
         <StatCard label={t.severity.critical} value={bySeverity('critical')} icon={ShieldAlert} tone="danger" />
@@ -70,10 +115,10 @@ export function Findings() {
         <StatCard label={t.severity.medium} value={bySeverity('medium')} icon={AlertTriangle} tone="warning" />
         <StatCard label={t.severity.low} value={bySeverity('low')} icon={Info} tone="info" />
       </div>
-      <ErrorText error={error ?? findings.error} />
+      <ErrorText error={error ?? findings.error ?? targets.error} />
       <Panel>
         <div className="flex flex-wrap items-center gap-3 border-b p-3">
-          <div className="relative w-72">
+          <div className="relative w-64">
             <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label={t.findings.search}
@@ -101,22 +146,31 @@ export function Findings() {
           </ToggleGroup>
           <SelectField
             label={t.findings.status}
-            value={state}
+            value={status}
             options={[
-              { value: 'confirmed', label: t.findings.state.confirmed },
-              { value: 'dismissed', label: t.findings.state.dismissed },
-              { value: 'all', label: t.common.allStatuses }
+              { value: 'unresolved' as const, label: t.findings.unresolved },
+              ...FINDING_STATUSES.map((value) => ({ value, label: t.findings.statusValue[value] })),
+              { value: 'all' as const, label: t.common.allStatuses }
             ]}
-            onChange={setState}
+            onChange={setStatus}
             className="w-36"
+          />
+          <SelectField
+            label={t.findings.targetFilter}
+            value={targetId}
+            options={[
+              { value: 'all', label: t.findings.allTargets },
+              ...(targets.data ?? []).map((target) => ({ value: String(target.id), label: target.value }))
+            ]}
+            onChange={setTargetId}
+            className="w-56"
           />
           <span className="text-xs text-muted-foreground">{t.common.count(visible.length, all.length)}</span>
         </div>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-8 pl-4" />
-              <TableHead>{t.findings.severity}</TableHead>
+              <TableHead className="pl-4">{t.findings.severity}</TableHead>
               <TableHead className="w-full">{t.findings.finding}</TableHead>
               <TableHead className="hidden lg:table-cell">{t.findings.target}</TableHead>
               <TableHead>{t.findings.statusColumn}</TableHead>
@@ -126,20 +180,48 @@ export function Findings() {
           </TableHeader>
           <TableBody>
             {visible.length === 0 ? (
-              <EmptyRow colSpan={7} text={all.length === 0 ? t.findings.empty : t.findings.noMatch} />
+              <EmptyRow colSpan={6} text={all.length === 0 ? t.findings.empty : t.findings.noMatch} />
             ) : (
               visible.map((f) => (
-                <FindingRow
+                <LinkRow
                   key={f.id}
-                  finding={f}
-                  open={open === f.id}
-                  toggle={() => setOpen(open === f.id ? null : f.id)}
-                  busy={busy === f.id}
-                  retest={() => act(f.id, () => server.call('finding.retest', { findingId: f.id }))}
-                  setState={(next) =>
-                    act(f.id, () => server.call('finding.setState', { findingId: f.id, state: next }))
-                  }
-                />
+                  open={() => navigate({ page: 'findings', findingId: f.id })}
+                  label={t.findings.detailsLabel(f.title)}
+                >
+                  <TableCell className="pl-4">
+                    <SeverityBadge severity={f.severity} />
+                  </TableCell>
+                  <TableCell className="max-w-0">
+                    <div className="truncate font-medium" title={f.title}>
+                      {f.title}
+                    </div>
+                    <div className="truncate text-xs text-muted-foreground">
+                      {f.category && `${f.category}, `}
+                      {f.detail}
+                    </div>
+                  </TableCell>
+                  <TableCell className="hidden lg:table-cell">
+                    <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">{f.target}</span>
+                  </TableCell>
+                  <TableCell>
+                    <FindingStatusBadge finding={f} />
+                  </TableCell>
+                  <TableCell className="hidden text-xs text-muted-foreground tabular-nums xl:table-cell">
+                    {time(f.createdAt)}
+                  </TableCell>
+                  <RowActions>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy === f.id || f.retest?.outcome === 'running'}
+                      aria-label={t.findings.retestLabel(f.title)}
+                      onClick={() => void retest(f.id)}
+                    >
+                      <RotateCcw />
+                      {t.findings.retest}
+                    </Button>
+                  </RowActions>
+                </LinkRow>
               ))
             )}
           </TableBody>
@@ -149,81 +231,193 @@ export function Findings() {
   )
 }
 
-function FindingRow({
-  finding,
-  open,
-  toggle,
-  busy,
-  retest,
-  setState
-}: {
-  finding: Finding
-  open: boolean
-  toggle: () => void
-  busy: boolean
-  retest: () => void
-  setState: (state: Finding['state']) => void
-}) {
-  const { t, time } = useI18n()
-  const dismissed = finding.state === 'dismissed'
-  const toggleAction = dismissed ? t.findings.restore : t.findings.dismiss
+function FindingView({ findingId, navigate }: { findingId: number; navigate: Navigate }) {
+  const { t, time, say } = useI18n()
+  const load = useCallback(() => server.call('finding.get', { findingId }), [findingId])
+  const finding = useQuery(load, 'scan.updated')
+  const [error, setError] = useState<unknown>(null)
+  const f = finding.data
+  const back = () => navigate({ page: 'findings', findingId: null })
+
+  const retest = async () => {
+    setError(null)
+    try {
+      const scan = await server.call('finding.retest', { findingId })
+      navigate({ page: 'scans', scanId: scan.id })
+    } catch (e) {
+      setError(e)
+    }
+  }
+
   return (
-    <Fragment>
-      <LinkRow open={toggle} selected={open} label={t.findings.detailsLabel(finding.title)}>
-        <TableCell className="pl-4">
-          <ChevronRight className={cn('size-4 text-muted-foreground transition-transform', open && 'rotate-90')} />
-        </TableCell>
-        <TableCell>
-          <SeverityBadge severity={finding.severity} />
-        </TableCell>
-        <TableCell className="max-w-0">
-          <div className="truncate font-medium" title={finding.title}>
-            {finding.title}
+    <>
+      <Button variant="ghost" size="sm" className="mb-2 -ml-2" onClick={back}>
+        <ArrowLeft />
+        {t.findings.allFindings}
+      </Button>
+      <PageHeader
+        title={f?.title ?? (finding.error ? say(message('finding.not_found', { id: findingId })) : t.scans.loading)}
+        description={f ? `${f.target}, ${time(f.createdAt)}` : ''}
+        actions={
+          f && (
+            <>
+              <Button variant="outline" onClick={() => navigate({ page: 'scans', scanId: f.scanId })}>
+                {t.findings.openScan(f.scanId)}
+              </Button>
+              <Button
+                onClick={() => void retest()}
+                disabled={f.retest?.outcome === 'running'}
+                aria-label={t.findings.retestLabel(f.title)}
+              >
+                <RotateCcw />
+                {t.findings.retest}
+              </Button>
+            </>
+          )
+        }
+      />
+      <ErrorText error={error ?? (f ? null : finding.error)} />
+      {f && (
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid content-start gap-4">
+            <Panel title={t.findings.description2}>
+              <p className="whitespace-pre-wrap break-words p-4 text-sm">{f.detail || '-'}</p>
+            </Panel>
+            <Panel title={t.findings.evidence}>
+              <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-all p-4 font-mono text-xs">
+                {f.evidence || '-'}
+              </pre>
+            </Panel>
           </div>
-          <div className="truncate text-xs text-muted-foreground">
-            {finding.category && `${finding.category}, `}
-            {finding.detail}
+          <div className="grid content-start gap-4">
+            <Panel title={t.findings.info}>
+              <dl className="grid gap-3 p-4 text-sm">
+                <Field label={t.findings.severity}>
+                  <SeverityBadge severity={f.severity} />
+                </Field>
+                <Field label={t.findings.statusColumn}>
+                  <FindingStatusBadge finding={f} />
+                </Field>
+                <Field label={t.findings.target}>
+                  <button
+                    type="button"
+                    className="font-mono text-xs underline-offset-2 hover:underline"
+                    onClick={() => navigate({ page: 'targets', targetId: f.targetId })}
+                  >
+                    {f.target}
+                  </button>
+                </Field>
+                <Field label={t.findings.category}>{f.category || '-'}</Field>
+                <Field label={t.findings.found}>{time(f.createdAt)}</Field>
+                <Field label={t.findings.updated}>{time(f.updatedAt)}</Field>
+                {f.retest && (
+                  <Field label={t.findings.lastRetest}>
+                    <button
+                      type="button"
+                      className="text-xs underline-offset-2 hover:underline"
+                      onClick={() => f.retest && navigate({ page: 'scans', scanId: f.retest.scanId })}
+                    >
+                      {t.findings.retestOutcome[f.retest.outcome]} ({t.findings.openScan(f.retest.scanId)})
+                    </button>
+                  </Field>
+                )}
+              </dl>
+            </Panel>
+            <TriageForm key={`${f.id}-${f.updatedAt}`} finding={f} onSaved={finding.reload} />
           </div>
-        </TableCell>
-        <TableCell className="hidden lg:table-cell">
-          <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">{finding.target}</span>
-        </TableCell>
-        <TableCell>
-          <FindingStatus finding={finding} />
-        </TableCell>
-        <TableCell className="hidden text-xs text-muted-foreground tabular-nums xl:table-cell">
-          {time(finding.createdAt)}
-        </TableCell>
-        <RowActions>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy || finding.retest?.outcome === 'running'}
-            aria-label={t.findings.retestLabel(finding.title)}
-            onClick={retest}
-          >
-            <RotateCcw />
-            {t.findings.retest}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            aria-label={t.findings.actionLabel(toggleAction, finding.title)}
-            onClick={() => setState(dismissed ? 'confirmed' : 'dismissed')}
-          >
-            {toggleAction}
-          </Button>
-        </RowActions>
-      </LinkRow>
-      {open && (
-        <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={7} className="bg-muted/30 px-4 py-3 text-xs whitespace-pre-wrap">
-            <p className="mb-2">{finding.detail}</p>
-            <pre className="max-h-64 overflow-auto rounded-md border bg-background p-2">{finding.evidence}</pre>
-          </TableCell>
-        </TableRow>
+        </div>
       )}
-    </Fragment>
+    </>
+  )
+}
+
+function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Promise<void> }) {
+  const { t } = useI18n()
+  const [status, setStatus] = useState(finding.status)
+  const [severity, setSeverity] = useState(finding.severity)
+  const [note, setNote] = useState(finding.note)
+  const [error, setError] = useState<unknown>(null)
+  const [saving, setSaving] = useState(false)
+  const dirty = status !== finding.status || severity !== finding.severity || note.trim() !== finding.note
+
+  const save = async () => {
+    setError(null)
+    setSaving(true)
+    try {
+      await server.call('finding.update', { findingId: finding.id, status, severity, note })
+      await onSaved()
+    } catch (e) {
+      setError(e)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+    >
+      <FormSection
+        title={t.findings.triage}
+        footer={
+          <>
+            <Button type="submit" disabled={!dirty || saving}>
+              {t.common.save}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={!dirty || saving}
+              onClick={() => {
+                setStatus(finding.status)
+                setSeverity(finding.severity)
+                setNote(finding.note)
+              }}
+            >
+              {t.findings.reset}
+            </Button>
+            <ErrorText error={error} />
+          </>
+        }
+      >
+        <FormRow id="finding-status" label={t.findings.statusField} hint={t.findings.statusHint}>
+          <SelectField
+            id="finding-status"
+            label={t.findings.statusField}
+            value={status}
+            options={FINDING_STATUSES.map((value) => ({ value, label: t.findings.statusValue[value] }))}
+            onChange={setStatus}
+          />
+        </FormRow>
+        <FormRow
+          id="finding-severity"
+          label={t.findings.severityField}
+          hint={t.findings.severityHint(t.severity[finding.originalSeverity])}
+        >
+          <SelectField
+            id="finding-severity"
+            label={t.findings.severityField}
+            value={severity}
+            options={SEVERITIES.map((value) => ({ value, label: t.severity[value] }))}
+            onChange={setSeverity}
+          />
+        </FormRow>
+        <FormRow id="finding-note" label={t.findings.noteField} hint={t.findings.noteHint}>
+          <Textarea id="finding-note" rows={4} value={note} onChange={(e) => setNote(e.target.value)} />
+        </FormRow>
+      </FormSection>
+    </form>
+  )
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </div>
   )
 }

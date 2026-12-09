@@ -43,7 +43,7 @@ function PageView({ route, navigate }: { route: Route; navigate: (route: Route) 
     case 'scans':
       return <Scans key={route.scanId} scanId={route.scanId} navigate={navigate} />
     case 'findings':
-      return <Findings />
+      return <Findings key={route.findingId} findingId={route.findingId} navigate={navigate} />
     case 'model':
       return <ModelSettings />
     case 'settings':

@@ -326,7 +326,7 @@ export function ScanFindings({
               return (
                 <LinkRow key={node.id} open={() => onSelect(node.id)} label={t.findings.detailsLabel(node.title)}>
                   <TableCell className="pl-4">
-                    <SeverityBadge severity={severityOf(node)} />
+                    <SeverityBadge severity={f?.severity ?? severityOf(node)} />
                   </TableCell>
                   <TableCell className="max-w-0 truncate font-medium" title={node.title}>
                     {node.title}

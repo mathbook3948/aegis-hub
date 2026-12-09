@@ -10,7 +10,8 @@ export const loadTargets = () => server.call('target.list')
 
 export const loadFindings = () => server.call('finding.list', {})
 
-export const isOpen = (f: Finding) => f.state === 'confirmed' && f.retest?.outcome !== 'fixed'
+export const isOpen = (f: Finding) =>
+  (f.status === 'open' || f.status === 'in_progress') && f.retest?.outcome !== 'fixed'
 
 export async function loadScans(): Promise<ScanRow[]> {
   const targets = await loadTargets()
