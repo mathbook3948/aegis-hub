@@ -4,16 +4,15 @@ import type { Finding, Severity } from '@shared/api'
 import {
   EmptyRow,
   ErrorText,
+  FindingStatus,
   LinkRow,
   PageHeader,
   Panel,
-  RETEST_TONE,
   RowActions,
   SelectField,
   SEVERITIES,
   SeverityBadge,
-  StatCard,
-  ToneBadge
+  StatCard
 } from '@renderer/components/page'
 import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
@@ -148,16 +147,6 @@ export function Findings() {
       </Panel>
     </>
   )
-}
-
-function FindingStatus({ finding }: { finding: Finding }) {
-  const { t } = useI18n()
-  if (finding.state === 'dismissed') return <ToneBadge tone="muted">{t.findings.state.dismissed}</ToneBadge>
-  if (finding.retest) {
-    const outcome = finding.retest.outcome
-    return <ToneBadge tone={RETEST_TONE[outcome]}>{t.findings.retestOutcome[outcome]}</ToneBadge>
-  }
-  return <ToneBadge tone="warning">{t.findings.openState}</ToneBadge>
 }
 
 function FindingRow({

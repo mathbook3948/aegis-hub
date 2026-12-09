@@ -157,6 +157,7 @@ export interface ScanEdge {
 
 export interface ScanAttempt {
   id: number
+  nodeId: number | null
   tool: string
   request: unknown
   responseExcerpt: string
@@ -177,6 +178,45 @@ export interface ScanSummary extends Scan {
 }
 
 export type AgentName = 'planner' | 'worker'
+
+export interface ToolCallSummary {
+  id: number
+  nodeId: number | null
+  tool: string
+  summary: string
+  error: boolean
+  durationMs: number
+  createdAt: string
+}
+
+export interface ToolCallPage {
+  items: ToolCallSummary[]
+  total: number
+}
+
+export type TimelineEvent =
+  | { kind: 'scan'; at: string; phase: 'created' | 'started' | 'finished' }
+  | { kind: 'node'; at: string; nodeId: number }
+  | {
+      kind: 'attempt'
+      at: string
+      id: number
+      nodeId: number | null
+      tool: string
+      summary: string
+      error: boolean
+      durationMs: number
+    }
+  | {
+      kind: 'message'
+      at: string
+      id: number
+      nodeId: number | null
+      agent: AgentName
+      text: string
+      tools: string[]
+      tokens: number
+    }
 
 export interface AgentToolCall {
   name: string
@@ -289,6 +329,8 @@ export interface ServerMethods {
   'scan.list': { params: { targetId: number }; result: ScanSummary[] }
   'scan.get': { params: { scanId: number }; result: ScanDetail }
   'scan.attempts': { params: { scanId: number; nodeId: number }; result: ScanAttempt[] }
+  'scan.toolCalls': { params: { scanId: number }; result: ToolCallPage }
+  'scan.timeline': { params: { scanId: number }; result: TimelineEvent[] }
   'scan.messages': { params: { scanId: number; nodeId: number | null }; result: AgentMessage[] }
   'scan.pause': { params: { scanId: number }; result: { paused: boolean } }
   'scan.resume': { params: { scanId: number }; result: { resumed: boolean } }

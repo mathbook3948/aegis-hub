@@ -50,6 +50,7 @@ function seed(file: string) {
 }
 
 test('a scan shows its nodes as a graph and a node opens its details and tool calls', async () => {
+  test.setTimeout(60_000)
   const profile = mkdtempSync(join(tmpdir(), 'aegis-e2e-'))
   try {
     const first = await launch(profile)
@@ -87,6 +88,21 @@ test('a scan shows its nodes as a graph and a node opens its details and tool ca
       await graph.getByRole('button', { name: /^Goal:/ }).focus()
       await page.keyboard.press('Enter')
       await expect(page.getByRole('dialog').getByText('Leads to')).toBeVisible()
+      await page.keyboard.press('Escape')
+
+      await page.getByRole('tab', { name: 'Overview' }).click()
+      await expect(page.getByRole('row', { name: 'Open Recon' }).getByText('Mapped the site')).toBeVisible()
+      await page.getByRole('tab', { name: 'Timeline' }).click()
+      await expect(page.getByText('Scan created')).toBeVisible()
+      await expect(page.getByText('Fetching the home page first.')).toBeVisible()
+      await page.getByRole('tab', { name: 'Tool calls' }).click()
+      await page.getByRole('row', { name: 'Open GET https://app.example.com/' }).click()
+      await expect(page.getByRole('dialog').getByRole('heading', { name: 'Recon' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await page.getByRole('tab', { name: 'Findings' }).click()
+      await expect(page.getByText('This scan recorded no findings.')).toBeVisible()
+      await page.getByRole('tab', { name: 'Report' }).click()
+      await expect(page.getByRole('heading', { level: 2, name: /app\.example\.com/ })).toBeVisible()
     } finally {
       await app.close()
     }

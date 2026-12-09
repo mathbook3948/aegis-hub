@@ -10,6 +10,8 @@ type ScanMethods =
   | 'scan.get'
   | 'scan.attempts'
   | 'scan.messages'
+  | 'scan.toolCalls'
+  | 'scan.timeline'
   | 'scan.pause'
   | 'scan.resume'
   | 'scan.cancelIntent'
@@ -22,6 +24,8 @@ export function scanHandlers(db: AegisDb, runner: ScanRunner): Pick<HandlerMap, 
     'scan.list': async ({ targetId }) => runner.store.listScans(targetId),
     'scan.get': async ({ scanId }) => runner.store.detail(scanId),
     'scan.attempts': async ({ scanId, nodeId }) => runner.store.attemptsOf(scanId, nodeId),
+    'scan.toolCalls': async ({ scanId }) => runner.store.toolCallsOf(scanId),
+    'scan.timeline': async ({ scanId }) => runner.store.timeline(scanId),
     'scan.messages': async ({ scanId, nodeId }) => runner.store.messagesOf(scanId, nodeId),
     'scan.pause': async ({ scanId }) => ({ paused: runner.pause(scanId) }),
     'scan.resume': async ({ scanId }) => ({ resumed: runner.resume(scanId) }),

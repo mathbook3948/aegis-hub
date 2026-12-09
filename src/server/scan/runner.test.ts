@@ -103,6 +103,20 @@ describe('ScanRunner', () => {
     expect(transcript[0]).toMatchObject({ agent: 'worker', stopReason: 'toolUse' })
     expect(JSON.parse(transcript[0]?.toolCalls[0]?.args ?? '{}')).toEqual({ url: 'https://app.example.com/admin' })
     expect(detail.usage.messages).toBe(checklists.length + 3)
+    expect(r.store.toolCallsOf(scan.id)).toMatchObject({
+      total: 1,
+      items: [{ tool: 'curl', nodeId: recon?.id, summary: 'https://app.example.com/admin', error: false }]
+    })
+    const timeline = r.store.timeline(scan.id)
+    expect(timeline[0]).toMatchObject({ kind: 'scan', phase: 'created' })
+    expect(timeline.at(-1)).toMatchObject({ kind: 'scan', phase: 'finished' })
+    expect(timeline.filter((e) => e.kind === 'node')).toHaveLength(detail.nodes.length)
+    expect(timeline.filter((e) => e.kind === 'message')).toHaveLength(checklists.length + 3)
+    const call = timeline.findIndex((e) => e.kind === 'attempt')
+    const asked = timeline.findIndex((e) => e.kind === 'message' && e.tools.includes('curl'))
+    expect(asked).toBeGreaterThan(-1)
+    expect(call).toBeGreaterThan(asked)
+    expect(timeline.map((e) => e.at)).toEqual(timeline.map((e) => e.at).toSorted())
     expect(updates.at(-1)).toBe('done')
   })
 
