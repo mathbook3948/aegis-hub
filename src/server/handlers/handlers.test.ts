@@ -126,6 +126,70 @@ describe('llm settings', () => {
     expect(await h['llm.get']({})).toMatchObject({ provider: 'openai', model: other })
   })
 
+  test('picks a current model by default and lists newer models first', async () => {
+    const openai = await handlers()['llm.get']({ provider: 'openai' })
+    expect(openai.model).toBe('gpt-5.5')
+    const ids = openai.models.map((m) => m.id)
+    expect(ids.indexOf('gpt-5.5')).toBeLessThan(ids.indexOf('gpt-4'))
+  })
+
+  test('shows only the last four characters of a stored key', async () => {
+    const h = handlers()
+    expect((await h['llm.setKey']({ provider: 'openai', apiKey: 'sk-abcdef1234' })).keyHint).toBe('1234')
+    expect((await h['llm.clearKey']({ provider: 'openai' })).keyHint).toBeNull()
+  })
+
+  test('reports a connection check that cannot start instead of throwing', async () => {
+    const h = handlers()
+    expect(await h['llm.check']({ provider: 'openai', model: 'no-such-model', apiKey: 'sk-1' })).toEqual({
+      ok: false,
+      error: 'unknown model no-such-model for provider openai'
+    })
+    expect(await h['llm.check']({ provider: 'openai-compatible', model: 'm', baseUrl: 'ftp://x' })).toMatchObject({
+      ok: false
+    })
+  })
+
+  test('runs an OpenAI-compatible server from a base URL and a model name', async () => {
+    const db = openDatabase(':memory:')
+    const secrets = fakeSecrets()
+    const h = handlers(undefined, secrets, db)
+    expect((await h['llm.get']({})).providers).toContain('openai-compatible')
+    const saved = await h['llm.set']({
+      provider: 'openai-compatible',
+      model: ' qwen2.5-coder ',
+      baseUrl: 'http://127.0.0.1:11434/v1/'
+    })
+    expect(saved).toMatchObject({
+      provider: 'openai-compatible',
+      model: 'qwen2.5-coder',
+      baseUrl: 'http://127.0.0.1:11434/v1',
+      models: []
+    })
+    const keyless = await resolveLlm(db, secrets)
+    expect(keyless.model).toMatchObject({
+      id: 'qwen2.5-coder',
+      api: 'openai-completions',
+      baseUrl: 'http://127.0.0.1:11434/v1'
+    })
+    expect(keyless.apiKey).toBe('not-needed')
+    await h['llm.setKey']({ provider: 'openai-compatible', apiKey: 'sk-local' })
+    expect((await resolveLlm(db, secrets)).apiKey).toBe('sk-local')
+  })
+
+  test('refuses an OpenAI-compatible setup without a usable URL or model', async () => {
+    const h = handlers()
+    await expect(h['llm.set']({ provider: 'openai-compatible', model: 'm', baseUrl: 'ftp://x' })).rejects.toThrow(
+      /http/
+    )
+    await expect(h['llm.set']({ provider: 'openai-compatible', model: 'm', baseUrl: 'not a url' })).rejects.toThrow(
+      /not a valid URL/
+    )
+    await expect(h['llm.set']({ provider: 'openai-compatible', model: '  ', baseUrl: 'http://x' })).rejects.toThrow(
+      /model name is empty/
+    )
+  })
+
   test('stores an API key encrypted and never returns it', async () => {
     const db = openDatabase(':memory:')
     const secrets = fakeSecrets()

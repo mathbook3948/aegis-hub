@@ -26,8 +26,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
-- [Server status](./server-status.md) covers the status card with pid, platform, node version, uptime, and memory, and Refresh.
-- [Echo](./echo.md) covers sending a message by button and Enter and reading the server reply.
+- [Server status](./server-status.md) covers the Diagnostics panel on the Settings page with pid, platform, node version, uptime, and memory, and Refresh.
 - [Server recovery](./server-recovery.md) covers the background server restarting after it is killed.
 - [Heartbeat](./heartbeat.md) covers the periodic server event shown in the status card.
 - [Targets](./targets.md) covers adding a target after confirming ownership, testing it through the guard, and removing it.

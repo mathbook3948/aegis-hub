@@ -1,8 +1,8 @@
 import { expect, goTo, readServerPid, serverPid, test } from './fixture.ts'
 
-test.beforeEach(({ page }) => goTo(page, 'Server'))
+test.beforeEach(({ page }) => goTo(page, 'Settings'))
 
-test('after the server is killed a new pid appears and echo still works', async ({ page }) => {
+test('after the server is killed a new pid appears and it answers calls again', async ({ page }) => {
   const oldPid = await readServerPid(page)
   process.kill(oldPid, 'SIGKILL')
 
@@ -17,7 +17,12 @@ test('after the server is killed a new pid appears and echo still works', async 
     .not.toBe(String(oldPid))
 
   await expect(serverPid(page)).toHaveText(/^\d+$/)
-  await page.getByPlaceholder('message').fill('after restart')
-  await page.getByRole('button', { name: 'Send' }).click()
-  await expect(page.getByText('server says: after restart')).toBeVisible()
+  const reply = await page.evaluate(() => {
+    const { bridge } = globalThis as unknown as {
+      bridge: { invoke: (method: string, params: unknown) => Promise<unknown> }
+    }
+    return bridge.invoke('echo.say', { text: 'after restart' })
+  })
+  expect(reply).toEqual({ text: 'server says: after restart' })
+  await expect(page.locator('[data-server-state]')).toHaveAttribute('data-server-state', 'online', { timeout: 10_000 })
 })

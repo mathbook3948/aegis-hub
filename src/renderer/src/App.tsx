@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AppSidebar } from './components/app-sidebar'
+import { ServerIndicator } from './components/server-indicator'
 import { Separator } from './components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from './components/ui/sidebar'
 import { useI18n } from './i18n'
@@ -8,7 +9,6 @@ import { Dashboard } from './pages/dashboard'
 import { Findings } from './pages/findings'
 import { ModelSettings } from './pages/model'
 import { Scans } from './pages/scans'
-import { ServerStatus } from './pages/server'
 import { Settings } from './pages/settings'
 import { Targets } from './pages/targets'
 
@@ -24,6 +24,7 @@ export default function App() {
           <SidebarTrigger className="-ml-1" />
           <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
           <span className="text-sm text-muted-foreground">{t.nav[route.page]}</span>
+          <ServerIndicator />
         </header>
         <main className="flex-1 overflow-auto p-6">
           <PageView route={route} navigate={setRoute} />
@@ -45,8 +46,6 @@ function PageView({ route, navigate }: { route: Route; navigate: (route: Route) 
       return <Findings />
     case 'model':
       return <ModelSettings />
-    case 'server':
-      return <ServerStatus />
     case 'settings':
       return <Settings />
   }

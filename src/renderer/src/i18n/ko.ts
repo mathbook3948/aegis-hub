@@ -9,7 +9,6 @@ export const ko: Messages = {
     scans: '스캔',
     findings: '취약점',
     model: '모델',
-    server: '서버',
     settings: '설정'
   },
   severity: {
@@ -144,33 +143,52 @@ export const ko: Messages = {
     }
   },
   model: {
-    description: '스캔을 계획하고 실행하는 LLM',
-    providerAndModel: '공급자와 모델',
+    description: '모든 스캔을 계획하고 실행할 LLM을 고릅니다.',
+    section: 'LLM 연결',
     provider: '공급자',
+    providerHint: '모델을 실행하는 서비스입니다. Ollama, vLLM, LM Studio나 게이트웨이는 OpenAI 호환을 고르세요.',
+    custom: 'OpenAI 호환',
     model: '모델',
-    using: (provider, model) => `${provider} ${model} 사용 중`,
+    modelHint: '최신 모델이 위에 나옵니다.',
+    baseUrl: 'Base URL',
+    baseUrlHint: 'OpenAI 호환 API의 기본 주소입니다. 보통 /v1로 끝납니다.',
+    modelName: '모델 이름',
+    modelNameHint: '서버가 보여 주는 모델 id를 그대로 적으세요.',
     apiKey: 'API 키',
-    keyPlaceholder: (provider) => `${provider} API 키`,
-    saveKey: '키 저장',
+    apiKeyHint: '이 컴퓨터에 암호화해서 저장하고, 다시 보여 주지 않습니다.',
+    customKeyHint: '키가 필요 없는 서버라면 비워 두세요.',
+    keyPlaceholder: 'API 키를 붙여 넣으세요',
+    keyStoredPlaceholder: (hint) => `저장됨 (끝자리 ${hint}). 바꾸려면 새 키를 입력하세요.`,
+    keyEnv: '환경 변수에서 읽고 있습니다. 여기에 저장한 키가 먼저 쓰입니다.',
+    keyMissing: '아직 저장한 키가 없습니다.',
     removeKey: '키 삭제',
-    keyStored: (provider) => `${provider} API 키가 이 컴퓨터에 암호화되어 저장되어 있습니다.`,
-    keyEnv: (provider) => `${provider} API 키를 환경 변수에서 읽습니다.`,
-    keyMissing: (provider) => `${provider} API 키가 없습니다. 위에 입력하세요.`,
     keyUnavailable: '이 컴퓨터는 키를 암호화할 수 없습니다. 대신 공급자의 환경 변수를 설정하세요.',
-    keyBasic: 'OS 키링을 찾지 못해 저장한 키가 이 컴퓨터에서 난독화만 됩니다.'
+    keyBasic: 'OS 키링을 찾지 못해 저장한 키가 이 컴퓨터에서 난독화만 됩니다.',
+    check: '연결 테스트',
+    checking: '테스트 중...',
+    checkOk: (ms) => `연결됐습니다. 모델이 ${ms} ms 만에 답했습니다.`,
+    checkFailed: (error) => `연결하지 못했습니다: ${error}`,
+    save: '저장',
+    saved: (provider, model) => `저장했습니다. 스캔에 ${provider} ${model}을(를) 씁니다.`,
+    keyRemoved: 'API 키를 삭제했습니다.'
   },
-  server: {
-    description: '스캔을 실행하고 데이터베이스를 관리하는 백그라운드 프로세스',
-    status: '상태',
-    connecting: '연결 중...',
-    rows: { pid: 'PID', platform: '플랫폼', node: 'Node', uptime: '가동 시간', memory: '메모리' },
-    heartbeat: (time) => `heartbeat: ${time}`,
-    echo: 'Echo',
-    message: '메시지',
-    send: '보내기'
+  status: {
+    connecting: '연결 중',
+    online: '연결됨',
+    offline: '응답 없음',
+    lastHeartbeat: (time) => `마지막 응답 ${time}`
+  },
+  diagnostics: {
+    title: '진단 정보',
+    pid: 'PID',
+    platform: '플랫폼',
+    node: 'Node',
+    uptime: '가동 시간',
+    memory: '메모리'
   },
   settings: {
     description: '이 앱의 환경 설정',
+    general: '일반',
     language: '언어',
     languageHint: '백그라운드 서버가 보내는 메시지는 영어로 나옵니다.'
   }

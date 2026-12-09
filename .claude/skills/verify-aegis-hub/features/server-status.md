@@ -9,8 +9,8 @@ The Background server card shows facts about the server process, so a user can s
 
 ## How to get to it (user POV)
 
-- Open `Server` in the sidebar. The Status panel lists the server facts.
-- Choose the `Refresh` button at the top right of the page.
+- Open `Settings` in the sidebar. The Diagnostics panel lists the server facts.
+- Choose the `Refresh` button in that panel.
 
 ## Driving it with scripts/app.ts
 
@@ -18,7 +18,7 @@ Preconditions:
 
 - `node scripts/app.ts doctor` passes.
 
-- **Open the page.** Choose a page in the left sidebar with `node scripts/app.ts click '[data-sidebar="menu-button"]:has-text("Server")'`.
+- **Open the page.** Choose a page in the left sidebar with `node scripts/app.ts click '[data-page="settings"]'`.
 - **Read the panel.** Run `node scripts/app.ts text`. Output contains `PID`, a number, `Platform`, `darwin` or the host platform, `Node`, `Uptime`, and `Memory`.
 - **Cross-check the pid.** Run `node scripts/app.ts call system.info`. The `pid` equals the PID shown in the card.
 - **Refresh.** Run `node scripts/app.ts click 'role=button[name="Refresh"]'`, then `node scripts/app.ts text`. Uptime is greater than before.

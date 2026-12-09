@@ -1,4 +1,4 @@
-import { Bug, Cpu, LayoutDashboard, Radar, Server, Settings, ShieldCheck, Target, type LucideIcon } from 'lucide-react'
+import { Bug, Cpu, LayoutDashboard, Radar, Settings, ShieldCheck, Target, type LucideIcon } from 'lucide-react'
 import { useI18n } from '@renderer/i18n'
 import { type Navigate, type PageId, toPage } from '@renderer/lib/route'
 import {
@@ -19,13 +19,12 @@ const ICONS: Record<PageId, LucideIcon> = {
   scans: Radar,
   findings: Bug,
   model: Cpu,
-  server: Server,
   settings: Settings
 }
 
 const GROUPS: { label: 'features' | 'system'; pages: PageId[] }[] = [
   { label: 'features', pages: ['dashboard', 'targets', 'scans', 'findings'] },
-  { label: 'system', pages: ['model', 'server', 'settings'] }
+  { label: 'system', pages: ['model', 'settings'] }
 ]
 
 export function AppSidebar({ current, navigate }: { current: PageId; navigate: Navigate }) {

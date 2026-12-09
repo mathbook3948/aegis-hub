@@ -1,9 +1,8 @@
-import { expect, goTo, test } from './fixture.ts'
+import { expect, test } from './fixture.ts'
 
-test.beforeEach(({ page }) => goTo(page, 'Server'))
-
-test('a heartbeat time replaces the placeholder within one interval', async ({ page }) => {
-  const heartbeat = page.getByText(/^heartbeat:/)
-  await expect(heartbeat).toBeVisible()
-  await expect(heartbeat).not.toHaveText('heartbeat: -', { timeout: 10_000 })
+test('the header shows the server as connected once a heartbeat arrives', async ({ page }) => {
+  const status = page.locator('[data-server-state]')
+  await expect(status).toHaveAttribute('data-server-state', 'online', { timeout: 10_000 })
+  await expect(status).toHaveText('Connected')
+  await expect(status).toHaveAttribute('title', /^Last heartbeat /)
 })

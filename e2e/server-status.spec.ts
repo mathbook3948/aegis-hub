@@ -1,6 +1,6 @@
 import { expect, goTo, readServerPid, serverPid, test } from './fixture.ts'
 
-test.beforeEach(({ page }) => goTo(page, 'Server'))
+test.beforeEach(({ page }) => goTo(page, 'Settings'))
 
 test('status card shows the server pid and platform', async ({ page }) => {
   const pid = await readServerPid(page)
