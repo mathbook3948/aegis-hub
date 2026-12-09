@@ -15,6 +15,11 @@ import { ScanRunner } from './runner'
 
 let db: AegisDb
 let faux: ReturnType<typeof registerFauxProvider>
+
+const fauxModels = () => {
+  const llm = { model: faux.getModel(), apiKey: 'test' }
+  return { planner: llm, worker: llm }
+}
 const requested: string[] = []
 const updates: ScanStatus[] = []
 
@@ -26,7 +31,7 @@ const fakeFetch: typeof fetch = async (input) => {
 function runner(maxTurns = 10, concurrency = 1): ScanRunner {
   return new ScanRunner(db, {
     concurrency,
-    resolveLlm: async () => ({ model: faux.getModel(), apiKey: 'test' }),
+    resolveLlm: async () => fauxModels(),
     onUpdate: (_id, status) => updates.push(status),
     fetchImpl: fakeFetch,
     maxTurns
@@ -180,7 +185,7 @@ describe('ScanRunner', () => {
     ])
     const seen: string[] = []
     const r = new ScanRunner(db, {
-      resolveLlm: async () => ({ model: faux.getModel(), apiKey: 'test' }),
+      resolveLlm: async () => fauxModels(),
       onUpdate: () => undefined,
       fetchImpl: (input, init) => {
         seen.push(String(input))
@@ -204,7 +209,7 @@ describe('ScanRunner', () => {
     const waiting: (() => void)[] = []
     faux.setResponses(Array.from({ length: 40 }, () => scripted()))
     const r = new ScanRunner(db, {
-      resolveLlm: async () => ({ model: faux.getModel(), apiKey: 'test' }),
+      resolveLlm: async () => fauxModels(),
       onUpdate: () => undefined,
       fetchImpl: async () => {
         inFlight += 1
@@ -261,7 +266,7 @@ describe('ScanRunner', () => {
     ])
     const probed: string[] = []
     const r = new ScanRunner(db, {
-      resolveLlm: async () => ({ model: faux.getModel(), apiKey: 'test' }),
+      resolveLlm: async () => fauxModels(),
       onUpdate: () => undefined,
       concurrency: 1,
       portProbe: async (host, port) => {

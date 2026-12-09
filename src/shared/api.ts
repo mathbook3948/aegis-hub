@@ -117,33 +117,69 @@ export interface ScanDetail {
   edges: ScanEdge[]
 }
 
-export interface LlmModelOption {
-  id: string
-  name: string
-}
-
 export const CUSTOM_PROVIDER = 'openai-compatible'
 
-export interface LlmSettings {
+export type LlmRole = 'planner' | 'worker'
+
+export const LLM_ROLES: LlmRole[] = ['planner', 'worker']
+
+export interface LlmModelInfo {
+  id: string
+  name: string
+  contextWindow: number | null
+  maxTokens: number | null
+  reasoning: boolean | null
+  images: boolean | null
+}
+
+export interface LlmConnection {
+  id: number
+  name: string
   provider: string
   model: string
   baseUrl: string
-  apiKeyFound: boolean
+  temperature: number | null
+  maxTokens: number | null
+  contextWindow: number | null
   keySource: 'stored' | 'env' | null
   keyHint: string | null
-  keyStorage: KeyStorage
-  providers: string[]
-  models: LlmModelOption[]
+  createdAt: string
 }
 
-export interface LlmCheckRequest {
+export type LlmRoles = Record<LlmRole, number | null>
+
+export interface LlmOverview {
+  connections: LlmConnection[]
+  roles: LlmRoles
+  providers: string[]
+  keyStorage: KeyStorage
+}
+
+export interface LlmConnectionDraft {
+  id?: number
+  name: string
   provider: string
   model: string
-  baseUrl?: string
+  baseUrl: string
   apiKey?: string
+  temperature: number | null
+  maxTokens: number | null
+  contextWindow: number | null
 }
 
-export type LlmCheck = { ok: true; ms: number } | { ok: false; error: AppMessage }
+export interface LlmModelQuery {
+  provider: string
+  baseUrl?: string
+  apiKey?: string
+  connectionId?: number
+}
+
+export type LlmProbe = { ok: true; ms: number } | { ok: false; error: AppMessage }
+
+export interface LlmTest {
+  reply: LlmProbe
+  tools: LlmProbe | null
+}
 
 export interface ServerMethods {
   'system.ping': { params: void; result: { pong: true; at: number } }
@@ -162,11 +198,13 @@ export interface ServerMethods {
   'finding.list': { params: { targetId?: number }; result: Finding[] }
   'finding.setState': { params: { findingId: number; state: FindingState }; result: Finding }
   'finding.retest': { params: { findingId: number }; result: Scan }
-  'llm.get': { params: { provider?: string }; result: LlmSettings }
-  'llm.set': { params: { provider: string; model: string; baseUrl?: string }; result: LlmSettings }
-  'llm.setKey': { params: { provider: string; apiKey: string }; result: LlmSettings }
-  'llm.clearKey': { params: { provider: string }; result: LlmSettings }
-  'llm.check': { params: LlmCheckRequest; result: LlmCheck }
+  'llm.overview': { params: void; result: LlmOverview }
+  'llm.models': { params: LlmModelQuery; result: LlmModelInfo[] }
+  'llm.save': { params: LlmConnectionDraft; result: LlmOverview }
+  'llm.remove': { params: { id: number }; result: LlmOverview }
+  'llm.clearKey': { params: { id: number }; result: LlmOverview }
+  'llm.setRoles': { params: LlmRoles; result: LlmOverview }
+  'llm.test': { params: LlmConnectionDraft; result: LlmTest }
 }
 
 export interface ServerEvents {

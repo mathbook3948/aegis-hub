@@ -2,7 +2,7 @@ import type { Scan, ScanNode, ScanStatus, Target } from '@shared/api'
 import { checklists } from '../checklists'
 import type { AegisDb } from '../db'
 import { Guard } from '../guard/guard'
-import type { ResolvedLlm } from '../llm'
+import type { ScanModels } from '../llm'
 import { guardPolicy } from '../targets'
 import type { Fetch } from '../tools/curl'
 import type { PortProbe } from '../tools/nmap'
@@ -16,7 +16,7 @@ import { AppError, englishText, toAppMessage } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
 
 export interface ScanRunnerOptions {
-  resolveLlm(): Promise<ResolvedLlm>
+  resolveLlm(): Promise<ScanModels>
   onUpdate(scanId: number, status: ScanStatus): void
   fetchImpl?: Fetch
   portProbe?: PortProbe
@@ -115,7 +115,7 @@ export class ScanRunner {
     scanId: number,
     goalId: number,
     target: Target,
-    llm: ResolvedLlm,
+    llm: ScanModels,
     controller: AbortController,
     planner: boolean
   ): Promise<void> {
@@ -153,7 +153,7 @@ export class ScanRunner {
         if (room <= 0) break
         plannerRounds += 1
         const added = await runPlanner({
-          llm,
+          llm: llm.planner,
           host: target.host,
           store: this.store,
           scanId,
@@ -190,7 +190,7 @@ export class ScanRunner {
     scanId: number,
     intent: ScanNode,
     target: Target,
-    llm: ResolvedLlm,
+    llm: ScanModels,
     guard: Guard,
     controller: AbortController,
     tally: { finished: number; lastStop: AppMessage | null }
@@ -198,7 +198,7 @@ export class ScanRunner {
     let result: WorkerResult
     try {
       result = await runWorker({
-        llm,
+        llm: llm.worker,
         host: target.host,
         intent,
         maxTurns: this.options.maxTurns ?? DEFAULT_MAX_TURNS,

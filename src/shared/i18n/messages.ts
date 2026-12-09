@@ -51,8 +51,13 @@ export interface MessageParams {
   'llm.cannot_encrypt': Record<string, never>
   'llm.no_key': { provider: string }
   'llm.key_unreadable': { provider: string }
-  'llm.field_empty': { field: 'model' | 'base_url' }
-  'llm.field_too_long': { field: 'model' | 'base_url' }
+  'llm.field_empty': { field: 'model' | 'base_url' | 'name' }
+  'llm.field_too_long': { field: 'model' | 'base_url' | 'name' }
+  'llm.bad_number': { field: 'temperature' | 'max_tokens' | 'context_window'; min: number; max: number }
+  'llm.no_connection': Record<string, never>
+  'llm.connection_not_found': { id: number }
+  'llm.models_failed': { detail: string }
+  'llm.no_tool_call': Record<string, never>
   'llm.custom_incomplete': Record<string, never>
   'llm.bad_base_url': { value: string }
   'llm.base_url_protocol': Record<string, never>

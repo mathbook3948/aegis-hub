@@ -60,7 +60,17 @@ describe('openDatabase', () => {
   })
 
   test('creates the domain tables', () => {
-    expect(tables(open(dbPath()))).toEqual(['attempt', 'edge', 'node', 'project', 'scan', 'setting', 'target'])
+    expect(tables(open(dbPath()))).toEqual([
+      'attempt',
+      'edge',
+      'llm_connection',
+      'llm_role',
+      'node',
+      'project',
+      'scan',
+      'setting',
+      'target'
+    ])
   })
 
   test('skips applied migrations and keeps data when reopened', () => {
@@ -69,6 +79,40 @@ describe('openDatabase', () => {
     const second = open(path)
     expect(currentVersion(second)).toBe(latest)
     expect(second.prepare('SELECT COUNT(*) AS n FROM project').get()).toMatchObject({ n: 1 })
+  })
+
+  test('turns the old single model setting into a connection used by both roles', () => {
+    const path = dbPath()
+    const raw = new DatabaseSync(path)
+    for (const migration of migrations.filter((m) => m.version < 5)) raw.exec(migration.sql)
+    raw.exec('PRAGMA user_version = 4')
+    const put = raw.prepare('INSERT INTO setting (key, value) VALUES (?, ?)')
+    put.run('llm.provider', 'openai-compatible')
+    put.run('llm.custom.model', 'qwen')
+    put.run('llm.custom.baseUrl', 'http://127.0.0.1:11434/v1')
+    put.run('llm.key.openai-compatible', 'enc:local')
+    put.run('llm.key.anthropic', 'enc:ant')
+    put.run('llm.keyhint.anthropic', 'abcd')
+    raw.close()
+
+    const db = open(path)
+    expect(
+      db.prepare('SELECT provider, model, base_url, api_key, key_hint FROM llm_connection ORDER BY id').all()
+    ).toEqual([
+      {
+        provider: 'openai-compatible',
+        model: 'qwen',
+        base_url: 'http://127.0.0.1:11434/v1',
+        api_key: 'enc:local',
+        key_hint: null
+      },
+      { provider: 'anthropic', model: '', base_url: '', api_key: 'enc:ant', key_hint: 'abcd' }
+    ])
+    expect(db.prepare('SELECT role, connection_id FROM llm_role ORDER BY role').all()).toEqual([
+      { role: 'planner', connection_id: 1 },
+      { role: 'worker', connection_id: 1 }
+    ])
+    expect(db.prepare("SELECT COUNT(*) AS n FROM setting WHERE key LIKE 'llm.%'").get()).toMatchObject({ n: 0 })
   })
 
   test('refuses a database written by a newer app version', () => {

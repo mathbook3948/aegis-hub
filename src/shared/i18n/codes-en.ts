@@ -1,6 +1,7 @@
 import type { MessageCatalog } from './messages'
 
-const FIELD = { model: 'model name', base_url: 'base URL' }
+const FIELD = { model: 'model name', base_url: 'base URL', name: 'connection name' }
+const NUMBER = { temperature: 'Temperature', max_tokens: 'Max output tokens', context_window: 'Context length' }
 
 export const codesEn: MessageCatalog = {
   'error.internal': ({ detail }) => `Something went wrong: ${detail}`,
@@ -61,6 +62,11 @@ export const codesEn: MessageCatalog = {
   'llm.base_url_protocol': () => 'The base URL must start with http:// or https://.',
   'llm.base_url_credentials': () => 'The base URL must not contain a user name or password. Put the key in API key.',
   'llm.check_failed': ({ detail }) => `The model did not answer: ${detail}`,
+  'llm.bad_number': ({ field, min, max }) => `${NUMBER[field]} must be a number from ${min} to ${max}.`,
+  'llm.no_connection': () => 'No model connection is set up. Add one on the Model page.',
+  'llm.connection_not_found': ({ id }) => `Model connection ${id} does not exist.`,
+  'llm.models_failed': ({ detail }) => `Could not load the model list: ${detail}`,
+  'llm.no_tool_call': () => 'The model answered but did not call the tool. Scans need tool calling.',
   'secrets.unavailable': () => 'This system offers no way to encrypt secrets.',
   'secrets.timeout': () => 'The key store did not answer in time.'
 }

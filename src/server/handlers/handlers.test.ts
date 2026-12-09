@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from 'vitest'
 import { openDatabase, type AegisDb } from '../db'
 import type { KeyStorage } from '@shared/protocol'
-import { resolveLlm } from '../llm'
+import { resolveScanModels } from '../llm'
+import type { LlmConnectionDraft } from '@shared/api'
 import { ScanRunner } from '../scan/runner'
 import { SecretTimeoutError, type Secrets } from '../secrets'
 import { createHandlers } from './index'
@@ -116,135 +117,150 @@ describe('targets', () => {
   })
 })
 
-describe('llm settings', () => {
-  test('defaults to an anthropic model and stores a choice', async () => {
-    const h = handlers()
-    const initial = await h['llm.get']({})
-    expect(initial.provider).toBe('anthropic')
-    expect(initial.models.some((m) => m.id === initial.model)).toBe(true)
-    const other = (await h['llm.get']({ provider: 'openai' })).models[0].id
-    expect(await h['llm.set']({ provider: 'openai', model: other })).toMatchObject({ provider: 'openai', model: other })
-    expect(await h['llm.get']({})).toMatchObject({ provider: 'openai', model: other })
+describe('llm connections', () => {
+  const draft = (patch: Partial<LlmConnectionDraft> = {}): LlmConnectionDraft => ({
+    name: '',
+    provider: 'openai',
+    model: '',
+    baseUrl: '',
+    temperature: null,
+    maxTokens: null,
+    contextWindow: null,
+    ...patch
   })
 
-  test('picks a current model by default and lists newer models first', async () => {
-    const openai = await handlers()['llm.get']({ provider: 'openai' })
-    expect(openai.model).toBe('gpt-5.5')
-    const ids = openai.models.map((m) => m.id)
-    expect(ids.indexOf('gpt-5.5')).toBeLessThan(ids.indexOf('gpt-4'))
-  })
-
-  test('shows only the last four characters of a stored key', async () => {
-    const h = handlers()
-    expect((await h['llm.setKey']({ provider: 'openai', apiKey: 'sk-abcdef1234' })).keyHint).toBe('1234')
-    expect((await h['llm.clearKey']({ provider: 'openai' })).keyHint).toBeNull()
-  })
-
-  test('shows no hint for a key too short to hide', async () => {
-    const h = handlers()
-    await h['llm.setKey']({ provider: 'openai', apiKey: 'sk-abcdef1234' })
-    const short = await h['llm.setKey']({ provider: 'openai', apiKey: 'abc12345' })
-    expect(short).toMatchObject({ keySource: 'stored', keyHint: null })
-  })
-
-  test('reports a connection check that cannot start instead of throwing', async () => {
-    const h = handlers()
-    expect(await h['llm.check']({ provider: 'openai', model: 'no-such-model', apiKey: 'sk-1' })).toEqual({
-      ok: false,
-      error: { code: 'llm.unknown_model', params: { provider: 'openai', model: 'no-such-model' } }
-    })
-    expect(await h['llm.check']({ provider: 'openai-compatible', model: 'm', baseUrl: 'ftp://x' })).toMatchObject({
-      ok: false
-    })
-  })
-
-  test('runs an OpenAI-compatible server from a base URL and a model name', async () => {
+  test('starts empty and asks for a connection before a scan', async () => {
     const db = openDatabase(':memory:')
-    const secrets = fakeSecrets()
-    const h = handlers(undefined, secrets, db)
-    expect((await h['llm.get']({})).providers).toContain('openai-compatible')
-    const saved = await h['llm.set']({
-      provider: 'openai-compatible',
-      model: ' qwen2.5-coder ',
-      baseUrl: 'http://127.0.0.1:11434/v1/'
-    })
-    expect(saved).toMatchObject({
-      provider: 'openai-compatible',
-      model: 'qwen2.5-coder',
-      baseUrl: 'http://127.0.0.1:11434/v1',
-      models: []
-    })
-    const keyless = await resolveLlm(db, secrets)
-    expect(keyless.model).toMatchObject({
-      id: 'qwen2.5-coder',
-      api: 'openai-completions',
-      baseUrl: 'http://127.0.0.1:11434/v1'
-    })
-    expect(keyless.apiKey).toBe('not-needed')
-    await h['llm.setKey']({ provider: 'openai-compatible', apiKey: 'sk-local' })
-    expect((await resolveLlm(db, secrets)).apiKey).toBe('sk-local')
+    const h = handlers(undefined, fakeSecrets(), db)
+    expect(await h['llm.overview']()).toMatchObject({ connections: [], roles: { planner: null, worker: null } })
+    expect((await h['llm.overview']()).providers).toContain('openai-compatible')
+    await expect(resolveScanModels(db, fakeSecrets())).rejects.toThrow(/No model connection/)
   })
 
-  test('refuses an OpenAI-compatible setup without a usable URL or model', async () => {
-    const h = handlers()
-    await expect(h['llm.set']({ provider: 'openai-compatible', model: 'm', baseUrl: 'ftp://x' })).rejects.toThrow(
-      /http/
-    )
-    await expect(h['llm.set']({ provider: 'openai-compatible', model: 'm', baseUrl: 'not a url' })).rejects.toThrow(
-      /not a valid URL/
-    )
-    await expect(h['llm.set']({ provider: 'openai-compatible', model: '  ', baseUrl: 'http://x' })).rejects.toThrow(
-      /model name is empty/
-    )
-    await expect(
-      h['llm.set']({ provider: 'openai-compatible', model: 'm', baseUrl: 'http://user:pw@x/v1' })
-    ).rejects.toThrow(/user name or password/)
-    expect((await h['llm.get']({ provider: 'openai-compatible' })).baseUrl).toBe('')
-  })
-
-  test('stores an API key encrypted and never returns it', async () => {
+  test('the first connection takes both roles and keeps its key encrypted', async () => {
     const db = openDatabase(':memory:')
-    const secrets = fakeSecrets()
-    const h = handlers(undefined, secrets, db)
-    const stored = await h['llm.setKey']({ provider: 'anthropic', apiKey: '  sk-ant-secret  ' })
-    expect(stored).toMatchObject({ provider: 'anthropic', apiKeyFound: true, keySource: 'stored', keyStorage: 'os' })
-    expect(JSON.stringify(stored)).not.toContain('sk-ant-secret')
-    const rows = db.prepare('SELECT value FROM setting').all() as { value: string }[]
-    expect(rows.some((r) => r.value.includes('sk-ant-secret'))).toBe(false)
-    expect((await resolveLlm(db, secrets)).apiKey).toBe('sk-ant-secret')
+    const h = handlers(undefined, fakeSecrets(), db)
+    const model = (await h['llm.models']({ provider: 'openai' }))[0]
+    expect(model).toMatchObject({ id: expect.any(String), contextWindow: expect.any(Number) })
+    const saved = await h['llm.save'](draft({ model: model?.id ?? '', apiKey: '  sk-abcdef1234  ', temperature: 0.2 }))
+    const [connection] = saved.connections
+    expect(connection).toMatchObject({ provider: 'openai', name: model?.id, keySource: 'stored', keyHint: '1234' })
+    expect(saved.roles).toEqual({ planner: connection?.id, worker: connection?.id })
+    const raw = db.prepare('SELECT api_key FROM llm_connection').get() as { api_key: string }
+    expect(raw.api_key).not.toContain('sk-abcdef1234')
+    const models = await resolveScanModels(db, fakeSecrets())
+    expect(models.worker).toMatchObject({ apiKey: 'sk-abcdef1234', temperature: 0.2 })
+    expect(models.worker.model.id).toBe(model?.id)
   })
 
-  test('removes a stored key', async () => {
+  test('planner and worker can use different connections', async () => {
+    const db = openDatabase(':memory:')
+    const h = handlers(undefined, fakeSecrets(), db)
+    await h['llm.save'](draft({ name: 'big', apiKey: 'sk-1' }))
+    const two = await h['llm.save'](
+      draft({
+        name: 'local',
+        provider: 'openai-compatible',
+        model: 'qwen',
+        baseUrl: 'http://127.0.0.1:11434/v1/',
+        maxTokens: 2048,
+        contextWindow: 32768
+      })
+    )
+    const [big, local] = two.connections
+    expect(local).toMatchObject({ baseUrl: 'http://127.0.0.1:11434/v1', keySource: null })
+    await h['llm.setRoles']({ planner: big?.id ?? null, worker: local?.id ?? null })
+    const models = await resolveScanModels(db, fakeSecrets())
+    expect(models.planner.model.provider).toBe('openai')
+    expect(models.worker.model).toMatchObject({ id: 'qwen', maxTokens: 2048, contextWindow: 32768 })
+    expect(models.worker.apiKey).toBe('not-needed')
+
+    const removed = await h['llm.remove']({ id: local?.id ?? 0 })
+    expect(removed.roles).toEqual({ planner: big?.id, worker: null })
+    expect((await resolveScanModels(db, fakeSecrets())).worker.model.provider).toBe('openai')
+  })
+
+  test('editing keeps the key unless the provider changes, and the key can be deleted', async () => {
     const h = handlers()
-    await h['llm.setKey']({ provider: 'openai', apiKey: 'sk-1' })
-    const cleared = await h['llm.clearKey']({ provider: 'openai' })
-    expect(cleared.keySource).not.toBe('stored')
+    const first = await h['llm.save'](draft({ apiKey: 'sk-abcdef1234' }))
+    const id = first.connections[0]?.id ?? 0
+    const renamed = await h['llm.save'](draft({ id, name: 'renamed' }))
+    expect(renamed.connections[0]).toMatchObject({ name: 'renamed', keySource: 'stored' })
+    const moved = await h['llm.save'](draft({ id, provider: 'anthropic' }))
+    expect(moved.connections[0]?.keySource).not.toBe('stored')
+    await h['llm.save'](draft({ id, provider: 'anthropic', apiKey: 'sk-ant-123456789' }))
+    expect((await h['llm.clearKey']({ id })).connections[0]?.keyHint).toBeNull()
   })
 
-  test('refuses to store a key where nothing can encrypt it', async () => {
+  test('rejects bad drafts with coded errors', async () => {
+    const h = handlers()
+    await expect(h['llm.save'](draft({ model: 'nope' }))).rejects.toThrow(/unknown model/i)
+    await expect(h['llm.save'](draft({ provider: 'nope' }))).rejects.toThrow(/unknown provider/i)
+    await expect(h['llm.save'](draft({ temperature: 3 }))).rejects.toThrow(/from 0 to 2/)
+    await expect(h['llm.save'](draft({ maxTokens: 0 }))).rejects.toThrow(/Max output tokens/)
+    const custom = (patch: Partial<LlmConnectionDraft>) =>
+      draft({ provider: 'openai-compatible', model: 'm', ...patch })
+    await expect(h['llm.save'](custom({ baseUrl: 'ftp://x' }))).rejects.toThrow(/http:\/\/ or https:\/\//)
+    await expect(h['llm.save'](custom({ baseUrl: 'not a url' }))).rejects.toThrow(/not a valid URL/)
+    await expect(h['llm.save'](custom({ baseUrl: 'http://x', model: '  ' }))).rejects.toThrow(/model name is empty/)
+    await expect(h['llm.save'](custom({ baseUrl: 'http://user:pw@x/v1' }))).rejects.toThrow(/user name or password/)
+    await expect(h['llm.setRoles']({ planner: 99, worker: null })).rejects.toThrow(/does not exist/)
     await expect(
-      handlers(undefined, fakeSecrets('unavailable'))['llm.setKey']({ provider: 'openai', apiKey: 'sk-1' })
+      handlers(undefined, fakeSecrets('unavailable'))['llm.save'](draft({ apiKey: 'sk-1' }))
     ).rejects.toThrow(/cannot encrypt/)
   })
 
-  test('refuses an empty key and an unknown provider', async () => {
+  test('loads the model list from an OpenAI-compatible server with the typed key', async () => {
+    const seen: { url: string; auth: string | null }[] = []
+    const fake = (async (url: string, init?: RequestInit) => {
+      seen.push({ url, auth: new Headers(init?.headers).get('authorization') })
+      return new Response(
+        JSON.stringify({ data: [{ id: 'b-model', context_length: 8192 }, { id: 'a-model' }, { id: 'a-model' }] })
+      )
+    }) as typeof fetch
+    const h = handlers(fake)
+    const models = await h['llm.models']({
+      provider: 'openai-compatible',
+      baseUrl: 'http://127.0.0.1:1234/v1',
+      apiKey: 'sk-local'
+    })
+    expect(models.map((m) => [m.id, m.contextWindow])).toEqual([
+      ['a-model', null],
+      ['b-model', 8192]
+    ])
+    expect(seen).toEqual([{ url: 'http://127.0.0.1:1234/v1/models', auth: 'Bearer sk-local' }])
+  })
+
+  test('explains why the model list could not be loaded', async () => {
+    const down = (async () => new Response('nope', { status: 401 })) as unknown as typeof fetch
+    await expect(
+      handlers(down)['llm.models']({ provider: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1' })
+    ).rejects.toThrow(/Could not load the model list: HTTP 401/)
+    const garbage = (async () => new Response('{"oops":1}')) as unknown as typeof fetch
+    await expect(
+      handlers(garbage)['llm.models']({ provider: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1' })
+    ).rejects.toThrow(/no data list/)
+  })
+
+  test('a test reports what is missing before calling the model', async () => {
     const h = handlers()
-    await expect(h['llm.setKey']({ provider: 'openai', apiKey: '   ' })).rejects.toThrow(/empty/)
-    await expect(h['llm.setKey']({ provider: 'nope', apiKey: 'sk-1' })).rejects.toThrow(/unknown provider/i)
+    const result = await h['llm.test'](draft({ provider: 'openai-compatible', model: 'm', baseUrl: 'ftp://x' }))
+    expect(result).toEqual({ reply: { ok: false, error: message('llm.base_url_protocol') }, tools: null })
   })
 
   test('asks for the key again when the stored one cannot be decrypted', async () => {
     const db = openDatabase(':memory:')
-    handlers(undefined, fakeSecrets(), db)
-    db.prepare("INSERT INTO setting (key, value) VALUES ('llm.key.anthropic', 'garbage')").run()
-    await expect(resolveLlm(db, fakeSecrets())).rejects.toThrow(/cannot be decrypted/)
+    const h = handlers(undefined, fakeSecrets(), db)
+    await h['llm.save'](draft({ apiKey: 'sk-1' }))
+    db.prepare("UPDATE llm_connection SET api_key = 'garbage'").run()
+    await expect(resolveScanModels(db, fakeSecrets())).rejects.toThrow(/cannot be decrypted/)
   })
 
   test('stores the key again when safeStorage asks for it', async () => {
     const db = openDatabase(':memory:')
     const secrets = fakeSecrets()
     const h = handlers(undefined, secrets, db)
-    await h['llm.setKey']({ provider: 'anthropic', apiKey: 'sk-old-format' })
+    await h['llm.save'](draft({ apiKey: 'sk-old-format' }))
     let written = 0
     const counting: Secrets = {
       ...secrets,
@@ -254,24 +270,20 @@ describe('llm settings', () => {
         return secrets.encrypt(text)
       }
     }
-    expect((await resolveLlm(db, counting)).apiKey).toBe('sk-old-format')
+    expect((await resolveScanModels(db, counting)).worker.apiKey).toBe('sk-old-format')
     expect(written).toBe(1)
   })
 
   test('does not ask to re-enter a key when the main process is slow', async () => {
     const db = openDatabase(':memory:')
-    handlers(undefined, fakeSecrets(), db)
-    db.prepare("INSERT INTO setting (key, value) VALUES ('llm.key.anthropic', 'enc:x')").run()
+    const h = handlers(undefined, fakeSecrets(), db)
+    await h['llm.save'](draft({ apiKey: 'sk-1' }))
     const slow: Secrets = {
       ...fakeSecrets(),
       decrypt: async () => {
         throw new SecretTimeoutError(message('secrets.timeout'))
       }
     }
-    await expect(resolveLlm(db, slow)).rejects.toThrow(/did not answer in time/)
-  })
-
-  test('refuses an unknown model', async () => {
-    await expect(handlers()['llm.set']({ provider: 'anthropic', model: 'nope' })).rejects.toThrow(/unknown model/i)
+    await expect(resolveScanModels(db, slow)).rejects.toThrow(/did not answer in time/)
   })
 })

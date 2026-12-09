@@ -1,6 +1,6 @@
 import { Agent } from '@mariozechner/pi-agent-core'
 import type { ScanNode } from '@shared/api'
-import type { ResolvedLlm } from '../llm'
+import { type ResolvedLlm, streamWith } from '../llm'
 import { workerTools, type WorkerContext, type WorkerOutcome } from './worker-tools'
 import type { AppMessage, IntentOutcome } from '@shared/api'
 import { toAppMessage } from '@shared/i18n/errors'
@@ -40,6 +40,7 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
       tools: workerTools(run.context, outcome)
     },
     getApiKey: async () => run.llm.apiKey,
+    streamFn: streamWith(run.llm),
     toolExecution: 'sequential'
   })
   let turns = 0
