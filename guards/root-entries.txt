@@ -24,4 +24,4 @@ tsconfig.node.json
 tsconfig.preload.json
 tsconfig.scripts.json
 tsconfig.web.json
-vitest.config.ts
+vitest.config.mts
