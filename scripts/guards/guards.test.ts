@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { parseDoc, renderIndex } from './docs.ts'
 import { forbiddenCharsIn } from './forbidden-chars.ts'
 import { channelsIn } from './ipc-surface.ts'
+import { networkAccessIn } from './network-access.ts'
 import { violationsIn } from './process-boundaries.ts'
 import { strayEntries } from './root-entries.ts'
 
@@ -63,4 +64,18 @@ test('process-boundaries: allows type-only escapes and own zones', () => {
   expect(violationsIn('src/server/rpc.ts', "import type { MessagePortMain } from 'electron'")).toEqual([])
   expect(violationsIn('src/renderer/src/lib/server.ts', "import type { X } from '@shared/api'")).toEqual([])
   expect(violationsIn('src/main/index.ts', "import { ServerHost } from './server-host'")).toEqual([])
+})
+
+test('network-access: allows network code only in server tools and tests', () => {
+  const code = "import { request } from 'node:https'\nconst r = await fetch(url)\n"
+  expect(networkAccessIn('src/server/scan/agent.ts', code).length).toBe(2)
+  expect(networkAccessIn('src/renderer/src/App.tsx', "import { chromium } from 'playwright'\n").length).toBe(1)
+  expect(networkAccessIn('src/server/tools/curl.ts', code)).toEqual([])
+  expect(networkAccessIn('src/server/tools/curl.test.ts', code)).toEqual([])
+  expect(
+    networkAccessIn('src/server/handlers/target.ts', "import type { Fetch } from '../tools/curl'\nprefetch(x)\n")
+  ).toEqual([])
+  expect(networkAccessIn('src/server/x.ts', "import type { Server } from 'node:http'\n")).toEqual([])
+  expect(networkAccessIn('src/main/a.ts', "globalThis.fetch(u)\nconst h = require('node:http')\n").length).toBe(2)
+  expect(networkAccessIn('src/main/b.ts', "import { app, net } from 'electron'\nnew WebSocket(u)\n").length).toBe(2)
 })

@@ -1,0 +1,74 @@
+export class GuardError extends Error {}
+
+export interface GuardPolicy {
+  host: string
+  ratePerMin: number
+  maxRequests: number
+  allowWriteMethods: boolean
+}
+
+export interface Clock {
+  now(): number
+  sleep(ms: number): Promise<void>
+}
+
+const realClock: Clock = {
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'POST'])
+const WRITE_METHODS = new Set(['PUT', 'PATCH', 'DELETE'])
+const WEB_PROTOCOLS = new Set(['http:', 'https:'])
+
+export class Guard {
+  private used = 0
+  private nextAt = 0
+  private queue: Promise<void> = Promise.resolve()
+
+  constructor(
+    readonly policy: GuardPolicy,
+    private readonly clock: Clock = realClock
+  ) {}
+
+  get requestsUsed(): number {
+    return this.used
+  }
+
+  check(rawUrl: string, rawMethod: string): URL {
+    let url: URL
+    try {
+      url = new URL(rawUrl)
+    } catch {
+      throw new GuardError(`not a valid url: ${rawUrl}`)
+    }
+    if (!WEB_PROTOCOLS.has(url.protocol)) throw new GuardError(`protocol ${url.protocol} is not allowed`)
+    if (url.username || url.password) throw new GuardError('urls with credentials are not allowed')
+    if (url.hostname !== this.policy.host) {
+      throw new GuardError(`host ${url.hostname} is not the registered target ${this.policy.host}`)
+    }
+    const method = rawMethod.toUpperCase()
+    if (WRITE_METHODS.has(method)) {
+      if (!this.policy.allowWriteMethods) throw new GuardError(`${method} is not enabled for this target`)
+    } else if (!READ_METHODS.has(method)) {
+      throw new GuardError(`method ${method} is not allowed`)
+    }
+    return url
+  }
+
+  acquire(): Promise<void> {
+    const turn = this.queue.then(() => this.take())
+    this.queue = turn.catch(() => undefined)
+    return turn
+  }
+
+  private async take(): Promise<void> {
+    if (this.used >= this.policy.maxRequests) {
+      throw new GuardError(`request budget of ${this.policy.maxRequests} is used up`)
+    }
+    const wait = this.nextAt - this.clock.now()
+    if (wait > 0) await this.clock.sleep(wait)
+    this.used += 1
+    this.nextAt = this.clock.now() + Math.ceil(60_000 / this.policy.ratePerMin)
+  }
+}

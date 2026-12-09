@@ -30,3 +30,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Echo](./echo.md) covers sending a message by button and Enter and reading the server reply.
 - [Server recovery](./server-recovery.md) covers the background server restarting after it is killed.
 - [Heartbeat](./heartbeat.md) covers the periodic server event shown in the status card.
+- [Targets](./targets.md) covers adding a target after confirming ownership, testing it through the guard, and removing it.

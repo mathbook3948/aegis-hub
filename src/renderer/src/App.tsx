@@ -1,23 +1,11 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { SystemInfo } from '@shared/api'
 import { Button } from './components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from './components/ui/card'
+import { Section } from './components/section'
+import { Targets } from './components/targets'
 import { Input } from './components/ui/input'
 import { server } from './lib/server'
 import { useServerEvent } from './lib/hooks'
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Card className="mb-4 gap-3 py-4">
-      <CardHeader className="px-5">
-        <CardTitle className="text-sm">
-          <h2>{title}</h2>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="px-5">{children}</CardContent>
-    </Card>
-  )
-}
 
 export default function App() {
   const [info, setInfo] = useState<SystemInfo | null>(null)
@@ -61,6 +49,8 @@ export default function App() {
   return (
     <main className="mx-auto max-w-2xl px-6 py-8">
       <h1 className="mb-6 text-3xl font-bold tracking-tight">Aegis Hub</h1>
+
+      <Targets />
 
       <Section title="Background server">
         {info ? (
