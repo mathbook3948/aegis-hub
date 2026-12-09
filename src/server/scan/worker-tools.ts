@@ -2,6 +2,8 @@ import type { AgentTool } from '@mariozechner/pi-agent-core'
 import { Type } from 'typebox'
 import type { Fetch } from '../tools/curl'
 import { curl } from '../tools/curl'
+import { COMMON_PORTS, MAX_PORTS, nmap, type PortProbe } from '../tools/nmap'
+import { sslscan, type TlsProbe } from '../tools/sslscan'
 import { BudgetExhaustedError, type Guard } from '../guard/guard'
 import type { ScanStore } from './store'
 
@@ -11,6 +13,8 @@ export interface WorkerContext {
   scanId: number
   intentId: number
   fetchImpl?: Fetch
+  portProbe?: PortProbe
+  tlsProbe?: TlsProbe
   onBudgetExhausted(): void
 }
 
@@ -47,11 +51,60 @@ const findingParams = Type.Object({
   detail: Type.String({ description: 'Impact and how to fix it.' })
 })
 
+const nmapParams = Type.Object({
+  ports: Type.Optional(
+    Type.Array(Type.Integer({ minimum: 1, maximum: 65_535 }), {
+      maxItems: MAX_PORTS,
+      description: `TCP ports to check. Defaults to ${COMMON_PORTS.length} common service ports.`
+    })
+  )
+})
+
+const sslscanParams = Type.Object({
+  port: Type.Optional(Type.Integer({ minimum: 1, maximum: 65_535, description: 'TLS port. Defaults to 443.' }))
+})
+
 const finishParams = Type.Object({
   summary: Type.String({ description: 'What was checked and what was found, in a few sentences.' })
 })
 
 export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTool[] {
+  async function recorded<T>(
+    tool: string,
+    request: unknown,
+    signal: AbortSignal | undefined,
+    run: () => Promise<T>,
+    excerpt: (result: T) => string
+  ): Promise<T> {
+    signal?.throwIfAborted()
+    const started = Date.now()
+    try {
+      const result = await run()
+      ctx.store.addAttempt({
+        scanId: ctx.scanId,
+        nodeId: ctx.intentId,
+        tool,
+        request,
+        responseExcerpt: excerpt(result).slice(0, 2048),
+        error: null,
+        durationMs: Date.now() - started
+      })
+      return result
+    } catch (error) {
+      ctx.store.addAttempt({
+        scanId: ctx.scanId,
+        nodeId: ctx.intentId,
+        tool,
+        request,
+        responseExcerpt: '',
+        error: error instanceof Error ? error.message : String(error),
+        durationMs: Date.now() - started
+      })
+      if (error instanceof BudgetExhaustedError) ctx.onBudgetExhausted()
+      throw error
+    }
+  }
+
   const curlTool: AgentTool<typeof curlParams> = {
     name: 'curl',
     label: 'curl',
@@ -60,40 +113,62 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     parameters: curlParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
-      signal?.throwIfAborted()
-      const started = Date.now()
-      try {
-        const result = await curl(params, ctx.guard, ctx.fetchImpl, signal)
-        const body = result.body.slice(0, BODY_FOR_MODEL)
-        ctx.store.addAttempt({
-          scanId: ctx.scanId,
-          nodeId: ctx.intentId,
-          tool: 'curl',
-          request: params,
-          responseExcerpt: `${result.status}\n${body.slice(0, 2048)}`,
-          error: null,
-          durationMs: result.durationMs
-        })
-        const text = JSON.stringify({
-          ...result,
-          body,
-          truncated: result.truncated || result.body.length > BODY_FOR_MODEL
-        })
-        return { content: [{ type: 'text', text }], details: { status: result.status } }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        ctx.store.addAttempt({
-          scanId: ctx.scanId,
-          nodeId: ctx.intentId,
-          tool: 'curl',
-          request: params,
-          responseExcerpt: '',
-          error: message,
-          durationMs: Date.now() - started
-        })
-        if (error instanceof BudgetExhaustedError) ctx.onBudgetExhausted()
-        throw error
-      }
+      const result = await recorded(
+        'curl',
+        params,
+        signal,
+        () => curl(params, ctx.guard, ctx.fetchImpl, signal),
+        (r) => `${r.status}\n${r.body.slice(0, 2048)}`
+      )
+      const body = result.body.slice(0, BODY_FOR_MODEL)
+      const text = JSON.stringify({
+        ...result,
+        body,
+        truncated: result.truncated || result.body.length > BODY_FOR_MODEL
+      })
+      return { content: [{ type: 'text', text }], details: { status: result.status } }
+    }
+  }
+
+  const nmapTool: AgentTool<typeof nmapParams> = {
+    name: 'nmap',
+    label: 'nmap',
+    description:
+      'TCP connect scan of the registered target host, like nmap -sT. Reports open, closed or filtered ports and the first bytes a service sends. Each port spends one request from the scan budget.',
+    parameters: nmapParams,
+    executionMode: 'sequential',
+    execute: async (_id, params, signal) => {
+      const result = await recorded(
+        'nmap',
+        params,
+        signal,
+        () => nmap(params, ctx.guard, ctx.portProbe, signal),
+        (r) =>
+          r.ports
+            .filter((p) => p.state === 'open')
+            .map((p) => `${p.port} open ${p.banner}`)
+            .join('\n')
+      )
+      return { content: [{ type: 'text', text: JSON.stringify(result) }], details: {} }
+    }
+  }
+
+  const sslscanTool: AgentTool<typeof sslscanParams> = {
+    name: 'sslscan',
+    label: 'sslscan',
+    description:
+      'Inspect TLS on one port of the registered target host, like sslscan. Reports the certificate, whether it is trusted, the negotiated cipher and which of TLS 1.0 to 1.3 the server accepts.',
+    parameters: sslscanParams,
+    executionMode: 'sequential',
+    execute: async (_id, params, signal) => {
+      const result = await recorded(
+        'sslscan',
+        params,
+        signal,
+        () => sslscan(params, ctx.guard, ctx.tlsProbe, signal),
+        (r) => JSON.stringify({ versions: r.versions, error: r.error, protocol: r.handshake?.protocol })
+      )
+      return { content: [{ type: 'text', text: JSON.stringify(result) }], details: {} }
     }
   }
 
@@ -150,5 +225,5 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     }
   }
 
-  return [curlTool, factTool, findingTool, finishTool] as AgentTool[]
+  return [curlTool, nmapTool, sslscanTool, factTool, findingTool, finishTool] as AgentTool[]
 }

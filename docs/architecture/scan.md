@@ -14,9 +14,12 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - 스캔을 시작하면 점검 체크리스트의 항목이 초기 intent가 된다.
 - 에이전트 루프와 LLM 호출은 pi(`@mariozechner/pi-agent-core`, `@mariozechner/pi-ai`)를 쓴다.
 - 스캔당 planner 하나가 intent를 더하거나 goal을 닫는다.
+- planner는 열린 intent가 모두 끝났을 때 돌고, 한 번에 intent를 5개까지 더하며, 스캔당 3번까지 돈다.
+- planner가 더한 intent는 근거가 된 intent에서, 근거가 없으면 goal에서 spawns로 잇는다.
 - worker 하나는 intent 하나를 맡아 실행한다.
-- 동시에 도는 worker 수는 설정값으로 제한한다.
-- 스캔에는 총 intent 수, worker당 최대 턴 수, 전체 제한 시간을 둔다.
+- 동시에 도는 worker 수는 설정값으로 제한하고 기본값은 3이다.
+- 동시에 도는 worker들은 스캔의 guard 하나를 함께 써서 요청 간격과 요청 상한을 나눠 쓴다.
+- 스캔에는 총 intent 수(기본 20), worker당 최대 턴 수(기본 40), 전체 제한 시간(기본 1시간)을 둔다.
 - 에이전트는 server 프로세스에서 돈다.
 - LLM API 키는 사용자가 모델 카드에서 입력하고, Electron safeStorage로 암호화한 값만 DB에 저장한다.
 - 저장한 키가 없으면 pi가 읽는 provider의 환경 변수를 쓴다.
@@ -30,5 +33,5 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 
 ## 미정
 
-- 동시 worker 수, 요청 상한, 제한 시간의 기본값
+- 동시 worker 수와 제한값을 화면에서 바꾸는 방법
 - 로그인이 필요한 화면을 점검할 때 인증 정보를 넘기는 방법
