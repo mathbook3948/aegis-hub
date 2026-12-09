@@ -4,7 +4,7 @@ import { MainSecrets } from './secrets'
 import { openDatabase, type AegisDb } from './db'
 import { attachClient, broadcast } from './rpc'
 import { createHandlers } from './handlers'
-import { resolveLlm } from './llm'
+import { resolveScanModels } from './llm'
 import { ScanRunner } from './scan/runner'
 
 const parentPort = process.parentPort
@@ -16,7 +16,7 @@ const db = openOrExit(process.env.AEGIS_DB_PATH)
 const secrets = new MainSecrets((request) => parentPort.postMessage(request))
 const browser = new MainBrowser((request) => parentPort.postMessage(request))
 const runner = new ScanRunner(db, {
-  resolveLlm: () => resolveLlm(db, secrets),
+  resolveLlm: () => resolveScanModels(db, secrets),
   browse: browser.browse,
   onUpdate: (scanId, status) => broadcast('scan.updated', { scanId, status })
 })

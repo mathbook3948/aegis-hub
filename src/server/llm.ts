@@ -4,15 +4,29 @@ import {
   getModels,
   getProviders,
   type KnownProvider,
-  type Model
+  type Model,
+  streamSimple
 } from '@mariozechner/pi-ai'
-import { CUSTOM_PROVIDER, type LlmCheck, type LlmCheckRequest, type LlmSettings } from '@shared/api'
+import type { StreamFn } from '@mariozechner/pi-agent-core'
+import { Type } from 'typebox'
+import {
+  CUSTOM_PROVIDER,
+  LLM_ROLES,
+  type LlmConnection,
+  type LlmConnectionDraft,
+  type LlmModelInfo,
+  type LlmModelQuery,
+  type LlmOverview,
+  type LlmProbe,
+  type LlmRole,
+  type LlmRoles,
+  type LlmTest
+} from '@shared/api'
 import type { AegisDb } from './db'
 import { SecretTimeoutError, type Secrets } from './secrets'
 import { AppError } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
 
-const DEFAULT_PROVIDER = 'anthropic'
 const PREFERRED_MODELS: Record<string, string> = {
   anthropic: 'claude-sonnet-4-6',
   openai: 'gpt-5.5',
@@ -20,140 +34,443 @@ const PREFERRED_MODELS: Record<string, string> = {
   xai: 'grok-4.3',
   deepseek: 'deepseek-v4-pro'
 }
-const CHECK_TIMEOUT_MS = 30_000
+const ENV_FALLBACK = ['anthropic', 'openai', 'google']
+const TEST_TIMEOUT_MS = 30_000
+const MODELS_TIMEOUT_MS = 10_000
+const MAX_LISTED_MODELS = 1000
+const MAX_MODELS_BYTES = 2_000_000
 const MAX_KEY_LENGTH = 4096
 const MAX_FIELD_LENGTH = 512
+const MAX_NAME_LENGTH = 80
 const MIN_HINT_KEY_LENGTH = 12
 const KEYLESS = 'not-needed'
 const CUSTOM_CONTEXT_WINDOW = 128_000
 const CUSTOM_MAX_TOKENS = 8192
+const LIMITS = {
+  temperature: { min: 0, max: 2 },
+  max_tokens: { min: 1, max: 1_000_000 },
+  context_window: { min: 1024, max: 10_000_000 }
+} as const
 
 export class LlmNotConfiguredError extends AppError {}
 
 export interface ResolvedLlm {
   model: Model<string>
   apiKey: string
+  temperature?: number
 }
 
-export async function readLlmSettings(db: AegisDb, secrets: Secrets, providerOverride?: string): Promise<LlmSettings> {
-  const provider = providerOverride ?? readSetting(db, 'llm.provider') ?? DEFAULT_PROVIDER
-  const custom = provider === CUSTOM_PROVIDER
-  const models = modelsOf(provider)
-  const model = custom
-    ? readSetting(db, 'llm.custom.model')
-    : pickModel(provider, models, readSetting(db, 'llm.model'))?.id
-  const keySource = readSetting(db, keySetting(provider)) ? 'stored' : getEnvApiKey(provider) ? 'env' : null
+export type ScanModels = Record<LlmRole, ResolvedLlm>
+
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
+
+interface ConnectionRow {
+  id: number
+  name: string
+  provider: string
+  model: string
+  base_url: string
+  api_key: string | null
+  key_hint: string | null
+  temperature: number | null
+  max_tokens: number | null
+  context_window: number | null
+  created_at: string
+}
+
+export async function llmOverview(db: AegisDb, secrets: Secrets): Promise<LlmOverview> {
   return {
-    provider,
-    model: model ?? '',
-    baseUrl: custom ? (readSetting(db, 'llm.custom.baseUrl') ?? '') : '',
-    apiKeyFound: keySource !== null,
-    keySource,
-    keyHint: keySource === 'stored' ? (readSetting(db, hintSetting(provider)) ?? null) : null,
-    keyStorage: await secrets.status(),
+    connections: rows(db).map(toConnection),
+    roles: readRoles(db),
     providers: allProviders(),
-    models: models.map((m) => ({ id: m.id, name: m.name }))
+    keyStorage: await secrets.status()
   }
 }
 
-export async function writeLlmSettings(
+export async function saveConnection(db: AegisDb, secrets: Secrets, draft: LlmConnectionDraft): Promise<LlmOverview> {
+  const clean = parseDraft(draft)
+  const existing = draft.id === undefined ? undefined : row(db, draft.id)
+  const key = draft.apiKey?.trim() ? await encryptKey(secrets, draft.apiKey) : null
+  if (existing) {
+    const providerChanged = !keyApplies(existing, clean.provider, clean.baseUrl)
+    db.prepare(
+      `UPDATE llm_connection SET name = ?, provider = ?, model = ?, base_url = ?, temperature = ?, max_tokens = ?, context_window = ?,
+       api_key = CASE WHEN ? IS NOT NULL THEN ? WHEN ? THEN NULL ELSE api_key END,
+       key_hint = CASE WHEN ? IS NOT NULL THEN ? WHEN ? THEN NULL ELSE key_hint END
+       WHERE id = ?`
+    ).run(
+      clean.name,
+      clean.provider,
+      clean.model,
+      clean.baseUrl,
+      clean.temperature,
+      clean.maxTokens,
+      clean.contextWindow,
+      key?.cipher ?? null,
+      key?.cipher ?? null,
+      providerChanged ? 1 : 0,
+      key?.cipher ?? null,
+      key?.hint ?? null,
+      providerChanged ? 1 : 0,
+      existing.id
+    )
+  } else {
+    const id = Number(
+      db
+        .prepare(
+          'INSERT INTO llm_connection (name, provider, model, base_url, temperature, max_tokens, context_window, api_key, key_hint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )
+        .run(
+          clean.name,
+          clean.provider,
+          clean.model,
+          clean.baseUrl,
+          clean.temperature,
+          clean.maxTokens,
+          clean.contextWindow,
+          key?.cipher ?? null,
+          key?.hint ?? null
+        ).lastInsertRowid
+    )
+    for (const role of LLM_ROLES) {
+      db.prepare('INSERT OR IGNORE INTO llm_role (role, connection_id) VALUES (?, ?)').run(role, id)
+    }
+  }
+  return llmOverview(db, secrets)
+}
+
+export async function removeConnection(db: AegisDb, secrets: Secrets, id: number): Promise<LlmOverview> {
+  row(db, id)
+  db.prepare('DELETE FROM llm_connection WHERE id = ?').run(id)
+  return llmOverview(db, secrets)
+}
+
+export async function clearConnectionKey(db: AegisDb, secrets: Secrets, id: number): Promise<LlmOverview> {
+  row(db, id)
+  db.prepare('UPDATE llm_connection SET api_key = NULL, key_hint = NULL WHERE id = ?').run(id)
+  return llmOverview(db, secrets)
+}
+
+export async function setRoles(db: AegisDb, secrets: Secrets, roles: LlmRoles): Promise<LlmOverview> {
+  for (const role of LLM_ROLES) {
+    const id = roles[role]
+    if (id !== null) row(db, id)
+  }
+  for (const role of LLM_ROLES) {
+    const id = roles[role]
+    if (id === null) db.prepare('DELETE FROM llm_role WHERE role = ?').run(role)
+    else
+      db.prepare(
+        'INSERT INTO llm_role (role, connection_id) VALUES (?, ?) ON CONFLICT(role) DO UPDATE SET connection_id = excluded.connection_id'
+      ).run(role, id)
+  }
+  return llmOverview(db, secrets)
+}
+
+export async function listModels(
   db: AegisDb,
   secrets: Secrets,
-  provider: string,
-  model: string,
-  baseUrl?: string
-): Promise<LlmSettings> {
+  query: LlmModelQuery,
+  fetchImpl: FetchLike = fetch
+): Promise<LlmModelInfo[]> {
+  knownProvider(query.provider)
+  if (query.provider !== CUSTOM_PROVIDER) return catalog(query.provider).map(catalogInfo)
+  const baseUrl = parseBaseUrl(query.baseUrl ?? '')
+  const saved = query.connectionId === undefined ? undefined : row(db, query.connectionId)
+  const typed = query.apiKey?.trim()
+  const key = typed || (keyApplies(saved, query.provider, baseUrl) ? await decryptKey(db, secrets, saved) : undefined)
+  let response: Response
+  try {
+    response = await fetchImpl(`${baseUrl}/models`, {
+      headers: key ? { Authorization: `Bearer ${key}` } : {},
+      redirect: 'error',
+      signal: AbortSignal.timeout(MODELS_TIMEOUT_MS)
+    })
+  } catch (error) {
+    throw new LlmNotConfiguredError(message('llm.models_failed', { detail: describe(error) }))
+  }
+  if (!response.ok) throw new LlmNotConfiguredError(message('llm.models_failed', { detail: `HTTP ${response.status}` }))
+  return parseModelList(await readCapped(response, MAX_MODELS_BYTES))
+}
+
+async function readCapped(response: Response, limit: number): Promise<string> {
+  const declared = Number(response.headers.get('content-length'))
+  const tooLarge = () => new LlmNotConfiguredError(message('llm.models_failed', { detail: 'too large' }))
+  if (Number.isFinite(declared) && declared > limit) throw tooLarge()
+  if (!response.body) return ''
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) {
+        await reader.cancel()
+        throw tooLarge()
+      }
+      chunks.push(value)
+    }
+  } catch (error) {
+    if (error instanceof AppError) throw error
+    throw new LlmNotConfiguredError(message('llm.models_failed', { detail: describe(error) }))
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks))
+}
+
+export function parseModelList(text: string): LlmModelInfo[] {
+  let body: unknown
+  try {
+    body = JSON.parse(text)
+  } catch {
+    throw new LlmNotConfiguredError(message('llm.models_failed', { detail: 'not JSON' }))
+  }
+  const list = (body as { data?: unknown; models?: unknown } | null)?.data ?? (body as { models?: unknown })?.models
+  if (!Array.isArray(list)) throw new LlmNotConfiguredError(message('llm.models_failed', { detail: 'no data list' }))
+  const seen = new Set<string>()
+  const out: LlmModelInfo[] = []
+  for (const item of list.slice(0, MAX_LISTED_MODELS)) {
+    const entry = item as Record<string, unknown>
+    const id = typeof entry?.id === 'string' ? entry.id : typeof entry?.name === 'string' ? entry.name : null
+    if (!id || id.length > MAX_FIELD_LENGTH || seen.has(id)) continue
+    seen.add(id)
+    const window = [entry.context_length, entry.context_window, entry.max_context_length].find(
+      (v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
+    )
+    out.push({ id, name: id, contextWindow: window ?? null, maxTokens: null, reasoning: null, images: null })
+  }
+  return out.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
+}
+
+export async function testConnection(db: AegisDb, secrets: Secrets, draft: LlmConnectionDraft): Promise<LlmTest> {
+  let resolved: ResolvedLlm
+  try {
+    resolved = await draftLlm(db, secrets, draft)
+  } catch (error) {
+    return { reply: failure(error), tools: null }
+  }
+  const reply = await probe(async () => {
+    const answer = await completeSimple(
+      resolved.model,
+      { messages: [{ role: 'user', content: 'Reply with the single word OK.', timestamp: Date.now() }] },
+      { ...callOptions(resolved), maxTokens: 16 }
+    )
+    if (answer.stopReason === 'error' || answer.stopReason === 'aborted') {
+      throw new LlmNotConfiguredError(message('llm.check_failed', { detail: answer.errorMessage ?? answer.stopReason }))
+    }
+  })
+  if (!reply.ok) return { reply, tools: null }
+  const tools = await probe(async () => {
+    const answer = await completeSimple(
+      resolved.model,
+      {
+        messages: [
+          {
+            role: 'user',
+            content: 'Call the report_port tool with port 443. Do not answer in text.',
+            timestamp: Date.now()
+          }
+        ],
+        tools: [
+          {
+            name: 'report_port',
+            description: 'Report a TCP port number.',
+            parameters: Type.Object({ port: Type.Number() })
+          }
+        ]
+      },
+      { ...callOptions(resolved), maxTokens: 256 }
+    )
+    if (answer.stopReason === 'error' || answer.stopReason === 'aborted') {
+      throw new LlmNotConfiguredError(message('llm.check_failed', { detail: answer.errorMessage ?? answer.stopReason }))
+    }
+    if (!answer.content.some((part) => part.type === 'toolCall' && part.name === 'report_port')) {
+      throw new LlmNotConfiguredError(message('llm.no_tool_call'))
+    }
+  })
+  return { reply, tools }
+}
+
+function callOptions(llm: ResolvedLlm) {
+  return {
+    apiKey: llm.apiKey,
+    signal: AbortSignal.timeout(TEST_TIMEOUT_MS),
+    ...(llm.temperature === undefined ? {} : { temperature: llm.temperature })
+  }
+}
+
+export async function resolveScanModels(db: AegisDb, secrets: Secrets): Promise<ScanModels> {
+  const roles = readRoles(db)
+  const fallback = rows(db)[0]?.id ?? null
+  if (fallback === null) {
+    const provider = ENV_FALLBACK.find((p) => getEnvApiKey(p))
+    if (!provider) throw new LlmNotConfiguredError(message('llm.no_connection'))
+    const llm = { model: baseModel(provider, '', ''), apiKey: getEnvApiKey(provider) ?? '' }
+    return { planner: llm, worker: llm }
+  }
+  const pick = (role: LlmRole) => {
+    const other = role === 'planner' ? 'worker' : 'planner'
+    const id = roles[role] ?? roles[other] ?? fallback
+    if (id === null) throw new LlmNotConfiguredError(message('llm.no_connection'))
+    return row(db, id)
+  }
+  const planner = pick('planner')
+  const worker = pick('worker')
+  const plannerLlm = await resolveRow(db, secrets, planner)
+  return { planner: plannerLlm, worker: worker.id === planner.id ? plannerLlm : await resolveRow(db, secrets, worker) }
+}
+
+export function streamWith(llm: ResolvedLlm): StreamFn | undefined {
+  if (llm.temperature === undefined) return undefined
+  const temperature = llm.temperature
+  return (model, context, options) => streamSimple(model, context, { ...options, temperature })
+}
+
+async function resolveRow(db: AegisDb, secrets: Secrets, r: ConnectionRow): Promise<ResolvedLlm> {
+  const base = baseModel(r.provider, r.model, r.base_url)
+  const model = {
+    ...base,
+    contextWindow: r.context_window ?? base.contextWindow,
+    maxTokens: r.max_tokens ?? base.maxTokens
+  }
+  const apiKey = await keyFor(db, secrets, r)
+  return r.temperature === null ? { model, apiKey } : { model, apiKey, temperature: r.temperature }
+}
+
+async function draftLlm(db: AegisDb, secrets: Secrets, draft: LlmConnectionDraft): Promise<ResolvedLlm> {
+  const clean = parseDraft(draft)
+  const saved = draft.id === undefined ? undefined : row(db, draft.id)
+  const typed = draft.apiKey?.trim()
+  const fromSaved = keyApplies(saved, clean.provider, clean.baseUrl) ? await decryptKey(db, secrets, saved) : undefined
+  const apiKey = typed || fromSaved || envKey(clean.provider)
+  if (!apiKey) throw new LlmNotConfiguredError(message('llm.no_key', { provider: clean.provider }))
+  const base = baseModel(clean.provider, clean.model, clean.baseUrl)
+  return {
+    model: {
+      ...base,
+      contextWindow: clean.contextWindow ?? base.contextWindow,
+      maxTokens: clean.maxTokens ?? base.maxTokens
+    },
+    apiKey,
+    ...(clean.temperature === null ? {} : { temperature: clean.temperature })
+  }
+}
+
+function baseModel(provider: string, id: string, baseUrl: string): Model<string> {
   if (provider === CUSTOM_PROVIDER) {
-    const url = parseBaseUrl(baseUrl ?? '')
-    const name = parseField(model, 'model')
-    writeSetting(db, 'llm.custom.baseUrl', url)
-    writeSetting(db, 'llm.custom.model', name)
-    writeSetting(db, 'llm.provider', provider)
-    return readLlmSettings(db, secrets)
+    if (!baseUrl || !id) throw new LlmNotConfiguredError(message('llm.custom_incomplete'))
+    return customModel(baseUrl, id)
   }
-  if (!modelsOf(provider).some((m) => m.id === model)) {
-    throw new LlmNotConfiguredError(message('llm.unknown_model', { provider, model }))
+  const models = catalog(provider)
+  const model = id
+    ? models.find((m) => m.id === id)
+    : (models.find((m) => m.id === PREFERRED_MODELS[provider]) ?? models[0])
+  if (!model) {
+    throw new LlmNotConfiguredError(
+      id ? message('llm.unknown_model', { provider, model: id }) : message('llm.no_model', { provider })
+    )
   }
-  writeSetting(db, 'llm.provider', provider)
-  writeSetting(db, 'llm.model', model)
-  return readLlmSettings(db, secrets)
+  return model
 }
 
-export async function storeApiKey(
-  db: AegisDb,
-  secrets: Secrets,
-  provider: string,
-  apiKey: string
-): Promise<LlmSettings> {
-  knownProvider(provider)
-  const key = apiKey.trim()
-  if (!key) throw new LlmNotConfiguredError(message('llm.key_empty'))
+interface CleanDraft {
+  name: string
+  provider: string
+  model: string
+  baseUrl: string
+  temperature: number | null
+  maxTokens: number | null
+  contextWindow: number | null
+}
+
+function parseDraft(draft: LlmConnectionDraft): CleanDraft {
+  knownProvider(draft.provider)
+  const custom = draft.provider === CUSTOM_PROVIDER
+  const model = custom ? parseField(draft.model, 'model') : draft.model.trim()
+  if (!custom && model && !catalog(draft.provider).some((m) => m.id === model)) {
+    throw new LlmNotConfiguredError(message('llm.unknown_model', { provider: draft.provider, model }))
+  }
+  const name = draft.name.trim() || model || draft.provider
+  if (name.length > MAX_NAME_LENGTH) throw new LlmNotConfiguredError(message('llm.field_too_long', { field: 'name' }))
+  return {
+    name,
+    provider: draft.provider,
+    model,
+    baseUrl: custom ? parseBaseUrl(draft.baseUrl) : '',
+    temperature: parseNumber(draft.temperature, 'temperature', false),
+    maxTokens: parseNumber(draft.maxTokens, 'max_tokens', true),
+    contextWindow: parseNumber(draft.contextWindow, 'context_window', true)
+  }
+}
+
+function parseNumber(value: number | null, field: keyof typeof LIMITS, integer: boolean): number | null {
+  if (value === null) return null
+  const { min, max } = LIMITS[field]
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
+    throw new LlmNotConfiguredError(message('llm.bad_number', { field, min, max }))
+  }
+  return integer ? Math.round(value) : value
+}
+
+function keyApplies(saved: ConnectionRow | undefined, provider: string, baseUrl: string): saved is ConnectionRow {
+  if (!saved || saved.provider !== provider) return false
+  return provider !== CUSTOM_PROVIDER || saved.base_url === baseUrl
+}
+
+async function encryptKey(secrets: Secrets, raw: string): Promise<{ cipher: string; hint: string | null }> {
+  const key = raw.trim()
   if (key.length > MAX_KEY_LENGTH) throw new LlmNotConfiguredError(message('llm.key_too_long'))
-  if ((await secrets.status()) === 'unavailable') {
-    throw new LlmNotConfiguredError(message('llm.cannot_encrypt'))
+  if ((await secrets.status()) === 'unavailable') throw new LlmNotConfiguredError(message('llm.cannot_encrypt'))
+  return { cipher: await secrets.encrypt(key), hint: key.length >= MIN_HINT_KEY_LENGTH ? key.slice(-4) : null }
+}
+
+async function keyFor(db: AegisDb, secrets: Secrets, r: ConnectionRow): Promise<string> {
+  const stored = await decryptKey(db, secrets, r)
+  if (stored) return stored
+  if (r.provider === CUSTOM_PROVIDER) return KEYLESS
+  const fromEnv = envKey(r.provider)
+  if (fromEnv) return fromEnv
+  throw new LlmNotConfiguredError(message('llm.no_key', { provider: r.provider }))
+}
+
+function envKey(provider: string): string | undefined {
+  if (provider === CUSTOM_PROVIDER) return KEYLESS
+  return getEnvApiKey(provider)
+}
+
+async function decryptKey(db: AegisDb, secrets: Secrets, r: ConnectionRow): Promise<string | undefined> {
+  if (!r.api_key) return undefined
+  let decrypted
+  try {
+    decrypted = await secrets.decrypt(r.api_key)
+  } catch (error) {
+    if (error instanceof SecretTimeoutError) throw error
+    throw new LlmNotConfiguredError(message('llm.key_unreadable', { provider: r.name }))
   }
-  writeSetting(db, keySetting(provider), await secrets.encrypt(key))
-  if (key.length >= MIN_HINT_KEY_LENGTH) writeSetting(db, hintSetting(provider), key.slice(-4))
-  else db.prepare('DELETE FROM setting WHERE key = ?').run(hintSetting(provider))
-  return readLlmSettings(db, secrets, provider)
+  if (decrypted.reencrypt) {
+    db.prepare('UPDATE llm_connection SET api_key = ? WHERE id = ?').run(await secrets.encrypt(decrypted.text), r.id)
+  }
+  return decrypted.text
 }
 
-export async function clearApiKey(db: AegisDb, secrets: Secrets, provider: string): Promise<LlmSettings> {
-  knownProvider(provider)
-  db.prepare('DELETE FROM setting WHERE key IN (?, ?)').run(keySetting(provider), hintSetting(provider))
-  return readLlmSettings(db, secrets, provider)
-}
-
-export async function resolveLlm(db: AegisDb, secrets: Secrets): Promise<ResolvedLlm> {
-  const provider = readSetting(db, 'llm.provider') ?? DEFAULT_PROVIDER
-  if (provider === CUSTOM_PROVIDER) return resolveCustom(db, secrets)
-  const model = pickModel(provider, modelsOf(provider), readSetting(db, 'llm.model'))
-  if (!model) throw new LlmNotConfiguredError(message('llm.no_model', { provider }))
-  return { model, apiKey: await apiKeyFor(db, secrets, provider) }
-}
-
-export async function checkLlm(db: AegisDb, secrets: Secrets, request: LlmCheckRequest): Promise<LlmCheck> {
+async function probe(work: () => Promise<void>): Promise<LlmProbe> {
   const started = Date.now()
   try {
-    const { model, apiKey } = await draftLlm(db, secrets, request)
-    const reply = await completeSimple(
-      model,
-      { messages: [{ role: 'user', content: 'Reply with the single word OK.', timestamp: Date.now() }] },
-      { apiKey, maxTokens: 16, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) }
-    )
-    if (reply.stopReason === 'error' || reply.stopReason === 'aborted') {
-      return { ok: false, error: message('llm.check_failed', { detail: reply.errorMessage ?? reply.stopReason }) }
-    }
+    await work()
     return { ok: true, ms: Date.now() - started }
   } catch (error) {
-    if (error instanceof AppError) return { ok: false, error: error.detail }
-    return {
-      ok: false,
-      error: message('llm.check_failed', { detail: error instanceof Error ? error.message : String(error) })
-    }
+    return failure(error)
   }
 }
 
-async function draftLlm(db: AegisDb, secrets: Secrets, request: LlmCheckRequest): Promise<ResolvedLlm> {
-  const typed = request.apiKey?.trim()
-  if (request.provider === CUSTOM_PROVIDER) {
-    const model = customModel(parseBaseUrl(request.baseUrl ?? ''), parseField(request.model, 'model'))
-    return { model, apiKey: typed || ((await storedKey(db, secrets, CUSTOM_PROVIDER)) ?? KEYLESS) }
-  }
-  knownProvider(request.provider)
-  const model = modelsOf(request.provider).find((m) => m.id === request.model)
-  if (!model)
-    throw new LlmNotConfiguredError(message('llm.unknown_model', { provider: request.provider, model: request.model }))
-  return { model, apiKey: typed || (await apiKeyFor(db, secrets, request.provider)) }
+function failure(error: unknown): LlmProbe {
+  if (error instanceof AppError) return { ok: false, error: error.detail }
+  return { ok: false, error: message('llm.check_failed', { detail: describe(error) }) }
 }
 
-async function resolveCustom(db: AegisDb, secrets: Secrets): Promise<ResolvedLlm> {
-  const baseUrl = readSetting(db, 'llm.custom.baseUrl')
-  const id = readSetting(db, 'llm.custom.model')
-  if (!baseUrl || !id) {
-    throw new LlmNotConfiguredError(message('llm.custom_incomplete'))
-  }
-  return { model: customModel(baseUrl, id), apiKey: (await storedKey(db, secrets, CUSTOM_PROVIDER)) ?? KEYLESS }
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 function customModel(baseUrl: string, id: string): Model<'openai-completions'> {
@@ -195,40 +512,15 @@ function parseField(raw: string, what: 'model' | 'base_url'): string {
   return text
 }
 
-async function apiKeyFor(db: AegisDb, secrets: Secrets, provider: string): Promise<string> {
-  const stored = await storedKey(db, secrets, provider)
-  if (stored) return stored
-  const fromEnv = getEnvApiKey(provider)
-  if (fromEnv) return fromEnv
-  throw new LlmNotConfiguredError(message('llm.no_key', { provider }))
-}
-
-async function storedKey(db: AegisDb, secrets: Secrets, provider: string): Promise<string | undefined> {
-  const stored = readSetting(db, keySetting(provider))
-  if (stored) {
-    let decrypted
-    try {
-      decrypted = await secrets.decrypt(stored)
-    } catch (error) {
-      if (error instanceof SecretTimeoutError) throw error
-      throw new LlmNotConfiguredError(message('llm.key_unreadable', { provider }))
-    }
-    if (decrypted.reencrypt) writeSetting(db, keySetting(provider), await secrets.encrypt(decrypted.text))
-    return decrypted.text
+function catalogInfo(m: Model<string>): LlmModelInfo {
+  return {
+    id: m.id,
+    name: m.name,
+    contextWindow: m.contextWindow,
+    maxTokens: m.maxTokens,
+    reasoning: m.reasoning,
+    images: m.input.includes('image')
   }
-  return undefined
-}
-
-function pickModel(provider: string, models: Model<string>[], saved: string | undefined): Model<string> | undefined {
-  return models.find((m) => m.id === saved) ?? models.find((m) => m.id === PREFERRED_MODELS[provider]) ?? models[0]
-}
-
-function hintSetting(provider: string): string {
-  return `llm.keyhint.${provider}`
-}
-
-function keySetting(provider: string): string {
-  return `llm.key.${provider}`
 }
 
 function allProviders(): string[] {
@@ -239,19 +531,46 @@ function knownProvider(provider: string): void {
   if (!allProviders().includes(provider)) throw new LlmNotConfiguredError(message('llm.unknown_provider', { provider }))
 }
 
-function modelsOf(provider: string): Model<string>[] {
+function catalog(provider: string): Model<string>[] {
   if (!(getProviders() as string[]).includes(provider)) return []
   const models = getModels(provider as KnownProvider) as Model<string>[]
   return [...models].sort((a, b) => b.id.localeCompare(a.id, 'en', { numeric: true }))
 }
 
-function readSetting(db: AegisDb, key: string): string | undefined {
-  const row = db.prepare('SELECT value FROM setting WHERE key = ?').get(key) as { value: string } | undefined
-  return row?.value
+function rows(db: AegisDb): ConnectionRow[] {
+  return db.prepare('SELECT * FROM llm_connection ORDER BY id').all() as unknown as ConnectionRow[]
 }
 
-function writeSetting(db: AegisDb, key: string, value: string): void {
-  db.prepare(
-    'INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
-  ).run(key, value)
+function row(db: AegisDb, id: number): ConnectionRow {
+  const found = db.prepare('SELECT * FROM llm_connection WHERE id = ?').get(id) as unknown as ConnectionRow | undefined
+  if (!found) throw new LlmNotConfiguredError(message('llm.connection_not_found', { id }))
+  return found
+}
+
+function readRoles(db: AegisDb): LlmRoles {
+  const roles: LlmRoles = { planner: null, worker: null }
+  for (const r of db.prepare('SELECT role, connection_id FROM llm_role').all() as {
+    role: LlmRole
+    connection_id: number
+  }[]) {
+    roles[r.role] = r.connection_id
+  }
+  return roles
+}
+
+function toConnection(r: ConnectionRow): LlmConnection {
+  const keySource = r.api_key ? 'stored' : r.provider !== CUSTOM_PROVIDER && getEnvApiKey(r.provider) ? 'env' : null
+  return {
+    id: r.id,
+    name: r.name,
+    provider: r.provider,
+    model: r.model,
+    baseUrl: r.base_url,
+    temperature: r.temperature,
+    maxTokens: r.max_tokens,
+    contextWindow: r.context_window,
+    keySource,
+    keyHint: keySource === 'stored' ? r.key_hint : null,
+    createdAt: r.created_at
+  }
 }

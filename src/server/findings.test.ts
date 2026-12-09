@@ -10,6 +10,11 @@ import { createTarget } from './targets'
 let db: AegisDb
 let faux: ReturnType<typeof registerFauxProvider>
 
+const fauxModels = () => {
+  const llm = { model: faux.getModel(), apiKey: 'test' }
+  return { planner: llm, worker: llm }
+}
+
 const call = (name: string, args: Record<string, unknown>) =>
   fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: 'toolUse' })
 
@@ -33,7 +38,7 @@ afterEach(() => {
 
 function runner(): ScanRunner {
   return new ScanRunner(db, {
-    resolveLlm: async () => ({ model: faux.getModel(), apiKey: 'test' }),
+    resolveLlm: async () => fauxModels(),
     onUpdate: () => undefined,
     fetchImpl: async () => new Response('ok'),
     concurrency: 1

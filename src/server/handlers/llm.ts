@@ -1,16 +1,34 @@
 import type { AegisDb } from '../db'
-import { checkLlm, clearApiKey, readLlmSettings, storeApiKey, writeLlmSettings } from '../llm'
+import {
+  clearConnectionKey,
+  listModels,
+  llmOverview,
+  removeConnection,
+  saveConnection,
+  setRoles,
+  testConnection
+} from '../llm'
 import type { HandlerMap } from '../rpc'
 import type { Secrets } from '../secrets'
+import type { Fetch } from '../tools/curl'
 
-type LlmMethods = 'llm.get' | 'llm.set' | 'llm.setKey' | 'llm.clearKey' | 'llm.check'
+type LlmMethods =
+  | 'llm.overview'
+  | 'llm.models'
+  | 'llm.save'
+  | 'llm.remove'
+  | 'llm.clearKey'
+  | 'llm.setRoles'
+  | 'llm.test'
 
-export function llmHandlers(db: AegisDb, secrets: Secrets): Pick<HandlerMap, LlmMethods> {
+export function llmHandlers(db: AegisDb, secrets: Secrets, fetchImpl?: Fetch): Pick<HandlerMap, LlmMethods> {
   return {
-    'llm.get': async ({ provider }) => readLlmSettings(db, secrets, provider),
-    'llm.set': async ({ provider, model, baseUrl }) => writeLlmSettings(db, secrets, provider, model, baseUrl),
-    'llm.setKey': async ({ provider, apiKey }) => storeApiKey(db, secrets, provider, apiKey),
-    'llm.clearKey': async ({ provider }) => clearApiKey(db, secrets, provider),
-    'llm.check': async (request) => checkLlm(db, secrets, request)
+    'llm.overview': () => llmOverview(db, secrets),
+    'llm.models': (query) => listModels(db, secrets, query, fetchImpl),
+    'llm.save': (draft) => saveConnection(db, secrets, draft),
+    'llm.remove': ({ id }) => removeConnection(db, secrets, id),
+    'llm.clearKey': ({ id }) => clearConnectionKey(db, secrets, id),
+    'llm.setRoles': (roles) => setRoles(db, secrets, roles),
+    'llm.test': (draft) => testConnection(db, secrets, draft)
   }
 }

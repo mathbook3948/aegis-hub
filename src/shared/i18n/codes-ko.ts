@@ -1,6 +1,7 @@
 import type { MessageCatalog } from './messages'
 
-const FIELD = { model: '모델 이름', base_url: 'Base URL' }
+const FIELD = { model: '모델 이름', base_url: 'Base URL', name: '연결 이름' }
+const NUMBER = { temperature: 'Temperature', max_tokens: '최대 출력 토큰', context_window: '컨텍스트 길이' }
 
 export const codesKo: MessageCatalog = {
   'error.internal': ({ detail }) => `문제가 생겼습니다: ${detail}`,
@@ -60,6 +61,11 @@ export const codesKo: MessageCatalog = {
   'llm.base_url_protocol': () => 'Base URL은 http:// 또는 https://로 시작해야 합니다.',
   'llm.base_url_credentials': () => 'Base URL에 사용자 이름이나 비밀번호를 넣지 마세요. 키는 API 키 칸에 넣으세요.',
   'llm.check_failed': ({ detail }) => `모델이 응답하지 않았습니다: ${detail}`,
+  'llm.bad_number': ({ field, min, max }) => `${NUMBER[field]}은 ${min}에서 ${max} 사이의 숫자여야 합니다.`,
+  'llm.no_connection': () => '모델 연결이 없습니다. 모델 화면에서 추가하세요.',
+  'llm.connection_not_found': ({ id }) => `모델 연결 ${id}이(가) 없습니다.`,
+  'llm.models_failed': ({ detail }) => `모델 목록을 불러오지 못했습니다: ${detail}`,
+  'llm.no_tool_call': () => '모델이 응답했지만 도구를 호출하지 않았습니다. 스캔에는 도구 호출이 필요합니다.',
   'secrets.unavailable': () => '이 시스템은 비밀값을 암호화할 수 없습니다.',
   'secrets.timeout': () => '키 저장소가 제때 응답하지 않았습니다.'
 }

@@ -1,7 +1,7 @@
 import { Agent, type AgentTool } from '@mariozechner/pi-agent-core'
 import type { IntentOutcome, ScanNode } from '@shared/api'
 import { Type } from 'typebox'
-import type { ResolvedLlm } from '../llm'
+import { type ResolvedLlm, streamWith } from '../llm'
 import type { ScanStore } from './store'
 import { AppError, englishText } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
@@ -88,6 +88,7 @@ export async function runPlanner(run: PlannerRun): Promise<number> {
       tools: [addIntent, done] as AgentTool[]
     },
     getApiKey: async () => run.llm.apiKey,
+    streamFn: streamWith(run.llm),
     toolExecution: 'sequential'
   })
   let turns = 0
