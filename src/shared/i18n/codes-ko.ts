@@ -14,6 +14,8 @@ export const codesKo: MessageCatalog = {
   'target.url_credentials': () => '대상 URL에 사용자 이름이나 비밀번호를 넣을 수 없습니다.',
   'target.bad_host': ({ value }) => `${value}은(는) 호스트 이름이나 IP 주소가 아닙니다.`,
   'target.scan_running': () => '이 대상의 스캔이 실행 중입니다. 먼저 취소하세요.',
+  'target.settings_locked': () =>
+    '이 대상의 스캔이 도는 동안에는 설정을 바꿀 수 없습니다. 끝나기를 기다리거나 스캔을 취소하세요.',
   'scan.not_found': ({ id }) => `스캔 ${id}이(가) 없습니다.`,
   'scan.target_removed': ({ target }) => `${target}이(가) 삭제되었습니다.`,
   'scan.already_running': ({ target }) => `${target}의 스캔이 이미 실행 중입니다.`,
@@ -29,6 +31,12 @@ export const codesKo: MessageCatalog = {
   'scan.time_limit': () => '스캔 제한 시간이 지났습니다.',
   'scan.max_turns': ({ turns }) => `${turns}턴 뒤에 멈췄습니다.`,
   'scan.no_finish': () => '에이전트가 finish를 부르지 않고 멈췄습니다.',
+  'target.bad_number': ({ field, min, max }) =>
+    `${field === 'rate_per_min' ? '분당 요청 수' : '스캔당 요청 수'}는 ${min}에서 ${max} 사이의 정수여야 합니다.`,
+  'target.bad_path': ({ path }) => `제외 경로는 /로 시작하고 공백이 없어야 합니다: ${path}`,
+  'target.too_many_paths': ({ max }) => `제외 경로는 최대 ${max}개까지 둘 수 있습니다.`,
+  'target.note_too_long': ({ max }) => `메모는 최대 ${max}자까지 쓸 수 있습니다.`,
+  'guard.path_excluded': ({ path }) => `${path} 경로는 이 대상에서 제외되어 있습니다.`,
   'finding.not_found': ({ id }) => `취약점 ${id}이(가) 없습니다.`,
   'guard.bad_url': ({ url }) => `올바른 URL이 아닙니다: ${url}`,
   'guard.protocol': ({ protocol }) => `${protocol} 프로토콜은 허용되지 않습니다.`,

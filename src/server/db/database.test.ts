@@ -63,6 +63,7 @@ describe('openDatabase', () => {
 
   test('creates the domain tables', () => {
     expect(tables(open(dbPath()))).toEqual([
+      'asset',
       'attempt',
       'edge',
       'llm_connection',

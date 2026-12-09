@@ -1,14 +1,21 @@
 import type { CurlResult, Target } from '@shared/api'
 import type { AegisDb } from '../db'
 import { Guard } from '../guard/guard'
-import { createTarget, getTarget, guardPolicy, listTargets, removeTarget } from '../targets'
+import { listAssets } from '../assets'
+import { createTarget, getTarget, guardPolicy, listTargets, removeTarget, updateTarget } from '../targets'
 import { curl, type Fetch } from '../tools/curl'
 import type { HandlerMap } from '../rpc'
 import type { ScanStore } from '../scan/store'
 import { AppError } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
 
-type TargetMethods = 'target.list' | 'target.create' | 'target.remove' | 'target.test'
+type TargetMethods =
+  | 'target.list'
+  | 'target.create'
+  | 'target.remove'
+  | 'target.test'
+  | 'target.update'
+  | 'target.assets'
 
 export function targetHandlers(db: AegisDb, scans: ScanStore, fetchImpl?: Fetch): Pick<HandlerMap, TargetMethods> {
   return {
@@ -18,7 +25,12 @@ export function targetHandlers(db: AegisDb, scans: ScanStore, fetchImpl?: Fetch)
       if (scans.isActive(id)) throw new AppError(message('target.scan_running'))
       return { removed: removeTarget(db, id) }
     },
-    'target.test': async ({ id }) => testTarget(getTarget(db, id), fetchImpl)
+    'target.test': async ({ id }) => testTarget(getTarget(db, id), fetchImpl),
+    'target.update': async (input) => {
+      if (scans.isActive(input.id)) throw new AppError(message('target.settings_locked'))
+      return updateTarget(db, input)
+    },
+    'target.assets': async ({ id }) => listAssets(db, id)
   }
 }
 

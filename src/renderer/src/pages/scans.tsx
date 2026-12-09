@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
-import { ArrowLeft, Bug, Download, Lightbulb, ListTree, Play, Radar, Square } from 'lucide-react'
-import type { ScanDetail, ScanNode, ScanStatus } from '@shared/api'
+import { ArrowLeft, Bug, Search, Download, Lightbulb, ListTree, Play, Radar, Square } from 'lucide-react'
+import type { ScanDetail, ScanNode, ScanStatus, Severity } from '@shared/api'
 import {
   EmptyRow,
   ErrorText,
@@ -9,10 +9,19 @@ import {
   PageHeader,
   Panel,
   RowActions,
+  Duration,
+  elapsedSeconds,
+  ScanProgress,
   ScanStatusBadge,
   SelectField,
+  SEVERITIES,
+  SeverityCounts,
+  SortHead,
   StatCard,
-  useNodeTitle
+  sortBy,
+  useNodeTitle,
+  useNow,
+  useSort
 } from '@renderer/components/page'
 import { NodeSheet } from '@renderer/components/node-sheet'
 import { NodeBadge, ScanGraph } from '@renderer/components/scan-graph'
@@ -21,7 +30,8 @@ import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-gro
 import { Button } from '@renderer/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
 import { type Locale, useI18n } from '@renderer/i18n'
-import { loadScans, loadTargets } from '@renderer/lib/data'
+import { loadScans, loadTargets, type ScanRow } from '@renderer/lib/data'
+import { Input } from '@renderer/components/ui/input'
 import { usePolling, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
@@ -40,6 +50,7 @@ function ScanList({ navigate }: { navigate: Navigate }) {
   const targets = useQuery(loadTargets)
   const [targetId, setTargetId] = useState<number | null>(null)
   const [status, setStatus] = useState<ScanStatus | 'all'>('all')
+  const [query, setQuery] = useState('')
   const [error, setError] = useState<unknown>(null)
   const current = targets.data?.find((target) => target.id === targetId) ?? targets.data?.[0]
 
@@ -57,7 +68,16 @@ function ScanList({ navigate }: { navigate: Navigate }) {
   const cancel = (id: number) => server.call('scan.cancel', { scanId: id }).catch(setError)
 
   const all = scans.data ?? []
-  const visible = status === 'all' ? all : all.filter((r) => r.scan.status === status)
+  const active = all.some((row) => isActive(row.scan.status))
+  usePolling(scans.reload, active, POLL_MS)
+  const now = useNow(active)
+  const { sort, toggle } = useSort<SortKey>({ key: 'id', desc: true })
+  const needle = query.trim().toLowerCase()
+  const filtered = all.filter(
+    (row) =>
+      (status === 'all' || row.scan.status === status) && (!needle || row.target.value.toLowerCase().includes(needle))
+  )
+  const visible = sortBy(filtered, sort, (row, key) => sortValue(row, key, now))
 
   return (
     <>
@@ -85,6 +105,16 @@ function ScanList({ navigate }: { navigate: Navigate }) {
       <ErrorText error={error ?? scans.error ?? targets.error} />
       <Panel>
         <div className="flex items-center gap-3 border-b p-3">
+          <div className="relative w-72">
+            <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              aria-label={t.scans.search}
+              className="pl-8"
+              placeholder={t.scans.search}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
           <SelectField
             label={t.scans.status}
             value={status}
@@ -100,17 +130,32 @@ function ScanList({ navigate }: { navigate: Navigate }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-4">{t.scans.id}</TableHead>
+              <SortHead label={t.scans.id} column="id" sort={sort} onSort={toggle} className="pl-4" />
               <TableHead className="w-full">{t.scans.target}</TableHead>
               <TableHead>{t.scans.statusColumn}</TableHead>
-              <TableHead>{t.scans.created}</TableHead>
-              <TableHead className="hidden lg:table-cell">{t.scans.finished}</TableHead>
+              <SortHead label={t.scans.progress} column="progress" sort={sort} onSort={toggle} />
+              <SortHead label={t.scans.findings} column="findings" sort={sort} onSort={toggle} />
+              <SortHead
+                label={t.scans.requests}
+                column="requests"
+                sort={sort}
+                onSort={toggle}
+                className="hidden xl:table-cell"
+              />
+              <SortHead
+                label={t.scans.elapsed}
+                column="duration"
+                sort={sort}
+                onSort={toggle}
+                className="hidden lg:table-cell"
+              />
+              <TableHead className="hidden 2xl:table-cell">{t.scans.created}</TableHead>
               <TableHead className="pr-4 text-right">{t.common.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visible.length === 0 ? (
-              <EmptyRow colSpan={6} text={all.length === 0 ? t.scans.empty : t.scans.noMatch} />
+              <EmptyRow colSpan={9} text={all.length === 0 ? t.scans.empty : t.scans.noMatch} />
             ) : (
               visible.map(({ scan, target }) => (
                 <LinkRow
@@ -134,9 +179,20 @@ function ScanList({ navigate }: { navigate: Navigate }) {
                   <TableCell>
                     <ScanStatusBadge status={scan.status} />
                   </TableCell>
-                  <TableCell className="text-xs text-muted-foreground tabular-nums">{time(scan.createdAt)}</TableCell>
-                  <TableCell className="hidden text-xs text-muted-foreground tabular-nums lg:table-cell">
-                    {time(scan.finishedAt)}
+                  <TableCell>
+                    <ScanProgress stats={scan.stats} />
+                  </TableCell>
+                  <TableCell>
+                    <SeverityCounts findings={scan.stats.findings} />
+                  </TableCell>
+                  <TableCell className="hidden text-xs text-muted-foreground tabular-nums xl:table-cell">
+                    {scan.stats.attempts}
+                  </TableCell>
+                  <TableCell className="hidden lg:table-cell">
+                    <Duration seconds={elapsedSeconds(scan, now)} />
+                  </TableCell>
+                  <TableCell className="hidden text-xs text-muted-foreground tabular-nums 2xl:table-cell">
+                    {time(scan.createdAt)}
                   </TableCell>
                   <RowActions>
                     {isActive(scan.status) && (
@@ -154,6 +210,19 @@ function ScanList({ navigate }: { navigate: Navigate }) {
       </Panel>
     </>
   )
+}
+
+type SortKey = 'id' | 'progress' | 'findings' | 'requests' | 'duration'
+
+const SEVERITY_WEIGHT: Record<Severity, number> = { critical: 10000, high: 1000, medium: 100, low: 10, info: 1 }
+
+function sortValue({ scan }: ScanRow, key: SortKey, now: number): number {
+  const { stats } = scan
+  if (key === 'progress') return stats.intentsTotal === 0 ? 0 : stats.intentsDone / stats.intentsTotal
+  if (key === 'findings') return SEVERITIES.reduce((sum, s) => sum + stats.findings[s] * SEVERITY_WEIGHT[s], 0)
+  if (key === 'requests') return stats.attempts
+  if (key === 'duration') return elapsedSeconds(scan, now) ?? -1
+  return scan.id
 }
 
 function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) {

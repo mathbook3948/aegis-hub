@@ -3,13 +3,14 @@ import { Type } from 'typebox'
 import type { Fetch } from '../tools/curl'
 import { curl } from '../tools/curl'
 import { COMMON_PORTS, MAX_PORTS, nmap, type PortProbe } from '../tools/nmap'
-import { sslscan, type TlsProbe } from '../tools/sslscan'
+import { sslscan, type SslscanResult, type TlsProbe } from '../tools/sslscan'
 import { MAX_ACTIONS, playwright } from '../tools/playwright'
 import type { Browse } from '../browser'
 import { BudgetExhaustedError, type Guard } from '../guard/guard'
 import type { ScanStore } from './store'
 import { AppError, englishText } from '@shared/i18n/errors'
 import { isAppMessage, message } from '@shared/i18n/messages'
+import type { TlsAsset, UrlAsset } from '@shared/api'
 
 export interface WorkerContext {
   store: ScanStore
@@ -143,6 +144,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         () => curl(params, ctx.guard, ctx.fetchImpl, signal),
         (r) => `${r.status}\n${r.body.slice(0, 2048)}`
       )
+      recordUrl(ctx, result.url, result.method, result.status, 'curl')
       const body = result.body.slice(0, BODY_FOR_MODEL)
       const text = JSON.stringify({
         ...result,
@@ -172,6 +174,9 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
             ...(r.stoppedEarly ? [`stopped early: ${r.stoppedEarly}`] : [])
           ].join('\n')
       )
+      for (const p of result.ports.filter((port) => port.state === 'open')) {
+        ctx.store.recordAsset(ctx.scanId, 'port', String(p.port), { port: p.port, banner: p.banner.slice(0, 200) })
+      }
       return { content: [{ type: 'text', text: JSON.stringify(result) }], details: {} }
     }
   }
@@ -197,6 +202,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
             stoppedEarly: r.stoppedEarly
           })
       )
+      recordTls(ctx, result)
       return { content: [{ type: 'text', text: JSON.stringify(result) }], details: {} }
     }
   }
@@ -218,6 +224,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         async () => exhausted(await playwright(params, ctx.guard, browse, signal)),
         (r) => `${r.status ?? '-'} ${r.finalUrl}\n${r.error ?? ''}\n${r.text.slice(0, 1500)}`
       )
+      if (result.finalUrl) recordUrl(ctx, result.finalUrl, 'GET', result.status, 'playwright')
       return { content: [{ type: 'text', text: JSON.stringify(result) }], details: { status: result.status } }
     }
   }
@@ -281,4 +288,44 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
 function describeError(error: unknown): string {
   if (error instanceof Error) return error.message
   return isAppMessage(error) ? englishText(error) : String(error)
+}
+
+function recordUrl(
+  ctx: WorkerContext,
+  raw: string,
+  method: string,
+  status: number | null,
+  tool: UrlAsset['tool']
+): void {
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.hostname !== ctx.guard.policy.host) return
+  const clean = `${url.origin}${url.pathname}`
+  const detail: UrlAsset = { url: clean, method, status, tool }
+  ctx.store.recordAsset(ctx.scanId, 'url', `${method} ${clean}`, detail)
+}
+
+function recordTls(ctx: WorkerContext, result: SslscanResult): void {
+  const versions = Object.entries(result.versions)
+    .filter(([, v]) => v.supported)
+    .map(([name]) => name)
+  if (!result.handshake && versions.length === 0) return
+  const cert = result.handshake?.certificate ?? null
+  const detail: TlsAsset = {
+    port: result.port,
+    versions,
+    protocol: result.handshake?.protocol ?? null,
+    cipher: result.handshake?.cipher ?? null,
+    subject: cert?.subject ?? null,
+    issuer: cert?.issuer ?? null,
+    validTo: cert?.validTo ?? null,
+    daysLeft: cert?.daysLeft ?? null,
+    selfSigned: cert?.selfSigned ?? null,
+    authorized: result.handshake?.authorized ?? null
+  }
+  ctx.store.recordAsset(ctx.scanId, 'tls', String(result.port), detail)
 }

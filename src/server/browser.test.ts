@@ -9,6 +9,7 @@ const job: BrowseJob = {
   actions: [],
   maxRequests: 10,
   allowWriteMethods: false,
+  excludedPaths: [],
   proxyPort: 1,
   timeoutMs: 10_000
 }

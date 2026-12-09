@@ -64,6 +64,7 @@ export async function playwright(
         actions,
         maxRequests: MAX_PAGE_REQUESTS,
         allowWriteMethods: guard.policy.allowWriteMethods,
+        excludedPaths: guard.policy.excludedPaths ?? [],
         proxyPort: proxy.port,
         timeoutMs
       },

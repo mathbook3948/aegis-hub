@@ -1,11 +1,12 @@
-import { type ReactNode, useCallback } from 'react'
-import type { LucideIcon } from 'lucide-react'
-import type { AppMessage, NodeKind, RetestOutcome, ScanNode, ScanStatus, Severity } from '@shared/api'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown, type LucideIcon } from 'lucide-react'
+import type { AppMessage, NodeKind, RetestOutcome, Scan, ScanNode, ScanStats, ScanStatus, Severity } from '@shared/api'
 import { isAppMessage } from '@shared/i18n/messages'
 import { useI18n } from '@renderer/i18n'
 import { cn } from '@renderer/lib/utils'
 import { Badge } from './ui/badge'
-import { TableCell, TableRow } from './ui/table'
+import { Progress } from './ui/progress'
+import { TableCell, TableHead, TableRow } from './ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 
 export function PageHeader({
@@ -279,5 +280,110 @@ export function FormRow({
       </div>
       <div className="min-w-0">{children}</div>
     </div>
+  )
+}
+
+export function ScanProgress({ stats }: { stats: ScanStats }) {
+  const { t } = useI18n()
+  const { intentsDone: done, intentsTotal: total } = stats
+  const percent = total === 0 ? 0 : Math.round((done / total) * 100)
+  return (
+    <div className="flex items-center gap-2" title={t.scans.progressLabel(done, total)}>
+      <Progress value={percent} className="h-1.5 w-16" aria-label={t.scans.progressLabel(done, total)} />
+      <span className="text-xs text-muted-foreground tabular-nums">
+        {done}/{total}
+      </span>
+    </div>
+  )
+}
+
+export function SeverityCounts({ findings }: { findings: ScanStats['findings'] }) {
+  const { t } = useI18n()
+  const present = SEVERITIES.filter((severity) => findings[severity] > 0)
+  if (present.length === 0) return <span className="text-xs text-muted-foreground">{t.scans.noFindings}</span>
+  return (
+    <span className="flex gap-1">
+      {present.map((severity) => (
+        <ToneBadge key={severity} tone={SEVERITY_TONE[severity]}>
+          {t.severity[severity]} {findings[severity]}
+        </ToneBadge>
+      ))}
+    </span>
+  )
+}
+
+export function useNow(active: boolean, everyMs = 1000): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    const timer = setInterval(() => setNow(Date.now()), everyMs)
+    return () => clearInterval(timer)
+  }, [active, everyMs])
+  return now
+}
+
+export function elapsedSeconds(scan: Scan, now: number): number | null {
+  if (scan.startedAt === null) return null
+  const end = scan.finishedAt === null ? now : Date.parse(scan.finishedAt)
+  return Math.max(0, Math.round((end - Date.parse(scan.startedAt)) / 1000))
+}
+
+export function Duration({ seconds }: { seconds: number | null }) {
+  const { t } = useI18n()
+  return (
+    <span className="text-xs text-muted-foreground tabular-nums">
+      {seconds === null ? '-' : t.scans.durationValue(seconds)}
+    </span>
+  )
+}
+
+export interface Sort<K extends string> {
+  key: K
+  desc: boolean
+}
+
+export function useSort<K extends string>(initial: Sort<K>) {
+  const [sort, setSort] = useState(initial)
+  const toggle = (key: K) => setSort((current) => ({ key, desc: current.key === key ? !current.desc : true }))
+  return { sort, toggle }
+}
+
+export function sortBy<T, K extends string>(rows: T[], sort: Sort<K>, value: (row: T, key: K) => number | string) {
+  const sign = sort.desc ? -1 : 1
+  return [...rows].sort((a, b) => {
+    const x = value(a, sort.key)
+    const y = value(b, sort.key)
+    return x < y ? -sign : x > y ? sign : 0
+  })
+}
+
+export function SortHead<K extends string>({
+  label,
+  column,
+  sort,
+  onSort,
+  className
+}: {
+  label: string
+  column: K
+  sort: Sort<K>
+  onSort: (key: K) => void
+  className?: string
+}) {
+  const { t } = useI18n()
+  const active = sort.key === column
+  const Icon = active ? (sort.desc ? ArrowDown : ArrowUp) : ArrowUpDown
+  return (
+    <TableHead className={className} aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : undefined}>
+      <button
+        type="button"
+        className="-mx-1 inline-flex items-center gap-1 rounded px-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+        onClick={() => onSort(column)}
+        aria-label={t.scans.sortBy(label)}
+      >
+        {label}
+        <Icon className={cn('size-3', !active && 'opacity-40')} />
+      </button>
+    </TableHead>
   )
 }

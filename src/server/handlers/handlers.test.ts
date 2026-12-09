@@ -79,6 +79,16 @@ describe('targets', () => {
     runner.store.markRunning(runner.store.createScan(target.id).id)
     await expect(h['target.remove']({ id: target.id })).rejects.toThrow(/cancel the running scan/i)
     expect(await h['target.list']()).toHaveLength(1)
+    await expect(
+      h['target.update']({
+        id: target.id,
+        ratePerMin: 10,
+        maxRequestsPerScan: 10,
+        allowWriteMethods: true,
+        excludedPaths: [],
+        note: ''
+      })
+    ).rejects.toThrow(/while a scan of this target is running/)
   })
 
   test('refuses a target whose ownership is not confirmed', async () => {
@@ -114,6 +124,38 @@ describe('targets', () => {
 
   test('reports an unknown target id', async () => {
     await expect(handlers()['target.test']({ id: 42 })).rejects.toThrow(/does not exist/)
+  })
+})
+
+describe('target settings', () => {
+  test('updates limits, excluded paths and the note, and validates them', async () => {
+    const h = handlers()
+    const target = await h['target.create']({ kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    const base = { id: target.id, ratePerMin: 30, maxRequestsPerScan: 200, allowWriteMethods: true, note: ' staging ' }
+    const updated = await h['target.update']({ ...base, excludedPaths: [' /logout ', '', '/logout', '/admin/delete'] })
+    expect(updated).toMatchObject({ ...base, note: 'staging', excludedPaths: ['/logout', '/admin/delete'] })
+    expect((await h['target.list']())[0]).toEqual(updated)
+    await expect(h['target.update']({ ...base, ratePerMin: 0, excludedPaths: [] })).rejects.toThrow(/from 1 to 600/)
+    await expect(h['target.update']({ ...base, maxRequestsPerScan: 1.5, excludedPaths: [] })).rejects.toThrow(
+      /whole number/
+    )
+    await expect(h['target.update']({ ...base, excludedPaths: ['logout'] })).rejects.toThrow(/start with \//)
+    await expect(h['target.update']({ ...base, id: 999, excludedPaths: [] })).rejects.toThrow(/does not exist/)
+    expect(await h['target.assets']({ id: target.id })).toEqual({ ports: [], urls: [], tls: [] })
+  })
+
+  test('stores excluded paths normalized and refuses ones that never match', async () => {
+    const h = handlers()
+    const target = await h['target.create']({ kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    const base = { id: target.id, ratePerMin: 60, maxRequestsPerScan: 100, allowWriteMethods: false, note: '' }
+    const updated = await h['target.update']({ ...base, excludedPaths: ['/Admin/Delete/', '/admin//delete', '/a/./b'] })
+    expect(updated.excludedPaths).toEqual(['/admin/delete', '/a/b'])
+    for (const bad of ['/', '/a?b', '/a#b', '/%ff']) {
+      await expect(h['target.update']({ ...base, excludedPaths: [bad] })).rejects.toThrow(/start with/)
+    }
+    await expect(h['target.update']({ ...base, excludedPaths: 'x' as unknown as string[] })).rejects.toThrow(
+      /start with/
+    )
   })
 })
 

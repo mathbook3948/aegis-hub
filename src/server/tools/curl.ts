@@ -33,6 +33,7 @@ export async function curl(
 
   for (;;) {
     await guard.acquire(signal)
+    const sent = method
     const response = await fetchImpl(url, {
       method,
       headers: input.headers,
@@ -53,20 +54,21 @@ export async function curl(
       } catch (error) {
         if (!(error instanceof GuardError)) throw error
         await response.body?.cancel()
-        return finish(response, url, redirects, started, '', false, next)
+        return finish(response, url, sent, redirects, started, '', false, next)
       }
       await response.body?.cancel()
       redirects.push(next)
       continue
     }
     const { text, truncated } = await readLimited(response)
-    return finish(response, url, redirects, started, text, truncated, null)
+    return finish(response, url, sent, redirects, started, text, truncated, null)
   }
 }
 
 function finish(
   response: Response,
   url: URL,
+  method: string,
   redirects: string[],
   started: number,
   body: string,
@@ -75,6 +77,7 @@ function finish(
 ): CurlResult {
   return {
     url: url.href,
+    method,
     status: response.status,
     headers: Object.fromEntries(response.headers),
     body,

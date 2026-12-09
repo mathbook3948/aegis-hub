@@ -133,7 +133,48 @@ export const en = {
     addDescription: 'Only add hosts you own or have written permission to test.',
     targetKind: 'Target kind',
     owner: 'I own this host or am authorized to test it',
-    add: 'Add'
+    add: 'Add',
+    tabs: 'Target sections',
+    assetsTab: 'Discovered assets',
+    settingsTab: 'Settings',
+    note: 'Note',
+    noNote: 'No note',
+    excludedPaths: 'Excluded paths',
+    noExcluded: 'None',
+    ports: 'Open ports',
+    port: 'Port',
+    banner: 'Banner',
+    urls: 'Web paths',
+    url: 'URL',
+    method: 'Method',
+    httpStatus: 'Status',
+    seenBy: 'Seen by',
+    lastSeen: 'Last seen',
+    scanColumn: 'Scan',
+    tls: 'TLS',
+    protocol: 'Protocol',
+    certificate: 'Certificate',
+    expires: 'Expires',
+    daysLeft: (n: number) => (n < 0 ? `expired ${-n} days ago` : `${n} days left`),
+    selfSigned: 'Self signed',
+    untrusted: 'Untrusted',
+    trusted: 'Trusted',
+    noPorts: 'No open ports found yet.',
+    noUrls: 'No web paths found yet.',
+    noTls: 'No TLS endpoints found yet.',
+    limitsSection: 'Request limits',
+    ratePerMin: 'Requests per minute',
+    ratePerMinHint: 'The guard waits between requests so this rate is never exceeded.',
+    maxRequests: 'Requests per scan',
+    maxRequestsHint: 'A scan stops sending requests once it reaches this number.',
+    allowWrite: 'Allow write methods',
+    allowWriteHint: 'Lets agents send POST, PUT, PATCH and DELETE. Leave off for production hosts.',
+    scopeSection: 'Scope',
+    excludedHint:
+      'One path per line. Requests to these paths and everything under them are blocked, for example /logout or /admin/delete.',
+    noteHint: 'Context for whoever reads this target later, such as the owner or test window.',
+    saved: 'Saved',
+    reset: 'Reset'
   },
   scans: {
     description: 'Every scan run against your targets',
@@ -184,7 +225,20 @@ export const en = {
     response: 'Response',
     duration: (ms: number) => `${ms} ms`,
     error: 'Error',
-    severity: 'Severity'
+    severity: 'Severity',
+    search: 'Search scans',
+    progress: 'Progress',
+    progressLabel: (done: number, total: number) => `${done} of ${total} intents done`,
+    requests: 'Requests',
+    elapsed: 'Duration',
+    durationValue: (seconds: number) =>
+      seconds < 60
+        ? `${seconds}s`
+        : seconds < 3600
+          ? `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+          : `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`,
+    noFindings: 'None',
+    sortBy: (column: string) => `Sort by ${column}`
   },
   findings: {
     description: 'Vulnerabilities found across every scan',

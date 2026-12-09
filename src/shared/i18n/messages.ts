@@ -11,6 +11,7 @@ export interface MessageParams {
   'target.url_credentials': Record<string, never>
   'target.bad_host': { value: string }
   'target.scan_running': Record<string, never>
+  'target.settings_locked': Record<string, never>
   'scan.not_found': { id: number }
   'scan.target_removed': { target: string }
   'scan.already_running': { target: string }
@@ -26,6 +27,11 @@ export interface MessageParams {
   'scan.time_limit': Record<string, never>
   'scan.max_turns': { turns: number }
   'scan.no_finish': Record<string, never>
+  'target.bad_number': { field: 'rate_per_min' | 'max_requests'; min: number; max: number }
+  'target.bad_path': { path: string }
+  'target.too_many_paths': { max: number }
+  'target.note_too_long': { max: number }
+  'guard.path_excluded': { path: string }
   'finding.not_found': { id: number }
   'guard.bad_url': { url: string }
   'guard.protocol': { protocol: string }
