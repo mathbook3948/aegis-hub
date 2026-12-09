@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { MessageChannelMain, app, utilityProcess, type UtilityProcess, type WebContents } from 'electron'
 import { IpcChannel } from '@shared/ipc'
 import { SERVER_FATAL_EXIT_CODE, type ControlMessage } from '@shared/protocol'
+import { answerSecret, isSecretRequest } from './secrets'
 
 export class ServerHost {
   private child: UtilityProcess | null = null
@@ -17,6 +18,10 @@ export class ServerHost {
       env: { ...process.env, AEGIS_DB_PATH: join(app.getPath('userData'), 'aegis.db') }
     })
     this.child = child
+
+    child.on('message', (message: unknown) => {
+      if (isSecretRequest(message)) void answerSecret(message).then((reply) => child.postMessage(reply))
+    })
 
     child.on('exit', (code) => {
       this.child = null
