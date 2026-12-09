@@ -53,16 +53,26 @@ describe('attachClient', () => {
     })
   })
 
-  test('an unknown method fails with NOT_FOUND under the request id', async () => {
+  test('an unknown method fails with a coded error under the request id', async () => {
     const port = connect(handlers)
     const reply = await call(port, 3, 'no.such')
-    expect(reply).toMatchObject({ kind: 'response', id: 3, ok: false, error: { code: 'NOT_FOUND' } })
+    expect(reply).toMatchObject({
+      kind: 'response',
+      id: 3,
+      ok: false,
+      error: { code: 'error.unknown_method', params: { method: 'no.such' } }
+    })
   })
 
-  test('a throwing handler fails with its message and no result', async () => {
+  test('a throwing handler fails with a coded error and no result', async () => {
     const port = connect(handlers)
     const reply = await call(port, 4, 'system.ping')
-    expect(reply).toMatchObject({ kind: 'response', id: 4, ok: false, error: { message: 'ping exploded' } })
+    expect(reply).toMatchObject({
+      kind: 'response',
+      id: 4,
+      ok: false,
+      error: { code: 'error.internal', params: { detail: 'ping exploded' } }
+    })
     expect(reply).not.toHaveProperty('result')
   })
 

@@ -1,9 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IpcChannel } from '@shared/ipc'
 import type { ClientMessage, ServerMessage } from '@shared/protocol'
-import type { BridgeApi } from './types'
+import type { BridgeApi, InvokeResult } from './types'
 
-type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void }
+type Pending = { resolve: (v: InvokeResult) => void }
 
 let port: MessagePort | null = null
 let nextId = 1
@@ -14,7 +14,7 @@ const listeners = new Map<string, Set<(payload: unknown) => void>>()
 ipcRenderer.on(IpcChannel.ServerPort, (event) => {
   port?.close()
   for (const [id, p] of pending) {
-    p.reject(new Error('server connection reset'))
+    p.resolve({ ok: false, error: { code: 'error.connection_reset', params: {} } })
     pending.delete(id)
   }
 
@@ -24,8 +24,9 @@ ipcRenderer.on(IpcChannel.ServerPort, (event) => {
       const p = pending.get(data.id)
       if (!p) return
       pending.delete(data.id)
-      if (data.ok) p.resolve(data.result)
-      else p.reject(new Error(data.error?.message ?? 'unknown error'))
+      if (data.ok) p.resolve({ ok: true, result: data.result })
+      else
+        p.resolve({ ok: false, error: data.error ?? { code: 'error.internal', params: { detail: 'unknown error' } } })
     } else if (data.kind === 'event') {
       listeners.get(data.event)?.forEach((fn) => fn(data.payload))
     }
@@ -37,9 +38,9 @@ ipcRenderer.send(IpcChannel.ServerConnect)
 
 const api: BridgeApi = {
   invoke(method, params) {
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
       const id = nextId++
-      pending.set(id, { resolve, reject })
+      pending.set(id, { resolve })
       const msg: ClientMessage = { kind: 'request', id, method, params }
       if (port) port.postMessage(msg)
       else queue.push(msg)

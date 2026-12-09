@@ -5,6 +5,7 @@ import { resolveLlm } from '../llm'
 import { ScanRunner } from '../scan/runner'
 import { SecretTimeoutError, type Secrets } from '../secrets'
 import { createHandlers } from './index'
+import { message } from '@shared/i18n/messages'
 
 function fakeSecrets(storage: KeyStorage = 'os'): Secrets {
   return {
@@ -75,7 +76,7 @@ describe('targets', () => {
     const h = createHandlers(db, runner, fakeSecrets())
     const target = await h['target.create']({ kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     runner.store.markRunning(runner.store.createScan(target.id).id)
-    await expect(h['target.remove']({ id: target.id })).rejects.toThrow(/cancel the running scan/)
+    await expect(h['target.remove']({ id: target.id })).rejects.toThrow(/cancel the running scan/i)
     expect(await h['target.list']()).toHaveLength(1)
   })
 
@@ -150,7 +151,7 @@ describe('llm settings', () => {
     const h = handlers()
     expect(await h['llm.check']({ provider: 'openai', model: 'no-such-model', apiKey: 'sk-1' })).toEqual({
       ok: false,
-      error: 'unknown model no-such-model for provider openai'
+      error: { code: 'llm.unknown_model', params: { provider: 'openai', model: 'no-such-model' } }
     })
     expect(await h['llm.check']({ provider: 'openai-compatible', model: 'm', baseUrl: 'ftp://x' })).toMatchObject({
       ok: false
@@ -229,7 +230,7 @@ describe('llm settings', () => {
   test('refuses an empty key and an unknown provider', async () => {
     const h = handlers()
     await expect(h['llm.setKey']({ provider: 'openai', apiKey: '   ' })).rejects.toThrow(/empty/)
-    await expect(h['llm.setKey']({ provider: 'nope', apiKey: 'sk-1' })).rejects.toThrow(/unknown provider/)
+    await expect(h['llm.setKey']({ provider: 'nope', apiKey: 'sk-1' })).rejects.toThrow(/unknown provider/i)
   })
 
   test('asks for the key again when the stored one cannot be decrypted', async () => {
@@ -264,13 +265,13 @@ describe('llm settings', () => {
     const slow: Secrets = {
       ...fakeSecrets(),
       decrypt: async () => {
-        throw new SecretTimeoutError('the main process did not answer the secret request')
+        throw new SecretTimeoutError(message('secrets.timeout'))
       }
     }
-    await expect(resolveLlm(db, slow)).rejects.toThrow(/did not answer/)
+    await expect(resolveLlm(db, slow)).rejects.toThrow(/did not answer in time/)
   })
 
   test('refuses an unknown model', async () => {
-    await expect(handlers()['llm.set']({ provider: 'anthropic', model: 'nope' })).rejects.toThrow(/unknown model/)
+    await expect(handlers()['llm.set']({ provider: 'anthropic', model: 'nope' })).rejects.toThrow(/unknown model/i)
   })
 })

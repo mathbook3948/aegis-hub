@@ -1,7 +1,16 @@
 import { ArrowUpRight, Bug, CheckCircle2, Radar, Target } from 'lucide-react'
-import { isActive, PageHeader, Panel, ScanStatusBadge, SeverityBadge, StatCard } from '@renderer/components/page'
+import {
+  EmptyRow,
+  isActive,
+  LinkRow,
+  PageHeader,
+  Panel,
+  ScanStatusBadge,
+  SeverityBadge,
+  StatCard
+} from '@renderer/components/page'
 import { Button } from '@renderer/components/ui/button'
-import { Table, TableBody, TableCell, TableRow } from '@renderer/components/ui/table'
+import { Table, TableBody, TableCell } from '@renderer/components/ui/table'
 import { useI18n } from '@renderer/i18n'
 import { isOpen, loadFindings, loadScans, loadTargets } from '@renderer/lib/data'
 import { useQuery } from '@renderer/lib/hooks'
@@ -54,19 +63,17 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
           <Table>
             <TableBody>
               {scanRows.length === 0 ? (
-                <EmptyRow text={t.dashboard.noScans} />
+                <EmptyRow colSpan={4} text={t.dashboard.noScans} />
               ) : (
                 scanRows.slice(0, 6).map(({ scan, target }) => (
-                  <TableRow key={scan.id}>
+                  <LinkRow
+                    key={scan.id}
+                    open={() => navigate({ page: 'scans', scanId: scan.id })}
+                    label={t.scans.openLabel(scan.id)}
+                  >
                     <TableCell className="pl-4 font-mono text-xs text-muted-foreground">#{scan.id}</TableCell>
-                    <TableCell className="max-w-48 truncate font-medium">
-                      <Button
-                        variant="link"
-                        className="h-auto p-0 text-foreground"
-                        onClick={() => navigate({ page: 'scans', scanId: scan.id })}
-                      >
-                        {target.value}
-                      </Button>
+                    <TableCell className="w-full max-w-0 truncate font-medium" title={target.value}>
+                      {target.value}
                     </TableCell>
                     <TableCell>
                       <ScanStatusBadge status={scan.status} />
@@ -74,7 +81,7 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
                     <TableCell className="pr-4 text-right text-xs text-muted-foreground tabular-nums">
                       {time(scan.createdAt)}
                     </TableCell>
-                  </TableRow>
+                  </LinkRow>
                 ))
               )}
             </TableBody>
@@ -84,26 +91,24 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
           <Table>
             <TableBody>
               {open.length === 0 ? (
-                <EmptyRow text={t.dashboard.noFindings} />
+                <EmptyRow colSpan={3} text={t.dashboard.noFindings} />
               ) : (
                 open.slice(0, 6).map((f) => (
-                  <TableRow key={f.id}>
+                  <LinkRow
+                    key={f.id}
+                    open={() => navigate({ page: 'findings' })}
+                    label={t.findings.detailsLabel(f.title)}
+                  >
                     <TableCell className="pl-4">
                       <SeverityBadge severity={f.severity} />
                     </TableCell>
-                    <TableCell className="max-w-56 truncate font-medium">
-                      <Button
-                        variant="link"
-                        className="h-auto max-w-full p-0 text-foreground"
-                        onClick={() => navigate({ page: 'findings' })}
-                      >
-                        <span className="truncate">{f.title}</span>
-                      </Button>
+                    <TableCell className="w-full max-w-0 truncate font-medium" title={f.title}>
+                      {f.title}
                     </TableCell>
                     <TableCell className="pr-4 text-right text-xs text-muted-foreground tabular-nums">
                       {time(f.createdAt)}
                     </TableCell>
-                  </TableRow>
+                  </LinkRow>
                 ))
               )}
             </TableBody>
@@ -111,13 +116,5 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
         </Panel>
       </div>
     </>
-  )
-}
-
-function EmptyRow({ text }: { text: string }) {
-  return (
-    <TableRow className="hover:bg-transparent">
-      <TableCell className="h-24 text-center text-muted-foreground">{text}</TableCell>
-    </TableRow>
   )
 }

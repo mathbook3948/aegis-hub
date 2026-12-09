@@ -1,7 +1,19 @@
-import { useState } from 'react'
-import { Play, Plus, Search, Trash2, Wifi } from 'lucide-react'
-import type { CurlResult, Target, TargetKind } from '@shared/api'
-import { ErrorText, PageHeader, Panel, SelectField } from '@renderer/components/page'
+import { type ReactNode, useCallback, useState } from 'react'
+import { ArrowLeft, Play, Plus, Search, Trash2, Wifi } from 'lucide-react'
+import type { Target, TargetKind } from '@shared/api'
+import {
+  EmptyRow,
+  ErrorText,
+  LinkRow,
+  PageHeader,
+  Panel,
+  RowActions,
+  ScanStatusBadge,
+  SelectField,
+  SeverityBadge,
+  type Tone,
+  ToneBadge
+} from '@renderer/components/page'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
@@ -17,59 +29,55 @@ import {
 import { Input } from '@renderer/components/ui/input'
 import { Label } from '@renderer/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
-import { type Messages, useI18n } from '@renderer/i18n'
-import { loadTargets } from '@renderer/lib/data'
+import { useI18n } from '@renderer/i18n'
+import { isOpen, loadTargets } from '@renderer/lib/data'
 import { useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
+import { forgetTargetTest, type TestState, testTarget, useTargetTest } from '@renderer/lib/target-tests'
 
 const PLACEHOLDER: Record<TargetKind, string> = {
   url: 'https://app.example.com',
   host: 'app.example.com'
 }
 
-type TestState = { kind: 'testing' } | { kind: 'done'; result: CurlResult } | { kind: 'error'; message: string }
-
 const KINDS: TargetKind[] = ['url', 'host']
 
-export function Targets({ navigate }: { navigate: Navigate }) {
-  const { t } = useI18n()
-  const targets = useQuery(loadTargets)
-  const [query, setQuery] = useState('')
-  const [results, setResults] = useState<Record<number, TestState>>({})
-  const [error, setError] = useState('')
+export function Targets({ targetId, navigate }: { targetId: number | null; navigate: Navigate }) {
+  return targetId === null ? <TargetList navigate={navigate} /> : <TargetView targetId={targetId} navigate={navigate} />
+}
 
+function useTargetActions(navigate: Navigate, onRemoved: () => Promise<void> | void) {
+  const [error, setError] = useState<unknown>(null)
   const run = async (work: () => Promise<unknown>) => {
-    setError('')
+    setError(null)
     try {
       await work()
     } catch (e) {
-      setError((e as Error).message)
+      setError(e)
     }
   }
-
-  const remove = (id: number) =>
-    run(async () => {
-      await server.call('target.remove', { id })
-      setResults(({ [id]: _removed, ...rest }) => rest)
-      await targets.reload()
-    })
-
-  const scan = (id: number) =>
-    run(async () => {
-      const started = await server.call('scan.start', { targetId: id })
-      navigate({ page: 'scans', scanId: started.id })
-    })
-
-  const probe = async (id: number) => {
-    setResults((r) => ({ ...r, [id]: { kind: 'testing' } }))
-    try {
-      const result = await server.call('target.test', { id })
-      setResults((r) => ({ ...r, [id]: { kind: 'done', result } }))
-    } catch (e) {
-      setResults((r) => ({ ...r, [id]: { kind: 'error', message: (e as Error).message } }))
-    }
+  return {
+    error,
+    remove: (id: number) =>
+      run(async () => {
+        await server.call('target.remove', { id })
+        forgetTargetTest(id)
+        await onRemoved()
+      }),
+    scan: (id: number) =>
+      run(async () => {
+        const started = await server.call('scan.start', { targetId: id })
+        navigate({ page: 'scans', scanId: started.id })
+      })
   }
+}
+
+function TargetList({ navigate }: { navigate: Navigate }) {
+  const { t } = useI18n()
+  const targets = useQuery(loadTargets)
+  const [query, setQuery] = useState('')
+  const actions = useTargetActions(navigate, targets.reload)
 
   const all = targets.data ?? []
   const needle = query.trim().toLowerCase()
@@ -82,7 +90,7 @@ export function Targets({ navigate }: { navigate: Navigate }) {
         description={t.targets.description}
         actions={<AddTarget onAdded={targets.reload} />}
       />
-      <ErrorText>{error || targets.error}</ErrorText>
+      <ErrorText error={actions.error ?? targets.error} />
       <Panel>
         <div className="flex items-center gap-3 border-b p-3">
           <div className="relative w-72">
@@ -100,30 +108,25 @@ export function Targets({ navigate }: { navigate: Navigate }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-4">{t.targets.target}</TableHead>
+              <TableHead className="w-full pl-4">{t.targets.target}</TableHead>
               <TableHead>{t.targets.kind}</TableHead>
-              <TableHead>{t.targets.limits}</TableHead>
-              <TableHead>{t.targets.added}</TableHead>
+              <TableHead className="hidden xl:table-cell">{t.targets.limits}</TableHead>
+              <TableHead className="hidden lg:table-cell">{t.targets.added}</TableHead>
               <TableHead>{t.targets.lastTest}</TableHead>
               <TableHead className="pr-4 text-right">{t.common.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visible.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-                  {all.length === 0 ? t.targets.empty : t.targets.noMatch}
-                </TableCell>
-              </TableRow>
+              <EmptyRow colSpan={6} text={all.length === 0 ? t.targets.empty : t.targets.noMatch} />
             ) : (
               visible.map((target) => (
                 <TargetRow
                   key={target.id}
                   target={target}
-                  result={results[target.id]}
-                  probe={() => probe(target.id)}
-                  scan={() => scan(target.id)}
-                  remove={() => remove(target.id)}
+                  open={() => navigate({ page: 'targets', targetId: target.id })}
+                  scan={() => actions.scan(target.id)}
+                  remove={() => actions.remove(target.id)}
                 />
               ))
             )}
@@ -136,64 +139,254 @@ export function Targets({ navigate }: { navigate: Navigate }) {
 
 function TargetRow({
   target,
-  result,
-  probe,
+  open,
   scan,
   remove
 }: {
   target: Target
-  result: TestState | undefined
-  probe: () => void
+  open: () => void
   scan: () => void
   remove: () => void
 }) {
   const { t, time } = useI18n()
-  const summary = describe(result, t)
+  const test = useTargetTest(target.id)
   return (
-    <TableRow>
-      <TableCell className="pl-4 font-medium">{target.value}</TableCell>
+    <LinkRow open={open} label={t.targets.openLabel(target.value)}>
+      <TableCell className="max-w-0 truncate pl-4 font-medium" title={target.value}>
+        {target.value}
+      </TableCell>
       <TableCell>
         <Badge variant="outline">{t.targetKind[target.kind]}</Badge>
       </TableCell>
-      <TableCell className="text-xs text-muted-foreground tabular-nums">
+      <TableCell className="hidden text-xs text-muted-foreground tabular-nums xl:table-cell">
         {t.targets.limitValue(target.ratePerMin, target.maxRequestsPerScan)}
       </TableCell>
-      <TableCell className="text-xs text-muted-foreground tabular-nums">{time(target.createdAt)}</TableCell>
-      <TableCell className="max-w-64 truncate text-xs text-muted-foreground" title={summary}>
-        {summary}
+      <TableCell className="hidden text-xs text-muted-foreground tabular-nums lg:table-cell">
+        {time(target.createdAt)}
       </TableCell>
-      <TableCell className="pr-4">
-        <div className="flex justify-end gap-1">
-          <Button variant="outline" size="sm" onClick={probe} aria-label={t.targets.testLabel(target.value)}>
-            <Wifi />
-            {t.targets.test}
-          </Button>
-          <Button size="sm" onClick={scan} aria-label={t.targets.scanLabel(target.value)}>
-            <Play />
-            {t.targets.scan}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-destructive"
-            onClick={remove}
-            aria-label={t.targets.removeLabel(target.value)}
-          >
-            <Trash2 />
-          </Button>
-        </div>
+      <TableCell>
+        <TestBadge state={test} />
       </TableCell>
-    </TableRow>
+      <RowActions>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void testTarget(target.id)}
+          aria-label={t.targets.testLabel(target.value)}
+        >
+          <Wifi />
+          {t.targets.test}
+        </Button>
+        <Button size="sm" onClick={scan} aria-label={t.targets.scanLabel(target.value)}>
+          <Play />
+          {t.targets.scan}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-destructive"
+          onClick={remove}
+          aria-label={t.targets.removeLabel(target.value)}
+        >
+          <Trash2 />
+        </Button>
+      </RowActions>
+    </LinkRow>
   )
 }
 
-function describe(state: TestState | undefined, t: Messages): string {
-  if (state === undefined) return '-'
-  if (state.kind === 'testing') return t.targets.testing
-  if (state.kind === 'error') return state.message
-  const { status, durationMs, url, blockedRedirect } = state.result
-  const redirect = blockedRedirect ? t.targets.blockedRedirect(blockedRedirect) : ''
-  return t.targets.testResult(status, durationMs, url) + redirect
+function statusTone(status: number): Tone {
+  if (status >= 500) return 'danger'
+  if (status >= 400) return 'warning'
+  if (status >= 300) return 'info'
+  return 'success'
+}
+
+function TestBadge({ state }: { state: TestState | undefined }) {
+  const { t } = useI18n()
+  if (state === undefined) return <span className="text-xs text-muted-foreground">{t.targets.notTested}</span>
+  if (state.kind === 'testing') return <ToneBadge tone="info">{t.targets.testing}</ToneBadge>
+  if (state.kind === 'error') return <ToneBadge tone="danger">{t.targets.testFailed}</ToneBadge>
+  return (
+    <span className="flex items-center gap-2 whitespace-nowrap">
+      <ToneBadge tone={statusTone(state.result.status)}>HTTP {state.result.status}</ToneBadge>
+      <span className="text-xs text-muted-foreground tabular-nums">{t.targets.ms(state.result.durationMs)}</span>
+    </span>
+  )
+}
+
+function TestDetail({ state }: { state: TestState | undefined }) {
+  const { t, sayError } = useI18n()
+  if (state === undefined || state.kind === 'testing') return <TestBadge state={state} />
+  if (state.kind === 'error') return <p className="text-sm text-destructive">{sayError(state.error)}</p>
+  const { result } = state
+  return (
+    <div className="grid gap-1 text-sm">
+      <TestBadge state={state} />
+      <span className="break-all text-muted-foreground">{result.url}</span>
+      {result.redirects.length > 0 && (
+        <span className="text-xs text-muted-foreground">{t.targets.redirects(result.redirects.length)}</span>
+      )}
+      {result.blockedRedirect && (
+        <span className="text-xs text-warning">{t.targets.blockedRedirect(result.blockedRedirect)}</span>
+      )}
+    </div>
+  )
+}
+
+function TargetView({ targetId, navigate }: { targetId: number; navigate: Navigate }) {
+  const { t, time } = useI18n()
+  const targets = useQuery(loadTargets)
+  const loadScans = useCallback(() => server.call('scan.list', { targetId }), [targetId])
+  const loadFindings = useCallback(() => server.call('finding.list', { targetId }), [targetId])
+  const scans = useQuery(loadScans, 'scan.updated')
+  const findings = useQuery(loadFindings, 'scan.updated')
+  const test = useTargetTest(targetId)
+  const back = () => navigate({ page: 'targets', targetId: null })
+  const actions = useTargetActions(navigate, back)
+  const target = targets.data?.find((item) => item.id === targetId)
+  const open = (findings.data ?? []).filter(isOpen)
+
+  return (
+    <>
+      <Button variant="ghost" size="sm" className="mb-2 -ml-2" onClick={back}>
+        <ArrowLeft />
+        {t.targets.allTargets}
+      </Button>
+      <PageHeader
+        title={target?.value ?? t.scans.loading}
+        description={t.targets.description}
+        actions={
+          target && (
+            <>
+              <Button variant="outline" onClick={() => void testTarget(target.id)}>
+                <Wifi />
+                {t.targets.test}
+              </Button>
+              <Button onClick={() => actions.scan(target.id)}>
+                <Play />
+                {t.targets.scan}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-destructive"
+                onClick={() => actions.remove(target.id)}
+                aria-label={t.targets.removeLabel(target.value)}
+              >
+                <Trash2 />
+              </Button>
+            </>
+          )
+        }
+      />
+      <ErrorText error={actions.error ?? targets.error ?? scans.error ?? findings.error} />
+      {target && (
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <Panel title={t.targets.overview}>
+            <dl className="grid gap-4 p-4 text-sm">
+              <Field label={t.targets.kind}>
+                <Badge variant="outline">{t.targetKind[target.kind]}</Badge>
+              </Field>
+              <Field label={t.targets.host}>
+                <span className="font-mono">{target.host}</span>
+              </Field>
+              <Field label={t.targets.limits}>
+                {t.targets.limitValue(target.ratePerMin, target.maxRequestsPerScan)}
+              </Field>
+              <Field label={t.targets.writeMethods}>
+                {target.allowWriteMethods ? t.targets.writeAllowed : t.targets.readOnly}
+              </Field>
+              <Field label={t.targets.ownerConfirmed}>{time(target.ownerConfirmedAt)}</Field>
+              <Field label={t.targets.added}>{time(target.createdAt)}</Field>
+              <Field label={t.targets.lastTest}>
+                <TestDetail state={test} />
+              </Field>
+            </dl>
+          </Panel>
+          <div className="grid content-start gap-4">
+            <Panel title={t.targets.scans}>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-4">{t.scans.id}</TableHead>
+                    <TableHead className="w-full">{t.scans.statusColumn}</TableHead>
+                    <TableHead>{t.scans.created}</TableHead>
+                    <TableHead className="pr-4">{t.scans.finished}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(scans.data ?? []).length === 0 ? (
+                    <EmptyRow colSpan={4} text={t.targets.noScans} />
+                  ) : (
+                    (scans.data ?? []).map((scan) => (
+                      <LinkRow
+                        key={scan.id}
+                        open={() => navigate({ page: 'scans', scanId: scan.id })}
+                        label={t.scans.openLabel(scan.id)}
+                      >
+                        <TableCell className="pl-4 font-mono text-xs">#{scan.id}</TableCell>
+                        <TableCell>
+                          <ScanStatusBadge status={scan.status} />
+                          {scan.retestOf !== null && (
+                            <span className="ml-2 text-xs text-muted-foreground">
+                              {t.scans.retestOf(scan.retestOf)}
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground tabular-nums">
+                          {time(scan.createdAt)}
+                        </TableCell>
+                        <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">
+                          {time(scan.finishedAt)}
+                        </TableCell>
+                      </LinkRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </Panel>
+            <Panel title={t.targets.openFindings}>
+              <Table>
+                <TableBody>
+                  {open.length === 0 ? (
+                    <EmptyRow colSpan={3} text={t.dashboard.noFindings} />
+                  ) : (
+                    open.map((f) => (
+                      <LinkRow
+                        key={f.id}
+                        open={() => navigate({ page: 'findings' })}
+                        label={t.findings.detailsLabel(f.title)}
+                      >
+                        <TableCell className="pl-4">
+                          <SeverityBadge severity={f.severity} />
+                        </TableCell>
+                        <TableCell className="max-w-0 w-full truncate font-medium" title={f.title}>
+                          {f.title}
+                        </TableCell>
+                        <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">
+                          {time(f.createdAt)}
+                        </TableCell>
+                      </LinkRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </Panel>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[8rem_minmax(0,1fr)] items-start gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </div>
+  )
 }
 
 function AddTarget({ onAdded }: { onAdded: () => Promise<void> }) {
@@ -202,24 +395,24 @@ function AddTarget({ onAdded }: { onAdded: () => Promise<void> }) {
   const [kind, setKind] = useState<TargetKind>('url')
   const [value, setValue] = useState('')
   const [owned, setOwned] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<unknown>(null)
 
   const reset = (next: boolean) => {
     setOpen(next)
     if (next) return
     setValue('')
     setOwned(false)
-    setError('')
+    setError(null)
   }
 
   const add = async () => {
-    setError('')
+    setError(null)
     try {
       await server.call('target.create', { kind, value, ownerConfirmed: owned })
       reset(false)
       await onAdded()
     } catch (e) {
-      setError((e as Error).message)
+      setError(e)
     }
   }
 
@@ -266,7 +459,7 @@ function AddTarget({ onAdded }: { onAdded: () => Promise<void> }) {
               {t.targets.owner}
             </Label>
           </div>
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          <ErrorText error={error} />
         </form>
         <DialogFooter>
           <Button type="submit" form="add-target" disabled={!owned || !value.trim()}>

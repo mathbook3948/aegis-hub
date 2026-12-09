@@ -35,6 +35,43 @@ export const en = {
     url: 'URL',
     host: 'Host'
   } satisfies Record<TargetKind, string>,
+  nodeState: {
+    goal: { open: 'In progress', met: 'Met', abandoned: 'Abandoned' },
+    intent: { open: 'Waiting', running: 'Running', done: 'Done', blocked: 'Stopped' },
+    fact: { confirmed: 'Confirmed', dismissed: 'Dismissed' },
+    finding: { confirmed: 'Confirmed', dismissed: 'Dismissed' }
+  } satisfies { [K in NodeKind]: Record<string, string> },
+  checklist: {
+    '01_recon': 'Recon',
+    '02_config': 'Configuration',
+    '03_auth': 'Authentication and access control',
+    '04_input': 'Input handling',
+    '05_llm': 'LLM features',
+    '06_network': 'Network services and TLS'
+  } as Record<string, string>,
+  report: {
+    title: (target: string) => `Aegis Hub scan report: ${target}`,
+    target: 'Target',
+    scan: 'Scan',
+    retestOf: (id: number) => `retest of finding #${id}`,
+    status: 'Status',
+    started: 'Started',
+    finished: 'Finished',
+    toolCalls: 'Tool calls',
+    summary: 'Summary',
+    noFindings: 'No findings.',
+    findings: 'Findings',
+    none: 'None.',
+    dismissed: 'Dismissed findings',
+    notAgain: 'The retest did not record the issue again.',
+    checks: 'Checks',
+    observations: 'Observations',
+    category: 'Category',
+    finding: 'Finding',
+    lastRetest: 'Last retest',
+    details: 'Details',
+    evidence: 'Evidence'
+  },
   common: {
     actions: 'Actions',
     allStatuses: 'All statuses',
@@ -75,9 +112,23 @@ export const en = {
     scan: 'Scan',
     scanLabel: (v: string) => `Start scan for ${v}`,
     removeLabel: (v: string) => `Remove ${v}`,
-    testing: 'testing',
-    testResult: (status: number, ms: number, url: string) => `HTTP ${status} in ${ms} ms from ${url}`,
-    blockedRedirect: (to: string) => `, blocked redirect to ${to}`,
+    testing: 'Testing',
+    notTested: 'Not tested',
+    testFailed: 'Failed',
+    ms: (ms: number) => `${ms} ms`,
+    redirects: (n: number) => `Followed ${n} redirect${n === 1 ? '' : 's'}`,
+    blockedRedirect: (to: string) => `Blocked a redirect to ${to}`,
+    openLabel: (v: string) => `Open ${v}`,
+    allTargets: 'All targets',
+    overview: 'Overview',
+    host: 'Host',
+    writeMethods: 'Write methods',
+    writeAllowed: 'POST, PUT, PATCH and DELETE allowed',
+    readOnly: 'Read only (GET, HEAD, OPTIONS)',
+    ownerConfirmed: 'Owner confirmed',
+    scans: 'Scans',
+    noScans: 'No scans of this target yet.',
+    openFindings: 'Open findings',
     addTarget: 'Add target',
     addDescription: 'Only add hosts you own or have written permission to test.',
     targetKind: 'Target kind',
@@ -179,19 +230,10 @@ export const en = {
     offline: 'Not responding',
     lastHeartbeat: (time: string) => `Last heartbeat ${time}`
   },
-  diagnostics: {
-    title: 'Diagnostics',
-    pid: 'PID',
-    platform: 'Platform',
-    node: 'Node',
-    uptime: 'Uptime',
-    memory: 'Memory'
-  },
   settings: {
     description: 'Preferences for this app',
     general: 'General',
-    language: 'Language',
-    languageHint: 'Messages from the background server stay in English.'
+    language: 'Language'
   }
 }
 

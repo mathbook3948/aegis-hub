@@ -1,12 +1,17 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { en, type Messages } from './en'
-import { ko } from './ko'
-import { formatTime, initialLocale, type Locale } from './locale'
+import { codesEn } from '@shared/i18n/codes-en'
+import { codesKo } from '@shared/i18n/codes-ko'
+import { en, type Messages } from '@shared/i18n/en'
+import { toAppMessage } from '@shared/i18n/errors'
+import { ko } from '@shared/i18n/ko'
+import { formatTime, initialLocale, type Locale } from '@shared/i18n/locale'
+import { type AppMessage, type MessageCatalog, renderMessage } from '@shared/i18n/messages'
 
 export type { Messages }
-export { LOCALE_LABELS, LOCALES, type Locale } from './locale'
+export { LOCALE_LABELS, LOCALES, type Locale } from '@shared/i18n/locale'
 
 const MESSAGES: Record<Locale, Messages> = { en, ko }
+const CODES: Record<Locale, MessageCatalog> = { en: codesEn, ko: codesKo }
 const STORAGE_KEY = 'aegis-locale'
 
 interface I18n {
@@ -14,6 +19,8 @@ interface I18n {
   t: Messages
   time: (iso: string | null) => string
   clock: (at: number) => string
+  say: (m: AppMessage) => string
+  sayError: (error: unknown) => string
   setLocale: (locale: Locale) => void
 }
 
@@ -36,6 +43,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       t: MESSAGES[locale],
       time: (iso: string | null) => formatTime(iso, locale),
       clock: (at: number) => new Date(at).toLocaleTimeString(locale),
+      say: (m: AppMessage) => renderMessage(CODES[locale], m),
+      sayError: (error: unknown) => renderMessage(CODES[locale], toAppMessage(error)),
       setLocale
     }
   }, [locale])

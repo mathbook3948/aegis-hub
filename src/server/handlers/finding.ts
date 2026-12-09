@@ -15,6 +15,6 @@ export function findingHandlers(db: AegisDb, runner: ScanRunner): Pick<HandlerMa
       const finding = getFinding(db, findingId)
       return runner.retest(getTarget(db, finding.targetId), finding)
     },
-    'scan.report': async ({ scanId }) => buildReport(db, runner.store, scanId)
+    'scan.report': async ({ scanId, locale }) => buildReport(db, runner.store, scanId, locale)
   }
 }

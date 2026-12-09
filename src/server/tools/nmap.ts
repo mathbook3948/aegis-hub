@@ -1,5 +1,6 @@
 import { connect } from 'node:net'
 import { BudgetExhaustedError, GuardError, type Guard } from '../guard/guard'
+import { message } from '@shared/i18n/messages'
 
 export type PortState = 'open' | 'closed' | 'filtered'
 
@@ -44,10 +45,10 @@ export async function nmap(
 ): Promise<NmapResult> {
   const started = Date.now()
   const ports = [...new Set(input.ports ?? COMMON_PORTS)]
-  if (ports.length === 0) throw new GuardError('give at least one port')
-  if (ports.length > MAX_PORTS) throw new GuardError(`at most ${MAX_PORTS} ports per call`)
+  if (ports.length === 0) throw new GuardError(message('guard.no_ports'))
+  if (ports.length > MAX_PORTS) throw new GuardError(message('guard.too_many_ports', { max: MAX_PORTS }))
   for (const port of ports) {
-    if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new GuardError(`port ${port} is not valid`)
+    if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new GuardError(message('guard.bad_port', { port }))
   }
   const timeoutMs = Math.min(Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 100), MAX_TIMEOUT_MS)
   const host = socketHost(guard.policy.host)

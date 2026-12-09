@@ -2,6 +2,9 @@ import { Agent } from '@mariozechner/pi-agent-core'
 import type { ScanNode } from '@shared/api'
 import type { ResolvedLlm } from '../llm'
 import { workerTools, type WorkerContext, type WorkerOutcome } from './worker-tools'
+import type { AppMessage, IntentOutcome } from '@shared/api'
+import { toAppMessage } from '@shared/i18n/errors'
+import { message } from '@shared/i18n/messages'
 
 export interface WorkerRun {
   llm: ResolvedLlm
@@ -12,7 +15,7 @@ export interface WorkerRun {
   signal: AbortSignal
 }
 
-export type WorkerResult = { kind: 'finished'; summary: string } | { kind: 'stopped'; reason: string }
+export type WorkerResult = IntentOutcome
 
 export function workerPrompt(host: string): string {
   return [
@@ -40,20 +43,20 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
     toolExecution: 'sequential'
   })
   let turns = 0
-  let stopReason: string | null = null
+  let stopReason: AppMessage | null = null
   agent.subscribe((event) => {
     if (event.type !== 'turn_end') return
     turns += 1
     if (turns >= run.maxTurns) {
-      stopReason = `stopped after ${run.maxTurns} turns`
+      stopReason = message('scan.max_turns', { turns: run.maxTurns })
       agent.abort()
     }
   })
   const onAbort = () => {
-    stopReason ??= String(run.signal.reason ?? 'cancelled')
+    stopReason ??= toAppMessage(run.signal.reason)
     agent.abort()
   }
-  if (run.signal.aborted) return { kind: 'stopped', reason: String(run.signal.reason ?? 'cancelled') }
+  if (run.signal.aborted) return { kind: 'stopped', reason: toAppMessage(run.signal.reason) }
   run.signal.addEventListener('abort', onAbort, { once: true })
   try {
     await agent.prompt(`${run.intent.title}\n\n${run.intent.detail}`)
@@ -63,6 +66,10 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
   if (outcome.summary !== null) return { kind: 'finished', summary: outcome.summary }
   return {
     kind: 'stopped',
-    reason: stopReason ?? agent.state.errorMessage ?? 'the agent stopped without calling finish'
+    reason:
+      stopReason ??
+      (agent.state.errorMessage
+        ? message('scan.stopped_detail', { detail: agent.state.errorMessage })
+        : message('scan.no_finish'))
   }
 }

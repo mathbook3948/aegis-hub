@@ -2,6 +2,8 @@ import type { NewTarget, Target, TargetKind } from '@shared/api'
 import type { AegisDb } from './db'
 import type { GuardPolicy } from './guard/guard'
 import { InvalidTargetError, normalizeTarget } from './guard/host'
+import { AppError } from '@shared/i18n/errors'
+import { message } from '@shared/i18n/messages'
 
 interface TargetRow {
   id: number
@@ -18,7 +20,7 @@ const COLUMNS =
   'id, kind, value, owner_confirmed_at, rate_per_min, max_requests_per_scan, allow_write_methods, created_at'
 const SCANNABLE = "kind IN ('url', 'host') AND owner_confirmed_at IS NOT NULL"
 
-export class TargetNotFoundError extends Error {}
+export class TargetNotFoundError extends AppError {}
 
 export function listTargets(db: AegisDb): Target[] {
   const rows = db.prepare(`SELECT ${COLUMNS} FROM target WHERE ${SCANNABLE} ORDER BY id`).all()
@@ -27,13 +29,13 @@ export function listTargets(db: AegisDb): Target[] {
 
 export function getTarget(db: AegisDb, id: number): Target {
   const row = db.prepare(`SELECT ${COLUMNS} FROM target WHERE id = ? AND ${SCANNABLE}`).get(id)
-  if (!row) throw new TargetNotFoundError(`target ${id} does not exist`)
+  if (!row) throw new TargetNotFoundError(message('target.not_found', { id }))
   return toTarget(row as unknown as TargetRow)
 }
 
 export function createTarget(db: AegisDb, input: NewTarget): Target {
   if (input.ownerConfirmed !== true) {
-    throw new InvalidTargetError('confirm that you own this host or are authorized to test it')
+    throw new InvalidTargetError(message('target.owner_required'))
   }
   const { value } = normalizeTarget(input.kind, input.value)
   const projectId = defaultProjectId(db)

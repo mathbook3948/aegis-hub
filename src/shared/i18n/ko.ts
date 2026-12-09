@@ -35,6 +35,43 @@ export const ko: Messages = {
     url: 'URL',
     host: '호스트'
   },
+  nodeState: {
+    goal: { open: '진행 중', met: '달성', abandoned: '포기' },
+    intent: { open: '대기 중', running: '실행 중', done: '완료', blocked: '중단됨' },
+    fact: { confirmed: '확인됨', dismissed: '부정됨' },
+    finding: { confirmed: '확인됨', dismissed: '무시됨' }
+  },
+  checklist: {
+    '01_recon': '정찰',
+    '02_config': '설정',
+    '03_auth': '인증과 접근 제어',
+    '04_input': '입력 처리',
+    '05_llm': 'LLM 기능',
+    '06_network': '네트워크 서비스와 TLS'
+  },
+  report: {
+    title: (target) => `Aegis Hub 스캔 보고서: ${target}`,
+    target: '대상',
+    scan: '스캔',
+    retestOf: (id) => `취약점 #${id} 재점검`,
+    status: '상태',
+    started: '시작',
+    finished: '종료',
+    toolCalls: '도구 호출',
+    summary: '요약',
+    noFindings: '취약점이 없습니다.',
+    findings: '취약점',
+    none: '없음.',
+    dismissed: '무시한 취약점',
+    notAgain: '재점검에서 이 문제가 다시 기록되지 않았습니다.',
+    checks: '점검',
+    observations: '관찰',
+    category: '분류',
+    finding: '취약점',
+    lastRetest: '마지막 재점검',
+    details: '설명',
+    evidence: '근거'
+  },
   common: {
     actions: '작업',
     allStatuses: '모든 상태',
@@ -76,8 +113,22 @@ export const ko: Messages = {
     scanLabel: (v) => `${v} 스캔 시작`,
     removeLabel: (v) => `${v} 삭제`,
     testing: '테스트 중',
-    testResult: (status, ms, url) => `${url}에서 HTTP ${status}, ${ms} ms`,
-    blockedRedirect: (to) => `, ${to}(으)로 가는 리다이렉트 차단`,
+    notTested: '테스트 안 함',
+    testFailed: '실패',
+    ms: (ms) => `${ms} ms`,
+    redirects: (n) => `리다이렉트 ${n}번 따라감`,
+    openLabel: (v) => `${v} 열기`,
+    allTargets: '모든 대상',
+    overview: '개요',
+    host: '호스트',
+    writeMethods: '쓰기 메서드',
+    writeAllowed: 'POST, PUT, PATCH, DELETE 허용',
+    readOnly: '읽기만 (GET, HEAD, OPTIONS)',
+    ownerConfirmed: '소유 확인',
+    scans: '스캔',
+    noScans: '이 대상의 스캔이 아직 없습니다.',
+    openFindings: '미해결 취약점',
+    blockedRedirect: (to) => `${to}(으)로 가는 리다이렉트를 막음`,
     addTarget: '대상 추가',
     addDescription: '소유하고 있거나 서면으로 점검 허가를 받은 호스트만 추가하세요.',
     targetKind: '대상 종류',
@@ -179,18 +230,9 @@ export const ko: Messages = {
     offline: '응답 없음',
     lastHeartbeat: (time) => `마지막 응답 ${time}`
   },
-  diagnostics: {
-    title: '진단 정보',
-    pid: 'PID',
-    platform: '플랫폼',
-    node: 'Node',
-    uptime: '가동 시간',
-    memory: '메모리'
-  },
   settings: {
     description: '이 앱의 환경 설정',
     general: '일반',
-    language: '언어',
-    languageHint: '백그라운드 서버가 보내는 메시지는 영어로 나옵니다.'
+    language: '언어'
   }
 }

@@ -1,4 +1,7 @@
-export class GuardError extends Error {}
+import { AppError } from '@shared/i18n/errors'
+import { message } from '@shared/i18n/messages'
+
+export class GuardError extends AppError {}
 
 export class BudgetExhaustedError extends GuardError {}
 
@@ -53,18 +56,18 @@ export class Guard {
     try {
       url = new URL(rawUrl)
     } catch {
-      throw new GuardError(`not a valid url: ${rawUrl}`)
+      throw new GuardError(message('guard.bad_url', { url: rawUrl }))
     }
-    if (!WEB_PROTOCOLS.has(url.protocol)) throw new GuardError(`protocol ${url.protocol} is not allowed`)
-    if (url.username || url.password) throw new GuardError('urls with credentials are not allowed')
+    if (!WEB_PROTOCOLS.has(url.protocol)) throw new GuardError(message('guard.protocol', { protocol: url.protocol }))
+    if (url.username || url.password) throw new GuardError(message('guard.url_credentials'))
     if (url.hostname !== this.policy.host) {
-      throw new GuardError(`host ${url.hostname} is not the registered target ${this.policy.host}`)
+      throw new GuardError(message('guard.host_denied', { host: url.hostname, target: this.policy.host }))
     }
     const method = rawMethod.toUpperCase()
     if (WRITE_METHODS.has(method)) {
-      if (!this.policy.allowWriteMethods) throw new GuardError(`${method} is not enabled for this target`)
+      if (!this.policy.allowWriteMethods) throw new GuardError(message('guard.method_disabled', { method }))
     } else if (!READ_METHODS.has(method)) {
-      throw new GuardError(`method ${method} is not allowed`)
+      throw new GuardError(message('guard.method_denied', { method }))
     }
     return url
   }
@@ -82,7 +85,7 @@ export class Guard {
   private async take(signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted()
     if (this.used >= this.policy.maxRequests) {
-      throw new BudgetExhaustedError(`request budget of ${this.policy.maxRequests} is used up`)
+      throw new BudgetExhaustedError(message('guard.budget_used', { max: this.policy.maxRequests }))
     }
     const wait = this.nextAt - this.clock.now()
     if (wait > 0) await this.clock.sleep(wait, signal)

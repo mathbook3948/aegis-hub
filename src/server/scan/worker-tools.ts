@@ -8,6 +8,8 @@ import { MAX_ACTIONS, playwright } from '../tools/playwright'
 import type { Browse } from '../browser'
 import { BudgetExhaustedError, type Guard } from '../guard/guard'
 import type { ScanStore } from './store'
+import { AppError } from '@shared/i18n/errors'
+import { message } from '@shared/i18n/messages'
 
 export interface WorkerContext {
   store: ScanStore
@@ -208,7 +210,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
       const browse = ctx.browse
-      if (!browse) throw new Error('the browser is not available')
+      if (!browse) throw new AppError(message('tool.browser_unavailable'))
       const result = await recorded(
         'playwright',
         params,

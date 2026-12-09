@@ -1,4 +1,6 @@
 import type { KeyStorage, SecretReply, SecretRequest } from '@shared/protocol'
+import { AppError } from '@shared/i18n/errors'
+import { message } from '@shared/i18n/messages'
 
 export interface Decrypted {
   text: string
@@ -11,7 +13,7 @@ export interface Secrets {
   decrypt(text: string): Promise<Decrypted>
 }
 
-export class SecretTimeoutError extends Error {}
+export class SecretTimeoutError extends AppError {}
 
 type Post = (request: SecretRequest) => void
 
@@ -52,7 +54,7 @@ export class MainSecrets implements Secrets {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        reject(new SecretTimeoutError('the main process did not answer the secret request'))
+        reject(new SecretTimeoutError(message('secrets.timeout')))
       }, timeoutMs)
       this.pending.set(id, {
         resolve: (reply) => {

@@ -1,3 +1,5 @@
+import type { AppMessage } from './i18n/messages'
+
 export interface RpcRequest {
   kind: 'request'
   id: number
@@ -10,7 +12,7 @@ export interface RpcResponse {
   id: number
   ok: boolean
   result?: unknown
-  error?: { message: string; code?: string }
+  error?: AppMessage
 }
 
 export interface RpcEvent {

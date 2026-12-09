@@ -1,5 +1,7 @@
-import type { EdgeRel, NodeKind, Scan, ScanDetail, ScanEdge, ScanNode, ScanStatus } from '@shared/api'
+import type { AppMessage, EdgeRel, NodeKind, Scan, ScanDetail, ScanEdge, ScanNode, ScanStatus } from '@shared/api'
 import type { AegisDb } from '../db'
+import { AppError } from '@shared/i18n/errors'
+import { isAppMessage, message } from '@shared/i18n/messages'
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
 
@@ -24,7 +26,7 @@ interface NodeRow {
   created_at: string
 }
 
-export class ScanNotFoundError extends Error {}
+export class ScanNotFoundError extends AppError {}
 
 export interface NewNode {
   kind: NodeKind
@@ -76,7 +78,7 @@ export class ScanStore {
 
   getScan(id: number): Scan {
     const row = this.db.prepare('SELECT * FROM scan WHERE id = ?').get(id)
-    if (!row) throw new ScanNotFoundError(`scan ${id} does not exist`)
+    if (!row) throw new ScanNotFoundError(message('scan.not_found', { id }))
     return toScan(row as unknown as ScanRow)
   }
 
@@ -89,16 +91,18 @@ export class ScanStore {
     this.db.prepare(`UPDATE scan SET status = 'running', started_at = ${NOW} WHERE id = ?`).run(id)
   }
 
-  finish(id: number, status: Exclude<ScanStatus, 'queued' | 'running'>, error: string | null = null): void {
-    this.db.prepare(`UPDATE scan SET status = ?, error = ?, finished_at = ${NOW} WHERE id = ?`).run(status, error, id)
+  finish(id: number, status: Exclude<ScanStatus, 'queued' | 'running'>, error: AppMessage | null = null): void {
+    this.db
+      .prepare(`UPDATE scan SET status = ?, error = ?, finished_at = ${NOW} WHERE id = ?`)
+      .run(status, error === null ? null : JSON.stringify(error), id)
   }
 
   failInterrupted(): number {
     const result = this.db
       .prepare(
-        `UPDATE scan SET status = 'failed', error = 'interrupted by an app restart', finished_at = ${NOW} WHERE status IN ('queued', 'running')`
+        `UPDATE scan SET status = 'failed', error = ?, finished_at = ${NOW} WHERE status IN ('queued', 'running')`
       )
-      .run()
+      .run(JSON.stringify(message('scan.interrupted')))
     return Number(result.changes)
   }
 
@@ -109,11 +113,15 @@ export class ScanStore {
     return Number(result.lastInsertRowid)
   }
 
-  setNodeState(id: number, state: string, detail?: string): void {
-    if (detail === undefined) {
+  setNodeState(id: number, state: string, payload?: Record<string, unknown>): void {
+    if (payload === undefined) {
       this.db.prepare(`UPDATE node SET state = ?, updated_at = ${NOW} WHERE id = ?`).run(state, id)
     } else {
-      this.db.prepare(`UPDATE node SET state = ?, detail = ?, updated_at = ${NOW} WHERE id = ?`).run(state, detail, id)
+      this.db
+        .prepare(
+          `UPDATE node SET state = ?, payload_json = json_patch(payload_json, ?), updated_at = ${NOW} WHERE id = ?`
+        )
+        .run(state, JSON.stringify(payload), id)
     }
   }
 
@@ -178,7 +186,7 @@ function toScan(row: ScanRow): Scan {
     id: row.id,
     targetId: row.target_id,
     status: row.status,
-    error: row.error,
+    error: row.error === null ? null : parseMessage(row.error),
     createdAt: row.created_at,
     startedAt: row.started_at,
     finishedAt: row.finished_at,
@@ -196,4 +204,12 @@ function toNode(row: NodeRow): ScanNode {
     payload: JSON.parse(row.payload_json) as Record<string, unknown>,
     createdAt: row.created_at
   }
+}
+
+function parseMessage(raw: string): AppMessage {
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (isAppMessage(value)) return value
+  } catch {}
+  return message('scan.stopped_detail', { detail: raw })
 }
