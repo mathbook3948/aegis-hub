@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { ScanStatus, Severity } from '@shared/api'
+import { useI18n } from '@renderer/i18n'
 import { cn } from '@renderer/lib/utils'
 import { Badge } from './ui/badge'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 
 export function PageHeader({
   title,
@@ -105,7 +107,8 @@ export const SEVERITY_TONE: Record<Severity, Tone> = {
 export const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low', 'info']
 
 export function SeverityBadge({ severity }: { severity: Severity }) {
-  return <ToneBadge tone={SEVERITY_TONE[severity]}>{severity}</ToneBadge>
+  const { t } = useI18n()
+  return <ToneBadge tone={SEVERITY_TONE[severity]}>{t.severity[severity]}</ToneBadge>
 }
 
 const SCAN_TONE: Record<ScanStatus, Tone> = {
@@ -117,7 +120,37 @@ const SCAN_TONE: Record<ScanStatus, Tone> = {
 }
 
 export function ScanStatusBadge({ status }: { status: ScanStatus }) {
-  return <ToneBadge tone={SCAN_TONE[status]}>{status}</ToneBadge>
+  const { t } = useI18n()
+  return <ToneBadge tone={SCAN_TONE[status]}>{t.scanStatus[status]}</ToneBadge>
 }
 
 export const isActive = (status: ScanStatus) => status === 'queued' || status === 'running'
+
+export function SelectField<V extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  className
+}: {
+  label: string
+  value: V
+  options: readonly { value: V; label: string }[]
+  onChange: (value: V) => void
+  className?: string
+}) {
+  return (
+    <Select value={value} onValueChange={(next) => onChange(next as V)}>
+      <SelectTrigger aria-label={label} className={className}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}

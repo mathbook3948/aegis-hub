@@ -1,4 +1,4 @@
-export type PageId = 'dashboard' | 'targets' | 'scans' | 'findings' | 'model' | 'server'
+export type PageId = 'dashboard' | 'targets' | 'scans' | 'findings' | 'model' | 'server' | 'settings'
 
 export type Route = { page: Exclude<PageId, 'scans'> } | { page: 'scans'; scanId: number | null }
 

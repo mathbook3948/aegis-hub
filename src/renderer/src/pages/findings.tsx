@@ -5,6 +5,7 @@ import {
   ErrorText,
   PageHeader,
   Panel,
+  SelectField,
   SEVERITIES,
   SeverityBadge,
   StatCard,
@@ -14,21 +15,24 @@ import {
 import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
-import { formatTime, isOpen, loadFindings } from '@renderer/lib/data'
+import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
+import { useI18n } from '@renderer/i18n'
+import { isOpen, loadFindings } from '@renderer/lib/data'
 import { useQuery } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
 import { cn } from '@renderer/lib/utils'
 
-const RETEST: Record<RetestOutcome, { label: string; tone: Tone }> = {
-  running: { label: 'Retesting', tone: 'info' },
-  'still-present': { label: 'Still present', tone: 'danger' },
-  fixed: { label: 'Fixed', tone: 'success' },
-  inconclusive: { label: 'Inconclusive', tone: 'muted' }
+const RETEST_TONE: Record<RetestOutcome, Tone> = {
+  running: 'info',
+  'still-present': 'danger',
+  fixed: 'success',
+  inconclusive: 'muted'
 }
 
 type StateFilter = Finding['state'] | 'all'
 
 export function Findings() {
+  const { t } = useI18n()
   const findings = useQuery(loadFindings, 'scan.updated')
   const [open, setOpen] = useState<number | null>(null)
   const [query, setQuery] = useState('')
@@ -63,13 +67,13 @@ export function Findings() {
 
   return (
     <>
-      <PageHeader title="Findings" description="Vulnerabilities found across every scan" />
+      <PageHeader title={t.nav.findings} description={t.findings.description} />
       <div className="mb-6 grid grid-cols-5 gap-3">
-        <StatCard label="Open findings" value={unresolved.length} icon={Bug} />
-        <StatCard label="Critical" value={bySeverity('critical')} icon={ShieldAlert} tone="danger" />
-        <StatCard label="High" value={bySeverity('high')} icon={AlertTriangle} tone="danger" />
-        <StatCard label="Medium" value={bySeverity('medium')} icon={AlertTriangle} tone="warning" />
-        <StatCard label="Low" value={bySeverity('low')} icon={Info} tone="info" />
+        <StatCard label={t.findings.open} value={unresolved.length} icon={Bug} />
+        <StatCard label={t.severity.critical} value={bySeverity('critical')} icon={ShieldAlert} tone="danger" />
+        <StatCard label={t.severity.high} value={bySeverity('high')} icon={AlertTriangle} tone="danger" />
+        <StatCard label={t.severity.medium} value={bySeverity('medium')} icon={AlertTriangle} tone="warning" />
+        <StatCard label={t.severity.low} value={bySeverity('low')} icon={Info} tone="info" />
       </div>
       <ErrorText>{error || findings.error}</ErrorText>
       <Panel>
@@ -77,60 +81,59 @@ export function Findings() {
           <div className="relative w-72">
             <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              aria-label="Search findings"
+              aria-label={t.findings.search}
               className="pl-8"
-              placeholder="Search findings"
+              placeholder={t.findings.search}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <div className="flex rounded-md border p-0.5">
-            {(['all', ...SEVERITIES] as const).map((s) => (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={severity === s}
-                className={cn(
-                  'rounded-sm px-2.5 py-1 text-xs capitalize text-muted-foreground',
-                  severity === s && 'bg-secondary font-medium text-foreground'
-                )}
-                onClick={() => setSeverity(s)}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-          <select
-            aria-label="Finding status"
-            className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
-            value={state}
-            onChange={(e) => setState(e.target.value as StateFilter)}
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            aria-label={t.findings.severity}
+            value={severity}
+            onValueChange={(next) => next && setSeverity(next as Severity | 'all')}
           >
-            <option value="confirmed">Confirmed</option>
-            <option value="dismissed">Dismissed</option>
-            <option value="all">All statuses</option>
-          </select>
-          <span className="text-xs text-muted-foreground">
-            {visible.length} / {all.length}
-          </span>
+            <ToggleGroupItem value="all" className="px-3">
+              {t.common.all}
+            </ToggleGroupItem>
+            {SEVERITIES.map((s) => (
+              <ToggleGroupItem key={s} value={s} className="px-3">
+                {t.severity[s]}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <SelectField
+            label={t.findings.status}
+            value={state}
+            options={[
+              { value: 'confirmed', label: t.findings.state.confirmed },
+              { value: 'dismissed', label: t.findings.state.dismissed },
+              { value: 'all', label: t.common.allStatuses }
+            ]}
+            onChange={setState}
+            className="w-36"
+          />
+          <span className="text-xs text-muted-foreground">{t.common.count(visible.length, all.length)}</span>
         </div>
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead className="w-8 pl-4" />
-              <TableHead>Severity</TableHead>
-              <TableHead>Finding</TableHead>
-              <TableHead>Target</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Found</TableHead>
-              <TableHead className="pr-4 text-right">Actions</TableHead>
+              <TableHead>{t.findings.severity}</TableHead>
+              <TableHead>{t.findings.finding}</TableHead>
+              <TableHead>{t.findings.target}</TableHead>
+              <TableHead>{t.findings.statusColumn}</TableHead>
+              <TableHead>{t.findings.found}</TableHead>
+              <TableHead className="pr-4 text-right">{t.common.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visible.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
-                  {all.length === 0 ? 'No findings yet.' : 'No findings match.'}
+                  {all.length === 0 ? t.findings.empty : t.findings.noMatch}
                 </TableCell>
               </TableRow>
             ) : (
@@ -156,12 +159,13 @@ export function Findings() {
 }
 
 function FindingStatus({ finding }: { finding: Finding }) {
-  if (finding.state === 'dismissed') return <ToneBadge tone="muted">Dismissed</ToneBadge>
+  const { t } = useI18n()
+  if (finding.state === 'dismissed') return <ToneBadge tone="muted">{t.findings.state.dismissed}</ToneBadge>
   if (finding.retest) {
-    const { label, tone } = RETEST[finding.retest.outcome]
-    return <ToneBadge tone={tone}>{label}</ToneBadge>
+    const outcome = finding.retest.outcome
+    return <ToneBadge tone={RETEST_TONE[outcome]}>{t.findings.retestOutcome[outcome]}</ToneBadge>
   }
-  return <ToneBadge tone="warning">Open</ToneBadge>
+  return <ToneBadge tone="warning">{t.findings.openState}</ToneBadge>
 }
 
 function FindingRow({
@@ -179,12 +183,14 @@ function FindingRow({
   retest: () => void
   setState: (state: Finding['state']) => void
 }) {
+  const { t, time } = useI18n()
   const dismissed = finding.state === 'dismissed'
+  const toggleAction = dismissed ? t.findings.restore : t.findings.dismiss
   return (
     <Fragment>
       <TableRow data-state={open ? 'selected' : undefined}>
         <TableCell className="pl-4">
-          <Button variant="ghost" size="icon-xs" onClick={toggle} aria-label={`Details of ${finding.title}`}>
+          <Button variant="ghost" size="icon-xs" onClick={toggle} aria-label={t.findings.detailsLabel(finding.title)}>
             <ChevronRight className={cn('transition-transform', open && 'rotate-90')} />
           </Button>
         </TableCell>
@@ -192,9 +198,9 @@ function FindingRow({
           <SeverityBadge severity={finding.severity} />
         </TableCell>
         <TableCell className="max-w-96 whitespace-normal">
-          <button type="button" className="text-left font-medium hover:underline" onClick={toggle}>
+          <Button variant="link" className="h-auto p-0 text-left whitespace-normal text-foreground" onClick={toggle}>
             {finding.title}
-          </button>
+          </Button>
           <div className="line-clamp-1 text-xs text-muted-foreground">
             {finding.category && `${finding.category}, `}
             {finding.detail}
@@ -206,27 +212,27 @@ function FindingRow({
         <TableCell>
           <FindingStatus finding={finding} />
         </TableCell>
-        <TableCell className="text-xs text-muted-foreground tabular-nums">{formatTime(finding.createdAt)}</TableCell>
+        <TableCell className="text-xs text-muted-foreground tabular-nums">{time(finding.createdAt)}</TableCell>
         <TableCell className="pr-4">
           <div className="flex justify-end gap-1">
             <Button
               variant="outline"
               size="sm"
               disabled={busy || finding.retest?.outcome === 'running'}
-              aria-label={`Retest ${finding.title}`}
+              aria-label={t.findings.retestLabel(finding.title)}
               onClick={retest}
             >
               <RotateCcw />
-              Retest
+              {t.findings.retest}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               disabled={busy}
-              aria-label={`${dismissed ? 'Restore' : 'Dismiss'} ${finding.title}`}
+              aria-label={t.findings.actionLabel(toggleAction, finding.title)}
               onClick={() => setState(dismissed ? 'confirmed' : 'dismissed')}
             >
-              {dismissed ? 'Restore' : 'Dismiss'}
+              {toggleAction}
             </Button>
           </div>
         </TableCell>

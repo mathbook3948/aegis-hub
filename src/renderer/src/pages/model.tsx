@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LlmSettings } from '@shared/api'
-import { ErrorText, PageHeader, Panel } from '@renderer/components/page'
+import { ErrorText, PageHeader, Panel, SelectField } from '@renderer/components/page'
 import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
+import { type Messages, useI18n } from '@renderer/i18n'
 import { server } from '@renderer/lib/server'
-
-const SELECT = 'h-9 rounded-md border border-input bg-transparent px-2 text-sm'
 
 export function ModelSettings() {
   const [settings, setSettings] = useState<LlmSettings | null>(null)
@@ -14,6 +13,7 @@ export function ModelSettings() {
   const [apiKey, setApiKey] = useState('')
   const [busy, setBusy] = useState(false)
   const latest = useRef(0)
+  const { t } = useI18n()
 
   useEffect(() => {
     server
@@ -41,7 +41,7 @@ export function ModelSettings() {
     try {
       const next = await server.call('llm.set', { provider: settings.provider, model: settings.model })
       setSettings(next)
-      setSaved(`Using ${next.provider} ${next.model}`)
+      setSaved(t.model.using(next.provider, next.model))
     } catch (e) {
       setError((e as Error).message)
     }
@@ -72,52 +72,42 @@ export function ModelSettings() {
 
   return (
     <div className="max-w-3xl">
-      <PageHeader title="Model" description="The LLM that plans and runs every scan" />
+      <PageHeader title={t.nav.model} description={t.model.description} />
       <ErrorText>{error}</ErrorText>
       <div className="grid gap-4">
-        <Panel title="Provider and model">
+        <Panel title={t.model.providerAndModel}>
           {settings && (
             <div className="flex flex-wrap items-center gap-2 p-4">
-              <select
-                aria-label="Provider"
-                className={SELECT}
+              <SelectField
+                label={t.model.provider}
                 value={settings.provider}
-                onChange={(e) => pickProvider(e.target.value)}
-              >
-                {settings.providers.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Model"
-                className={`${SELECT} min-w-0 flex-1`}
+                options={settings.providers.map((p) => ({ value: p, label: p }))}
+                onChange={pickProvider}
+                className="w-44"
+              />
+              <SelectField
+                label={t.model.model}
                 value={settings.model}
-                onChange={(e) => setSettings({ ...settings, model: e.target.value })}
-              >
-                {settings.models.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
+                options={settings.models.map((m) => ({ value: m.id, label: m.name }))}
+                onChange={(model) => setSettings({ ...settings, model })}
+                className="min-w-0 flex-1"
+              />
               <Button variant="outline" onClick={save}>
-                Save
+                {t.common.save}
               </Button>
             </div>
           )}
           {saved && <p className="px-4 pb-4 text-xs text-muted-foreground">{saved}</p>}
         </Panel>
-        <Panel title="API key">
+        <Panel title={t.model.apiKey}>
           {settings && (
             <div className="flex gap-2 p-4 pb-2">
               <Input
                 type="password"
-                aria-label="API key"
+                aria-label={t.model.apiKey}
                 autoComplete="off"
                 className="flex-1"
-                placeholder={`API key for ${settings.provider}`}
+                placeholder={t.model.keyPlaceholder(settings.provider)}
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
               />
@@ -126,34 +116,28 @@ export function ModelSettings() {
                 disabled={busy || !apiKey.trim() || settings.keyStorage === 'unavailable'}
                 onClick={() => changeKey(true)}
               >
-                Save key
+                {t.model.saveKey}
               </Button>
               {settings.keySource === 'stored' && (
                 <Button variant="outline" disabled={busy} onClick={() => changeKey(false)}>
-                  Remove key
+                  {t.model.removeKey}
                 </Button>
               )}
             </div>
           )}
-          {settings && <p className="px-4 pb-4 text-xs text-muted-foreground">{keyStatus(settings)}</p>}
+          {settings && <p className="px-4 pb-4 text-xs text-muted-foreground">{keyStatus(settings, t)}</p>}
           {settings?.keyStorage === 'unavailable' && (
-            <p className="px-4 pb-4 text-xs text-destructive">
-              This computer cannot encrypt a key. Set the provider's environment variable instead.
-            </p>
+            <p className="px-4 pb-4 text-xs text-destructive">{t.model.keyUnavailable}</p>
           )}
-          {settings?.keyStorage === 'basic' && (
-            <p className="px-4 pb-4 text-xs text-destructive">
-              No OS keyring was found, so a saved key is only obfuscated on this computer.
-            </p>
-          )}
+          {settings?.keyStorage === 'basic' && <p className="px-4 pb-4 text-xs text-destructive">{t.model.keyBasic}</p>}
         </Panel>
       </div>
     </div>
   )
 }
 
-function keyStatus(settings: LlmSettings): string {
-  if (settings.keySource === 'stored') return `API key for ${settings.provider} is saved encrypted on this computer.`
-  if (settings.keySource === 'env') return `API key for ${settings.provider} comes from its environment variable.`
-  return `No API key for ${settings.provider}. Enter it above.`
+function keyStatus(settings: LlmSettings, t: Messages): string {
+  if (settings.keySource === 'stored') return t.model.keyStored(settings.provider)
+  if (settings.keySource === 'env') return t.model.keyEnv(settings.provider)
+  return t.model.keyMissing(settings.provider)
 }
