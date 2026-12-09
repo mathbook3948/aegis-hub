@@ -44,7 +44,11 @@ const POLL_MS = 2000
 const STATUSES: ScanStatus[] = ['running', 'queued', 'done', 'failed', 'cancelled']
 
 export function Scans({ scanId, navigate }: { scanId: number | null; navigate: Navigate }) {
-  return scanId === null ? <ScanList navigate={navigate} /> : <ScanView scanId={scanId} navigate={navigate} />
+  return scanId === null ? (
+    <ScanList navigate={navigate} />
+  ) : (
+    <ScanView key={scanId} scanId={scanId} navigate={navigate} />
+  )
 }
 
 function ScanList({ navigate }: { navigate: Navigate }) {

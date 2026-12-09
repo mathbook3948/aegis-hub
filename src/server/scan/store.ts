@@ -16,7 +16,8 @@ import type {
   ScanSummary,
   Severity,
   TimelineEvent,
-  TokenUsage
+  TokenUsage,
+  ToolCallPage
 } from '@shared/api'
 import type { AegisDb } from '../db'
 import { AppError } from '@shared/i18n/errors'
@@ -322,14 +323,39 @@ export class ScanStore {
       .map((row) => toAttempt(row as unknown as AttemptRow))
   }
 
-  toolCallsOf(scanId: number): ScanAttempt[] {
+  toolCallsOf(scanId: number): ToolCallPage {
     this.getScan(scanId)
-    return this.db
+    const rows = this.db
       .prepare(
-        `SELECT * FROM (SELECT * FROM attempt WHERE scan_id = ? ORDER BY id DESC LIMIT ${MAX_LISTED}) ORDER BY id`
+        `SELECT id, node_id, tool, error IS NOT NULL AS failed, duration_ms, created_at,
+           substr(trim(
+             COALESCE(json_extract(request_json, '$.method'), '') || ' ' ||
+             COALESCE(json_extract(request_json, '$.url'), json_extract(request_json, '$.host'),
+                      json_extract(request_json, '$.target'), substr(request_json, 1, ${SUMMARY_CHARS}))
+           ), 1, ${SUMMARY_CHARS}) AS summary
+         FROM (SELECT * FROM attempt WHERE scan_id = ? ORDER BY id DESC LIMIT ${MAX_LISTED}) ORDER BY id`
       )
-      .all(scanId)
-      .map((row) => toAttempt(row as unknown as AttemptRow))
+      .all(scanId) as {
+      id: number
+      node_id: number | null
+      tool: string
+      failed: number
+      duration_ms: number
+      created_at: string
+      summary: string
+    }[]
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        nodeId: r.node_id,
+        tool: r.tool,
+        summary: r.summary,
+        error: r.failed === 1,
+        durationMs: r.duration_ms,
+        createdAt: r.created_at
+      })),
+      total: this.countAttempts(scanId)
+    }
   }
 
   timeline(scanId: number): TimelineEvent[] {
@@ -353,15 +379,15 @@ export class ScanStore {
         tokens: m.input_tokens + m.cache_read_tokens + m.output_tokens
       })
     }
-    for (const a of this.toolCallsOf(scanId)) {
+    for (const a of this.toolCallsOf(scanId).items) {
       events.push({
         kind: 'attempt',
         at: a.createdAt,
         id: a.id,
         nodeId: a.nodeId,
         tool: a.tool,
-        request: a.request,
-        error: a.error !== null,
+        summary: a.summary,
+        error: a.error,
         durationMs: a.durationMs
       })
     }
@@ -438,6 +464,7 @@ const MAX_MESSAGES_PER_SCAN = 1500
 const MAX_MESSAGES_SHOWN = 300
 const MAX_LISTED = 2000
 const TIMELINE_TEXT = 240
+const SUMMARY_CHARS = 300
 const MAX_TOOL_CALLS = 20
 const MAX_TOOL_ARGS = 2000
 

@@ -179,6 +179,21 @@ export interface ScanSummary extends Scan {
 
 export type AgentName = 'planner' | 'worker'
 
+export interface ToolCallSummary {
+  id: number
+  nodeId: number | null
+  tool: string
+  summary: string
+  error: boolean
+  durationMs: number
+  createdAt: string
+}
+
+export interface ToolCallPage {
+  items: ToolCallSummary[]
+  total: number
+}
+
 export type TimelineEvent =
   | { kind: 'scan'; at: string; phase: 'created' | 'started' | 'finished' }
   | { kind: 'node'; at: string; nodeId: number }
@@ -188,7 +203,7 @@ export type TimelineEvent =
       id: number
       nodeId: number | null
       tool: string
-      request: unknown
+      summary: string
       error: boolean
       durationMs: number
     }
@@ -314,7 +329,7 @@ export interface ServerMethods {
   'scan.list': { params: { targetId: number }; result: ScanSummary[] }
   'scan.get': { params: { scanId: number }; result: ScanDetail }
   'scan.attempts': { params: { scanId: number; nodeId: number }; result: ScanAttempt[] }
-  'scan.toolCalls': { params: { scanId: number }; result: ScanAttempt[] }
+  'scan.toolCalls': { params: { scanId: number }; result: ToolCallPage }
   'scan.timeline': { params: { scanId: number }; result: TimelineEvent[] }
   'scan.messages': { params: { scanId: number; nodeId: number | null }; result: AgentMessage[] }
   'scan.pause': { params: { scanId: number }; result: { paused: boolean } }

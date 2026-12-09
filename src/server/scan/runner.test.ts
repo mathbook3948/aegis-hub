@@ -103,7 +103,10 @@ describe('ScanRunner', () => {
     expect(transcript[0]).toMatchObject({ agent: 'worker', stopReason: 'toolUse' })
     expect(JSON.parse(transcript[0]?.toolCalls[0]?.args ?? '{}')).toEqual({ url: 'https://app.example.com/admin' })
     expect(detail.usage.messages).toBe(checklists.length + 3)
-    expect(r.store.toolCallsOf(scan.id)).toMatchObject([{ tool: 'curl', nodeId: recon?.id }])
+    expect(r.store.toolCallsOf(scan.id)).toMatchObject({
+      total: 1,
+      items: [{ tool: 'curl', nodeId: recon?.id, summary: 'https://app.example.com/admin', error: false }]
+    })
     const timeline = r.store.timeline(scan.id)
     expect(timeline[0]).toMatchObject({ kind: 'scan', phase: 'created' })
     expect(timeline.at(-1)).toMatchObject({ kind: 'scan', phase: 'finished' })

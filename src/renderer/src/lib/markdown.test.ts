@@ -27,4 +27,11 @@ describe('parseMarkdown', () => {
       { kind: 'paragraph', text: 'First line\nsecond line' }
     ])
   })
+
+  it('always moves forward, even on a heading line with a carriage return', () => {
+    expect(parseMarkdown('# a\rb\nnext')).toEqual([
+      { kind: 'heading', level: 1, text: 'a\rb' },
+      { kind: 'paragraph', text: 'next' }
+    ])
+  })
 })

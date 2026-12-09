@@ -23,7 +23,7 @@ export function parseMarkdown(source: string): Block[] {
       i += 1
       continue
     }
-    const heading = /^(#{1,6})\s+(.*)$/.exec(line)
+    const heading = /^(#{1,6})\s+([^\n]*)$/.exec(line)
     if (heading) {
       blocks.push({ kind: 'heading', level: (heading[1] ?? '#').length, text: unescapeMarkdown(heading[2] ?? '') })
       i += 1
@@ -45,6 +45,10 @@ export function parseMarkdown(source: string): Block[] {
     const text: string[] = []
     while (i < lines.length && (lines[i] ?? '').trim() !== '' && !/^(#{1,6}\s|[-*]\s|`{3})/.test(lines[i] ?? '')) {
       text.push(lines[i] ?? '')
+      i += 1
+    }
+    if (text.length === 0) {
+      text.push(line)
       i += 1
     }
     blocks.push({ kind: 'paragraph', text: unescapeMarkdown(text.join('\n')) })
