@@ -27,7 +27,9 @@ export class ServerHost {
       const answering = isSecretRequest(message)
         ? answerSecret(message)
         : isBrowseRequest(message)
-          ? this.browser.handle(message, generation)
+          ? this.browser.handle(message, generation, (ask) => {
+              if (this.child === child) child.postMessage(ask)
+            })
           : null
       void answering?.then((reply) => {
         if (reply && this.child === child) child.postMessage(reply)

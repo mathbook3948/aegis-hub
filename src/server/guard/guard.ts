@@ -73,16 +73,6 @@ export class Guard {
     return Math.max(0, this.policy.maxRequests - this.used)
   }
 
-  reserve(requests: number): number {
-    const granted = Math.min(Math.max(0, requests), this.requestsLeft)
-    this.used += granted
-    return granted
-  }
-
-  refund(requests: number): void {
-    this.used = Math.max(0, this.used - Math.max(0, requests))
-  }
-
   acquire(signal?: AbortSignal): Promise<void> {
     const turn = this.queue.then(() => this.take(signal))
     this.queue = turn.catch(() => undefined)

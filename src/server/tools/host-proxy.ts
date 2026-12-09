@@ -1,4 +1,11 @@
-import { createServer, request, type IncomingMessage, type ServerResponse } from 'node:http'
+import {
+  Agent,
+  createServer,
+  request,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  type ServerResponse
+} from 'node:http'
 import { connect, type AddressInfo, type Socket } from 'node:net'
 import { socketHost } from './nmap'
 
@@ -15,8 +22,9 @@ export async function startHostProxy(host: string): Promise<HostProxy> {
   const refused: string[] = []
   const sockets = new Set<Socket>()
   const refuse = (what: string) => {
-    if (refused.length < MAX_REFUSED) refused.push(what)
+    if (refused.length < MAX_REFUSED) refused.push(what.length > 300 ? `${what.slice(0, 300)}...` : what)
   }
+  const agent = new Agent({ keepAlive: false })
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     let url: URL
@@ -33,18 +41,22 @@ export async function startHostProxy(host: string): Promise<HostProxy> {
     }
     const upstream = request(
       {
+        agent,
         host: socketHost(url.hostname),
         port: url.port || 80,
         method: req.method,
         path: url.pathname + url.search,
-        headers: req.headers
+        headers: endToEnd(req.headers)
       },
       (answer) => {
-        res.writeHead(answer.statusCode ?? 502, answer.headers)
+        res.writeHead(answer.statusCode ?? 502, endToEnd(answer.headers))
         answer.pipe(res)
       }
     )
-    upstream.on('error', () => res.writeHead(502).end())
+    upstream.on('error', () => {
+      if (!res.headersSent) res.writeHead(502)
+      res.end()
+    })
     req.pipe(upstream)
   })
 
@@ -80,14 +92,36 @@ export async function startHostProxy(host: string): Promise<HostProxy> {
     close: () =>
       new Promise<void>((resolve) => {
         for (const socket of sockets) socket.destroy()
+        agent.destroy()
         server.close(() => resolve())
       })
   }
 }
 
+const HOP_BY_HOP = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-connection',
+  'proxy-authorization',
+  'proxy-authenticate',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade'
+])
+
+function endToEnd(headers: IncomingHttpHeaders): IncomingHttpHeaders {
+  const named = new Set(
+    String(headers.connection ?? '')
+      .split(',')
+      .map((h) => h.trim().toLowerCase())
+  )
+  return Object.fromEntries(Object.entries(headers).filter(([k]) => !HOP_BY_HOP.has(k) && !named.has(k)))
+}
+
 export function parseAuthority(authority: string): { host: string; port: number } | null {
   try {
-    const url = new URL(`http://${authority}`)
+    const url = new URL(`https://${authority}`)
     const port = Number(url.port || 443)
     if (url.username || url.password || url.pathname !== '/' || !Number.isInteger(port)) return null
     return { host: socketHost(url.hostname), port }

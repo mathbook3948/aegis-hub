@@ -22,7 +22,12 @@ export interface RpcEvent {
 export type ServerMessage = RpcResponse | RpcEvent
 export type ClientMessage = RpcRequest
 
-export type ControlMessage = { type: 'connect'; clientId: number } | { type: 'shutdown' } | SecretReply | BrowseReply
+export type ControlMessage =
+  | { type: 'connect'; clientId: number }
+  | { type: 'shutdown' }
+  | SecretReply
+  | BrowseReply
+  | TicketAsk
 
 export type KeyStorage = 'os' | 'basic' | 'unavailable'
 
@@ -44,7 +49,6 @@ export interface BrowseJob {
   actions: BrowseAction[]
   maxRequests: number
   allowWriteMethods: boolean
-  intervalMs: number
   proxyPort: number
   timeoutMs: number
 }
@@ -65,12 +69,28 @@ export interface BrowseResult {
   console: string[]
   requests: number
   blocked: string[]
-  budgetHit: boolean
   actionErrors: string[]
   error: string | null
 }
 
-export type BrowseRequest = { type: 'browse'; id: number; job: BrowseJob } | { type: 'browse-cancel'; id: number }
+export type BrowseRequest =
+  | { type: 'browse'; id: number; job: BrowseJob }
+  | { type: 'browse-cancel'; id: number }
+  | TicketAnswer
+
+export interface TicketAsk {
+  type: 'ticket-ask'
+  id: number
+  ticket: number
+}
+
+export interface TicketAnswer {
+  type: 'ticket-answer'
+  id: number
+  ticket: number
+  ok: boolean
+  reason: string | null
+}
 
 export type BrowseReply =
   | { type: 'browse'; id: number; ok: true; result: BrowseResult }

@@ -6,13 +6,20 @@ import { MAX_ACTIONS, playwright } from './playwright'
 
 const instant: Clock = { now: () => 0, sleep: async () => undefined }
 
-function guard(maxRequests = 50): Guard {
-  return new Guard({ host: 'app.example.com', ratePerMin: 600, maxRequests, allowWriteMethods: false }, instant)
+function guard(maxRequests = 50, ratePerMin = 600, clock: Clock = instant): Guard {
+  return new Guard({ host: 'app.example.com', ratePerMin, maxRequests, allowWriteMethods: false }, clock)
 }
 
-function fakeBrowse(requests: number, jobs: BrowseJob[] = [], blocked: string[] = []): Browse {
-  return async (job) => {
+function fakePage(requests: number, jobs: BrowseJob[] = []): Browse {
+  return async (job, ticket) => {
     jobs.push(job)
+    let granted = 0
+    const blocked: string[] = []
+    for (let i = 0; i < requests; i += 1) {
+      const refusal = await ticket()
+      if (refusal === null) granted += 1
+      else blocked.push(`GET /r${i}: ${refusal}`)
+    }
     return {
       finalUrl: job.url,
       status: 200,
@@ -21,9 +28,8 @@ function fakeBrowse(requests: number, jobs: BrowseJob[] = [], blocked: string[] 
       links: [],
       forms: [],
       console: [],
-      requests: Math.min(requests, job.maxRequests),
+      requests: granted,
       blocked,
-      budgetHit: blocked.length > 0,
       actionErrors: [],
       error: null
     } satisfies BrowseResult
@@ -31,52 +37,63 @@ function fakeBrowse(requests: number, jobs: BrowseJob[] = [], blocked: string[] 
 }
 
 describe('playwright', () => {
-  test('opens a page of the registered host and charges every request it made', async () => {
+  test('every request of the page takes a ticket from the scan guard', async () => {
     const jobs: BrowseJob[] = []
     const g = guard()
-    const result = await playwright({ url: 'https://app.example.com/login' }, g, fakeBrowse(7, jobs))
-    expect(result.title).toBe('Home')
+    const result = await playwright({ url: 'https://app.example.com/login' }, g, fakePage(7, jobs))
+    expect(result).toMatchObject({ title: 'Home', requests: 7, budgetExhausted: false })
     expect(g.requestsUsed).toBe(7)
-    expect(jobs[0]).toMatchObject({ host: 'app.example.com', url: 'https://app.example.com/login', maxRequests: 50 })
+    expect(jobs[0]).toMatchObject({ host: 'app.example.com', url: 'https://app.example.com/login' })
+    expect(jobs[0].proxyPort).toBeGreaterThan(0)
   })
 
   test('never opens another host', async () => {
     const jobs: BrowseJob[] = []
-    await expect(playwright({ url: 'https://evil.example.com/' }, guard(), fakeBrowse(1, jobs))).rejects.toBeInstanceOf(
+    await expect(playwright({ url: 'https://evil.example.com/' }, guard(), fakePage(1, jobs))).rejects.toBeInstanceOf(
       GuardError
     )
     expect(jobs).toEqual([])
   })
 
-  test('gives the page only what is left of the budget', async () => {
-    const jobs: BrowseJob[] = []
+  test('refuses requests past the budget and reports it', async () => {
     const g = guard(5)
-    const result = await playwright({ url: 'https://app.example.com/' }, g, fakeBrowse(99, jobs, ['GET x: budget']))
-    expect(jobs[0].maxRequests).toBe(5)
-    expect(g.requestsUsed).toBe(5)
+    const result = await playwright({ url: 'https://app.example.com/' }, g, fakePage(9))
+    expect(result.requests).toBe(5)
+    expect(result.blocked).toHaveLength(4)
+    expect(result.blocked[0]).toMatch(/budget of 5/)
     expect(result.budgetExhausted).toBe(true)
+    expect(g.requestsUsed).toBe(5)
   })
 
-  test('keeps the whole reservation when the page fails part way', async () => {
-    const g = guard(20)
-    const failing: Browse = async () => {
-      throw new Error('the browser did not answer')
-    }
-    await expect(playwright({ url: 'https://app.example.com/' }, g, failing)).rejects.toThrow(/did not answer/)
-    expect(g.requestsUsed).toBe(20)
+  test('refuses a request the rate limit would hold past the page deadline', async () => {
+    const g = guard(50, 1, { now: () => Date.now(), sleep: (ms, signal) => realSleep(ms, signal) })
+    const result = await playwright({ url: 'https://app.example.com/', timeoutMs: 1000 }, g, fakePage(2))
+    expect(result.requests).toBe(1)
+    expect(result.blocked[0]).toMatch(/rate limit/)
+    expect(g.requestsUsed).toBe(1)
   })
 
   test('refuses too many actions and empty selectors', async () => {
     const many = Array.from({ length: MAX_ACTIONS + 1 }, () => ({ type: 'click' as const, selector: 'a' }))
+    await expect(playwright({ url: 'https://app.example.com/', actions: many }, guard(), fakePage(1))).rejects.toThrow(
+      /at most/
+    )
     await expect(
-      playwright({ url: 'https://app.example.com/', actions: many }, guard(), fakeBrowse(1))
-    ).rejects.toThrow(/at most/)
-    await expect(
-      playwright(
-        { url: 'https://app.example.com/', actions: [{ type: 'click', selector: '' }] },
-        guard(),
-        fakeBrowse(1)
-      )
+      playwright({ url: 'https://app.example.com/', actions: [{ type: 'click', selector: '' }] }, guard(), fakePage(1))
     ).rejects.toThrow(/selector/)
   })
 })
+
+function realSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms)
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer)
+        reject(signal.reason)
+      },
+      { once: true }
+    )
+  })
+}

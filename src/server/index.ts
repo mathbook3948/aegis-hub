@@ -46,6 +46,9 @@ parentPort.on('message', (e) => {
     case 'browse':
       browser.answer(msg)
       break
+    case 'ticket-ask':
+      browser.askTicket(msg)
+      break
     case 'shutdown':
       db.close()
       process.exit(0)

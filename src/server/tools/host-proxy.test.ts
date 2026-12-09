@@ -66,6 +66,7 @@ describe('host proxy', () => {
   test('parses CONNECT authorities including IPv6', () => {
     expect(parseAuthority('[::1]:8443')).toEqual({ host: '::1', port: 8443 })
     expect(parseAuthority('app.example.com')).toEqual({ host: 'app.example.com', port: 443 })
+    expect(parseAuthority('app.example.com:80')).toEqual({ host: 'app.example.com', port: 80 })
     expect(parseAuthority('user@app.example.com:443')).toBeNull()
   })
 })

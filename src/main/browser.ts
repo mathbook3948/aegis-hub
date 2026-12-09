@@ -1,21 +1,29 @@
 import { app, BrowserWindow, session, type Session, type WebContents } from 'electron'
-import type { BrowseJob, BrowseReply, BrowseRequest, BrowseResult } from '@shared/protocol'
-import { actionScript, judgeRequest, SNAPSHOT_SCRIPT, toSnapshot } from './browse-policy'
+import type { BrowseJob, BrowseReply, BrowseRequest, BrowseResult, TicketAsk } from '@shared/protocol'
+import { actionScript, clip, judgeRequest, SNAPSHOT_SCRIPT, toSnapshot } from './browse-policy'
 
 const SETTLE_MS = 1500
+const SNAPSHOT_GRACE_MS = 2000
 const MAX_CONSOLE = 30
 const MAX_BLOCKED = 30
 const ISOLATED_WORLD = 1999
 
+type PostToServer = (message: TicketAsk) => void
+
+class Stopped extends Error {}
+
 export function isBrowseRequest(value: unknown): value is BrowseRequest {
   const type = typeof value === 'object' && value !== null ? (value as { type?: unknown }).type : null
-  return type === 'browse' || type === 'browse-cancel'
+  return type === 'browse' || type === 'browse-cancel' || type === 'ticket-answer'
 }
 
 export class Browser {
   private readonly idle: Session[] = []
   private created = 0
-  private readonly running = new Map<string, () => void>()
+  private readonly running = new Map<string, (reason: string) => void>()
+  private readonly cancelled = new Set<string>()
+  private readonly tickets = new Map<string, (refusal: string | null) => void>()
+  private nextTicket = 1
 
   constructor() {
     app.on('select-client-certificate', (event, _contents, _url, _list, callback) => {
@@ -24,34 +32,42 @@ export class Browser {
     })
   }
 
-  async handle(request: BrowseRequest, generation: number): Promise<BrowseReply | null> {
+  async handle(request: BrowseRequest, generation: number, post: PostToServer): Promise<BrowseReply | null> {
     const key = `${generation}:${request.id}`
+    if (request.type === 'ticket-answer') {
+      const ticketKey = `${key}:${request.ticket}`
+      this.tickets.get(ticketKey)?.(request.ok ? null : (request.reason ?? 'refused'))
+      this.tickets.delete(ticketKey)
+      return null
+    }
     if (request.type === 'browse-cancel') {
-      this.running.get(key)?.()
+      const stop = this.running.get(key)
+      if (stop) stop('cancelled')
+      else this.cancelled.add(key)
       return null
     }
     try {
-      return { type: 'browse', id: request.id, ok: true, result: await this.browse(key, request.job) }
+      const ask = (ticket: number) => post({ type: 'ticket-ask', id: request.id, ticket })
+      return { type: 'browse', id: request.id, ok: true, result: await this.browse(key, request.job, ask) }
     } catch (error) {
       return {
         type: 'browse',
         id: request.id,
         ok: false,
-        error: error instanceof Error ? error.message : String(error)
+        error: clip(error instanceof Error ? error.message : String(error))
       }
+    } finally {
+      this.cancelled.delete(key)
     }
   }
 
   cancelGeneration(generation: number): void {
-    for (const [key, cancel] of this.running) if (key.startsWith(`${generation}:`)) cancel()
+    for (const [key, stop] of this.running) if (key.startsWith(`${generation}:`)) stop('the server stopped')
   }
 
   private async take(job: BrowseJob): Promise<Session> {
     const ses = this.idle.pop() ?? session.fromPartition(`aegis-browse-${++this.created}`, { cache: false })
-    await ses.setProxy({
-      proxyRules: `http=127.0.0.1:${job.proxyPort};https=127.0.0.1:${job.proxyPort}`,
-      proxyBypassRules: '<-loopback>'
-    })
+    await ses.setProxy({ proxyRules: `http://127.0.0.1:${job.proxyPort}`, proxyBypassRules: '<-loopback>' })
     ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
     ses.setPermissionCheckHandler(() => false)
     ses.setDevicePermissionHandler(() => false)
@@ -63,29 +79,35 @@ export class Browser {
     ses.webRequest.onBeforeRequest((_details, callback) => callback({ cancel: true }))
     ses.webRequest.onCompleted(null)
     ses.removeAllListeners('will-download')
-    await ses.clearStorageData()
-    await ses.clearCache()
-    await ses.clearAuthCache()
-    await ses.closeAllConnections()
-    this.idle.push(ses)
+    try {
+      await ses.clearStorageData()
+      await ses.clearCache()
+      await ses.clearAuthCache()
+      await ses.closeAllConnections()
+      this.idle.push(ses)
+    } catch (error) {
+      console.error('[main] dropping a browse session that could not be cleared:', error)
+    }
   }
 
-  private async browse(key: string, job: BrowseJob): Promise<BrowseResult> {
+  private async browse(key: string, job: BrowseJob, ask: (ticket: number) => void): Promise<BrowseResult> {
+    if (this.cancelled.has(key)) throw new Error('cancelled')
     const ses = await this.take(job)
     let used = 0
-    let nextAt = 0
-    let budgetHit = false
     let status: number | null = null
     const blocked: string[] = []
     const consoleLines: string[] = []
     const actionErrors: string[] = []
+    const waiting = new Set<string>()
+    const block = (line: string) => {
+      if (blocked.length < MAX_BLOCKED) blocked.push(clip(line))
+    }
 
     ses.on('will-download', (event) => event.preventDefault())
     ses.webRequest.onBeforeRequest((details, callback) => {
       const verdict = judgeRequest(details.url, details.method, job, used)
       if (!verdict.allow) {
-        if (verdict.reason.includes('budget')) budgetHit = true
-        if (blocked.length < MAX_BLOCKED) blocked.push(`${details.method} ${details.url}: ${verdict.reason}`)
+        block(`${details.method} ${details.url}: ${verdict.reason}`)
         callback({ cancel: true })
         return
       }
@@ -94,10 +116,20 @@ export class Browser {
         return
       }
       used += 1
-      const wait = Math.max(0, nextAt - Date.now())
-      nextAt = Math.max(nextAt, Date.now()) + job.intervalMs
-      if (wait === 0) callback({})
-      else setTimeout(() => callback({}), wait)
+      const ticket = this.nextTicket++
+      const ticketKey = `${key}:${ticket}`
+      waiting.add(ticketKey)
+      this.tickets.set(ticketKey, (refusal) => {
+        waiting.delete(ticketKey)
+        if (refusal === null) {
+          callback({})
+          return
+        }
+        used -= 1
+        block(`${details.method} ${details.url}: ${refusal}`)
+        callback({ cancel: true })
+      })
+      ask(ticket)
     })
     ses.webRequest.onCompleted({ urls: ['<all_urls>'] }, (details) => {
       if (details.resourceType === 'mainFrame') status = details.statusCode
@@ -113,18 +145,19 @@ export class Browser {
     contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
     contents.setWindowOpenHandler(() => ({ action: 'deny' }))
     contents.on('console-message', (event) => {
-      if (consoleLines.length < MAX_CONSOLE) consoleLines.push(`${event.level}: ${event.message}`.slice(0, 300))
+      if (consoleLines.length < MAX_CONSOLE) consoleLines.push(clip(`${event.level}: ${event.message}`))
     })
 
     let stop: (reason: string) => void = () => undefined
     const stopped = new Promise<never>((_resolve, reject) => {
-      stop = (reason) => reject(new Error(reason))
+      stop = (reason) => reject(new Stopped(reason))
     })
     stopped.catch(() => undefined)
     const timer = setTimeout(() => stop(`the page did not finish within ${job.timeoutMs} ms`), job.timeoutMs)
-    this.running.set(key, () => stop('cancelled'))
+    this.running.set(key, stop)
+    if (this.cancelled.has(key)) stop('cancelled')
     const run = <T>(work: Promise<T>) => Promise.race([work, stopped])
-    const isolated = (code: string) => run(contents.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD, [{ code }]))
+    const isolated = (code: string) => contents.executeJavaScriptInIsolatedWorld(ISOLATED_WORLD, [{ code }])
 
     let error: string | null = null
     let snapshot = toSnapshot(null)
@@ -132,42 +165,55 @@ export class Browser {
       try {
         await run(contents.loadURL(job.url))
       } catch (e) {
-        if (e instanceof Error && /did not finish|cancelled/.test(e.message)) throw e
-        error = e instanceof Error ? e.message : String(e)
+        if (e instanceof Stopped) throw e
+        error = clip(e instanceof Error ? e.message : String(e))
         await run(settle(contents))
       }
       for (const action of job.actions) {
         try {
-          const failure = (await isolated(actionScript(action))) as unknown
-          if (typeof failure === 'string') actionErrors.push(failure.slice(0, 300))
+          const failure = (await run(isolated(actionScript(action)))) as unknown
+          if (typeof failure === 'string') actionErrors.push(clip(failure))
         } catch (e) {
-          if (e instanceof Error && /did not finish|cancelled/.test(e.message)) throw e
-          actionErrors.push(e instanceof Error ? e.message : String(e))
+          if (e instanceof Stopped) throw e
+          actionErrors.push(clip(e instanceof Error ? e.message : String(e)))
         }
         await run(settle(contents))
       }
-      snapshot = toSnapshot(await isolated(SNAPSHOT_SCRIPT))
+      snapshot = toSnapshot(await run(isolated(SNAPSHOT_SCRIPT)))
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e)
+      error = clip(e instanceof Error ? e.message : String(e))
+      if (e instanceof Stopped && !contents.isDestroyed() && e.message !== 'cancelled') {
+        snapshot = toSnapshot(await withTimeout(isolated(SNAPSHOT_SCRIPT), SNAPSHOT_GRACE_MS).catch(() => null))
+      }
     } finally {
       clearTimeout(timer)
       this.running.delete(key)
-      const finalUrl = contents.isDestroyed() ? job.url : contents.getURL()
+      for (const ticketKey of waiting) {
+        this.tickets.get(ticketKey)?.('the page call is over')
+        this.tickets.delete(ticketKey)
+      }
+      snapshot.finalUrl ||= clip(contents.isDestroyed() ? job.url : contents.getURL(), 2000)
       win.destroy()
       await this.release(ses)
-      snapshot.finalUrl ||= finalUrl
     }
-    return {
-      ...snapshot,
-      status,
-      console: consoleLines,
-      requests: used,
-      blocked,
-      budgetHit,
-      actionErrors,
-      error
-    }
+    return { ...snapshot, status, console: consoleLines, requests: used, blocked, actionErrors, error }
   }
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timed out')), ms)
+    work.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    )
+  })
 }
 
 function settle(contents: WebContents): Promise<void> {

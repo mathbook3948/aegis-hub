@@ -33,15 +33,20 @@ export function actionScript(action: BrowseAction): string {
 }
 
 export const SNAPSHOT_SCRIPT = `(() => {
-  const text = (document.body ? document.body.innerText : '').slice(0, 6000)
-  const links = [...new Set([...document.querySelectorAll('a[href]')].map((a) => a.href))].slice(0, 60)
+  const cut = (v, n) => String(v || '').slice(0, n)
+  const text = cut(document.body ? document.body.innerText : '', 6000)
+  const links = [...new Set([...document.querySelectorAll('a[href]')].slice(0, 500).map((a) => cut(a.href, 2000)))].slice(0, 60)
   const forms = [...document.forms].slice(0, 20).map((f) => ({
-    action: f.action,
-    method: (f.getAttribute('method') || 'get').toLowerCase(),
-    fields: [...f.elements].filter((e) => e.name).slice(0, 30).map((e) => ({ name: e.name, type: e.type || e.tagName.toLowerCase() }))
+    action: cut(f.action, 2000),
+    method: cut(f.getAttribute('method') || 'get', 20).toLowerCase(),
+    fields: [...f.elements].filter((e) => e.name).slice(0, 30).map((e) => ({ name: cut(e.name, 500), type: cut(e.type || e.tagName.toLowerCase(), 40) }))
   }))
-  return { title: document.title, finalUrl: location.href, text, links, forms }
+  return { title: cut(document.title, 500), finalUrl: cut(location.href, 2000), text, links, forms }
 })()`
+
+export function clip(text: string, max = 300): string {
+  return text.length > max ? `${text.slice(0, max)}...` : text
+}
 
 export interface Snapshot {
   title: string
