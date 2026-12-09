@@ -9,7 +9,7 @@ renderer 화면을 어떤 컴포넌트와 스타일로 만드는지 정한다.
 ## 내용
 
 - 컴포넌트는 shadcn/ui를 쓴다.
-- shadcn/ui 컴포넌트는 `src/renderer/src/components/ui/`에 두고, 설정은 루트의 `components.json`에 둔다.
+- shadcn/ui 컴포넌트는 고치지 않고 가져온 그대로 쓰고, 화면에 맞춘 조합은 별도 컴포넌트로 만든다.
 - 색과 반경은 `src/renderer/src/assets/main.css`의 CSS 변수로만 정한다.
 - 다크 모드는 운영체제 설정을 따른다.
 - 화면은 Targets, Scan, Findings, Settings 네 개로 시작한다.
