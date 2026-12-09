@@ -26,6 +26,7 @@ export function Findings() {
   const [open, setOpen] = useState<number | null>(null)
   const [showDismissed, setShowDismissed] = useState(false)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState<number | null>(null)
   const latest = useRef(0)
 
   const load = useCallback(() => {
@@ -33,9 +34,13 @@ export function Findings() {
     return server
       .call('finding.list', {})
       .then((list) => {
-        if (request === latest.current) setFindings(list)
+        if (request !== latest.current) return
+        setFindings(list)
+        setError('')
       })
-      .catch((e: Error) => setError(e.message))
+      .catch((e: Error) => {
+        if (request === latest.current) setError(e.message)
+      })
   }, [])
 
   useEffect(() => {
@@ -44,13 +49,16 @@ export function Findings() {
 
   useEffect(() => server.on('scan.updated', () => void load()), [load])
 
-  const act = async (work: () => Promise<unknown>) => {
+  const act = async (id: number, work: () => Promise<unknown>) => {
     setError('')
+    setBusy(id)
     try {
       await work()
       await load()
     } catch (e) {
       setError((e as Error).message)
+    } finally {
+      setBusy(null)
     }
   }
 
@@ -78,8 +86,9 @@ export function Findings() {
                 finding={f}
                 open={open === f.id}
                 toggle={() => setOpen(open === f.id ? null : f.id)}
-                retest={() => act(() => server.call('finding.retest', { findingId: f.id }))}
-                setState={(state) => act(() => server.call('finding.setState', { findingId: f.id, state }))}
+                busy={busy === f.id}
+                retest={() => act(f.id, () => server.call('finding.retest', { findingId: f.id }))}
+                setState={(state) => act(f.id, () => server.call('finding.setState', { findingId: f.id, state }))}
               />
             ))}
           </TableBody>
@@ -99,12 +108,14 @@ function FindingRow({
   finding,
   open,
   toggle,
+  busy,
   retest,
   setState
 }: {
   finding: Finding
   open: boolean
   toggle: () => void
+  busy: boolean
   retest: () => void
   setState: (state: Finding['state']) => void
 }) {
@@ -131,7 +142,7 @@ function FindingRow({
             <Button
               variant="outline"
               size="sm"
-              disabled={finding.retest?.outcome === 'running'}
+              disabled={busy || finding.retest?.outcome === 'running'}
               aria-label={`Retest ${finding.title}`}
               onClick={retest}
             >
@@ -140,6 +151,7 @@ function FindingRow({
             <Button
               variant="ghost"
               size="sm"
+              disabled={busy}
               aria-label={`${finding.state === 'confirmed' ? 'Dismiss' : 'Restore'} ${finding.title}`}
               onClick={() => setState(finding.state === 'confirmed' ? 'dismissed' : 'confirmed')}
             >
