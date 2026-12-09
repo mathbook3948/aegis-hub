@@ -4,8 +4,10 @@
 .gitignore
 .oxlintrc.json
 CLAUDE.md
+LICENSE
 README.md
 biome.json
+components.json
 docs
 e2e
 electron-builder.yml

@@ -1,5 +1,11 @@
 {
   "files": [],
+  "compilerOptions": {
+    "paths": {
+      "@renderer/*": ["./src/renderer/src/*"],
+      "@shared/*": ["./src/shared/*"]
+    }
+  },
   "references": [
     {
       "path": "./tsconfig.node.json"

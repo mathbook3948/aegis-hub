@@ -45,3 +45,7 @@ renderer ──(MessagePort, 직접 통신)──▶ server (utilityProcess)
 1. `src/shared/api.ts`의 `ServerMethods`(또는 `ServerEvents`)에 타입 추가
 2. `src/server/handlers/`에 구현 후 `handlers/index.ts`에 등록 (빠지면 타입 에러)
 3. renderer에서 `server.call('method.name', params)` / `server.on('event', cb)`
+
+## 라이선스
+
+[GNU Affero General Public License v3.0](LICENSE)

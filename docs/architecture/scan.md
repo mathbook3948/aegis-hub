@@ -1,0 +1,25 @@
+# 스캔 구조
+
+등록한 호스트 하나를 점검하는 스캔이 어떤 단위로 나뉘고, 에이전트가 그 단위를 어떻게 처리하는지 정한다.
+
+## 배경
+
+aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기능)의 취약점을 LLM 에이전트로 찾는다. 에이전트가 무엇을 해 봤고 무엇을 알아냈는지 추적하려면 작업과 결과를 같은 구조에 쌓아야 한다.
+
+## 내용
+
+- 스캔 하나는 등록한 target 하나만 대상으로 한다.
+- 스캔의 진행은 goal, intent, fact, finding 네 종류의 노드로 이루어진 그래프로 기록한다.
+- 노드 사이의 관계는 spawns(goal 또는 intent에서 intent로), yields(intent에서 fact로), proves(fact에서 finding으로) 세 가지다.
+- 스캔을 시작하면 점검 체크리스트의 항목이 초기 intent가 된다.
+- 에이전트 루프와 LLM 호출은 pi(`@mariozechner/pi-agent-core`, `@mariozechner/pi-ai`)를 쓴다.
+- 스캔당 planner 하나가 intent를 더하거나 goal을 닫는다.
+- worker 하나는 intent 하나를 맡아 실행한다.
+- 동시에 도는 worker 수는 설정값으로 제한한다.
+- 스캔에는 총 intent 수, worker당 최대 턴 수, 전체 제한 시간을 둔다.
+- 에이전트는 server 프로세스에서 돈다.
+
+## 미정
+
+- 동시 worker 수, 요청 상한, 제한 시간의 기본값
+- 로그인이 필요한 화면을 점검할 때 인증 정보를 넘기는 방법
