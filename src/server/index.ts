@@ -1,7 +1,7 @@
 import { SERVER_FATAL_EXIT_CODE, type ControlMessage } from '@shared/protocol'
 import { openDatabase, type AegisDb } from './db'
 import { attachClient, broadcast } from './rpc'
-import { handlers } from './handlers'
+import { createHandlers } from './handlers'
 
 const parentPort = process.parentPort
 if (!parentPort) {
@@ -9,6 +9,7 @@ if (!parentPort) {
 }
 
 const db = openOrExit(process.env.AEGIS_DB_PATH)
+const handlers = createHandlers(db)
 
 function openOrExit(path: string | undefined): AegisDb {
   try {

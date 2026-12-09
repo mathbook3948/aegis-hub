@@ -1,0 +1,65 @@
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { Guard, GuardError, type Clock } from '../guard/guard'
+import { curl } from './curl'
+
+const instant: Clock = { now: () => 0, sleep: async () => undefined }
+let server: Server
+let origin: string
+
+beforeAll(async () => {
+  server = createServer((req, res) => {
+    if (req.url === '/hop') return res.writeHead(302, { location: '/final' }).end()
+    if (req.url === '/away') return res.writeHead(302, { location: 'http://elsewhere.test/' }).end()
+    if (req.url === '/post') return res.writeHead(303, { location: '/final' }).end()
+    if (req.url === '/big') return res.end('x'.repeat(70 * 1024))
+    res.setHeader('x-method', req.method ?? '')
+    res.end(`hello ${req.url}`)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+})
+
+afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())))
+
+function guard(maxRequests = 10): Guard {
+  return new Guard({ host: '127.0.0.1', ratePerMin: 600, maxRequests, allowWriteMethods: false }, instant)
+}
+
+describe('curl', () => {
+  test('returns status, headers and body', async () => {
+    const result = await curl({ url: `${origin}/ok` }, guard())
+    expect(result).toMatchObject({ status: 200, body: 'hello /ok', truncated: false, redirects: [] })
+    expect(result.headers['x-method']).toBe('GET')
+  })
+
+  test('follows a redirect on the same host', async () => {
+    const result = await curl({ url: `${origin}/hop` }, guard())
+    expect(result).toMatchObject({ status: 200, body: 'hello /final', redirects: [`${origin}/final`] })
+  })
+
+  test('stops at a redirect to another host and reports it', async () => {
+    const result = await curl({ url: `${origin}/away` }, guard())
+    expect(result).toMatchObject({ status: 302, blockedRedirect: 'http://elsewhere.test/' })
+  })
+
+  test('turns a POST into a GET after a 303', async () => {
+    const result = await curl({ url: `${origin}/post`, method: 'POST', body: 'a=1' }, guard())
+    expect(result.headers['x-method']).toBe('GET')
+  })
+
+  test('truncates a large body', async () => {
+    const result = await curl({ url: `${origin}/big` }, guard())
+    expect(result.body.length).toBe(64 * 1024)
+    expect(result.truncated).toBe(true)
+  })
+
+  test('refuses a host other than the target before sending', async () => {
+    await expect(curl({ url: 'http://elsewhere.test/' }, guard())).rejects.toThrow(GuardError)
+  })
+
+  test('counts every hop against the request budget', async () => {
+    await expect(curl({ url: `${origin}/hop` }, guard(1))).rejects.toThrow(/budget/)
+  })
+})

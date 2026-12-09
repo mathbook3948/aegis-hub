@@ -4,6 +4,7 @@ import * as docs from './guards/docs.ts'
 import * as forbiddenChars from './guards/forbidden-chars.ts'
 import * as ipcSurface from './guards/ipc-surface.ts'
 import type { Guard } from './guards/lib.ts'
+import * as networkAccess from './guards/network-access.ts'
 import * as processBoundaries from './guards/process-boundaries.ts'
 import * as rootEntries from './guards/root-entries.ts'
 
@@ -12,6 +13,7 @@ const GUARDS: Record<string, Guard> = {
   'forbidden-chars': forbiddenChars.check,
   'process-boundaries': processBoundaries.check,
   'ipc-surface': ipcSurface.check,
+  'network-access': networkAccess.check,
   docs: docs.check
 }
 
