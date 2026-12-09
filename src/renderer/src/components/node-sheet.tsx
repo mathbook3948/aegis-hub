@@ -191,7 +191,7 @@ function MessageItem({ message }: { message: AgentMessage }) {
             {message.text.trim() !== '' ? message.text : names ? t.scans.calls(names) : message.stopReason}
           </span>
           <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-            {t.scans.tokenSplit(number(message.inputTokens), number(message.outputTokens))}
+            {t.scans.tokenSplit(number(message.inputTokens + message.cacheReadTokens), number(message.outputTokens))}
           </span>
         </summary>
         <div className="flex flex-col gap-2 border-t px-3 py-2">

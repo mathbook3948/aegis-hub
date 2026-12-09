@@ -126,6 +126,7 @@ export class ScanRunner {
   cancelIntent(scanId: number, nodeId: number): boolean {
     const own = this.intentRuns.get(scanId)?.get(nodeId)
     if (own) {
+      if (own.signal.aborted) return false
       own.abort(INTENT_CANCELLED)
       return true
     }
@@ -199,6 +200,7 @@ export class ScanRunner {
       const concurrency = Math.max(1, this.options.concurrency ?? DEFAULT_CONCURRENCY)
       const maxIntents = this.options.maxIntents ?? DEFAULT_MAX_INTENTS
       let plannerRounds = 0
+      let plannerSettled = false
       for (;;) {
         while (!controller.signal.aborted && !this.store.isPaused(scanId) && active.size < concurrency) {
           const intent = this.store.openIntents(scanId)[0]
@@ -220,7 +222,7 @@ export class ScanRunner {
           await wake
           continue
         }
-        if (!planner || controller.signal.aborted || plannerRounds >= MAX_PLANNER_ROUNDS) break
+        if (!planner || plannerSettled || controller.signal.aborted || plannerRounds >= MAX_PLANNER_ROUNDS) break
         const room = maxIntents - this.store.nodesOf(scanId, 'intent').length
         if (room <= 0) break
         plannerRounds += 1
@@ -233,7 +235,10 @@ export class ScanRunner {
           maxNewIntents: Math.min(room, PLANNED_PER_ROUND),
           signal: controller.signal
         })
-        if (added === 0) break
+        if (added === 0) {
+          plannerSettled = true
+          if (this.store.openIntents(scanId).length === 0 && !this.store.isPaused(scanId)) break
+        }
         this.options.onUpdate(scanId, 'running')
       }
     } catch (error) {
@@ -243,8 +248,12 @@ export class ScanRunner {
     this.closing.add(scanId)
     await Promise.allSettled([...active])
     try {
-      for (const left of this.store.nodesOf(scanId, 'intent').filter((n) => n.state === 'running')) {
-        this.store.setNodeState(left.id, 'blocked')
+      const stopped = controller.signal.aborted
+        ? { kind: 'stopped', reason: toAppMessage(controller.signal.reason) }
+        : null
+      for (const left of this.store.nodesOf(scanId, 'intent')) {
+        if (left.state === 'running') this.store.setNodeState(left.id, 'blocked')
+        else if (left.state === 'open' && stopped) this.store.setNodeState(left.id, 'blocked', { outcome: stopped })
       }
       const [status, reason] =
         fatal === null

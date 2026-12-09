@@ -310,11 +310,15 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
             />
             <StatCard
               label={t.scans.tokens}
-              value={(detail.data.usage.inputTokens + detail.data.usage.outputTokens).toLocaleString(locale)}
+              value={(
+                detail.data.usage.inputTokens +
+                detail.data.usage.cacheReadTokens +
+                detail.data.usage.outputTokens
+              ).toLocaleString(locale)}
               icon={Coins}
             >
               {t.scans.tokenSplit(
-                detail.data.usage.inputTokens.toLocaleString(locale),
+                (detail.data.usage.inputTokens + detail.data.usage.cacheReadTokens).toLocaleString(locale),
                 detail.data.usage.outputTokens.toLocaleString(locale)
               )}
             </StatCard>

@@ -194,7 +194,8 @@ export class ScanStore {
     this.db
       .prepare(
         `INSERT INTO agent_message (scan_id, node_id, agent, model, text, tool_calls_json, stop_reason, input_tokens, output_tokens, cache_read_tokens)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE (SELECT COUNT(*) FROM agent_message WHERE scan_id = ?) < ?`
       )
       .run(
         scanId,
@@ -210,7 +211,9 @@ export class ScanStore {
         entry.stopReason.slice(0, 40),
         tokens(entry.inputTokens),
         tokens(entry.outputTokens),
-        tokens(entry.cacheReadTokens)
+        tokens(entry.cacheReadTokens),
+        scanId,
+        MAX_MESSAGES_PER_SCAN
       )
   }
 
@@ -218,8 +221,8 @@ export class ScanStore {
     const rows = this.db
       .prepare(
         nodeId === null
-          ? "SELECT * FROM agent_message WHERE scan_id = ? AND agent = 'planner' ORDER BY id"
-          : 'SELECT * FROM agent_message WHERE scan_id = ? AND node_id = ? ORDER BY id'
+          ? `SELECT * FROM agent_message WHERE scan_id = ? AND agent = 'planner' ORDER BY id LIMIT ${MAX_MESSAGES_SHOWN}`
+          : `SELECT * FROM agent_message WHERE scan_id = ? AND node_id = ? ORDER BY id LIMIT ${MAX_MESSAGES_SHOWN}`
       )
       .all(...(nodeId === null ? [scanId] : [scanId, nodeId])) as unknown as AgentMessageRow[]
     return rows.map((r) => ({
@@ -386,6 +389,8 @@ function emptyStats(): ScanStats {
 
 const MAX_ASSETS_PER_KIND = 1000
 const MAX_MESSAGE_TEXT = 8000
+const MAX_MESSAGES_PER_SCAN = 1500
+const MAX_MESSAGES_SHOWN = 300
 const MAX_TOOL_CALLS = 20
 const MAX_TOOL_ARGS = 2000
 

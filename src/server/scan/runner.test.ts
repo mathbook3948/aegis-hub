@@ -298,6 +298,37 @@ describe('ScanRunner', () => {
     r.cancel(scan.id)
     await r.idle()
     expect(r.store.getScan(scan.id)).toMatchObject({ status: 'cancelled', pausedAt: null })
+    const left = r.store.nodesOf(scan.id, 'intent').filter((n) => n.state !== 'done')
+    expect(left.length).toBeGreaterThan(0)
+    for (const node of left) {
+      expect(node).toMatchObject({
+        state: 'blocked',
+        payload: { outcome: { kind: 'stopped', reason: { code: 'scan.cancelled_by_user' } } }
+      })
+    }
+  })
+
+  test('a check run again while the planner works is still run before the scan ends', async () => {
+    const target = fastTarget()
+    let r: ScanRunner | null = null
+    let scanId = 0
+    let asked = false
+    const planner: FauxResponseFactory = () => {
+      if (!asked && r) {
+        asked = true
+        const first = r.store.nodesOf(scanId, 'intent')[0]
+        expect(r.rerunIntent(scanId, first?.id ?? 0)).toBe(true)
+      }
+      return fauxAssistantMessage([fauxToolCall('done', { reason: 'enough' })], { stopReason: 'toolUse' })
+    }
+    faux.setResponses(Array.from({ length: 40 }, () => scripted(planner)))
+    r = runner(10, 3)
+    const scan = await r.start(target)
+    scanId = scan.id
+    await r.idle()
+    expect(asked).toBe(true)
+    expect(intentStates(r, scan.id).every((state) => state === 'done')).toBe(true)
+    expect(r.store.getScan(scan.id).status).toBe('done')
   })
 
   test('one check can be cancelled while the others go on', async () => {
