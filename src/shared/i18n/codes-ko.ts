@@ -14,6 +14,8 @@ export const codesKo: MessageCatalog = {
   'target.url_credentials': () => '대상 URL에 사용자 이름이나 비밀번호를 넣을 수 없습니다.',
   'target.bad_host': ({ value }) => `${value}은(는) 호스트 이름이나 IP 주소가 아닙니다.`,
   'target.scan_running': () => '이 대상의 스캔이 실행 중입니다. 먼저 취소하세요.',
+  'target.settings_locked': () =>
+    '이 대상의 스캔이 도는 동안에는 설정을 바꿀 수 없습니다. 끝나기를 기다리거나 스캔을 취소하세요.',
   'scan.not_found': ({ id }) => `스캔 ${id}이(가) 없습니다.`,
   'scan.target_removed': ({ target }) => `${target}이(가) 삭제되었습니다.`,
   'scan.already_running': ({ target }) => `${target}의 스캔이 이미 실행 중입니다.`,

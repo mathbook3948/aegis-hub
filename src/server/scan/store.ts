@@ -231,17 +231,23 @@ export class ScanStore {
   }
 
   recordAsset(scanId: number, kind: AssetKind, key: string, detail: object): void {
+    const clipped = key.slice(0, MAX_ASSET_KEY)
+    const json = JSON.stringify(detail)
+    const updated = this.db
+      .prepare(
+        `UPDATE asset SET scan_id = ?, detail_json = ?, last_seen_at = ${NOW}
+         WHERE kind = ? AND key = ? AND target_id = (SELECT target_id FROM scan WHERE id = ?)`
+      )
+      .run(scanId, json, kind, clipped, scanId)
+    if (Number(updated.changes) > 0) return
     this.db
       .prepare(
         `INSERT INTO asset (target_id, scan_id, kind, key, detail_json)
          SELECT s.target_id, s.id, ?, ?, ? FROM scan s
-         WHERE s.id = ? AND (SELECT COUNT(*) FROM asset a WHERE a.target_id = s.target_id) < ?
-         ON CONFLICT(target_id, kind, key) DO UPDATE SET
-           scan_id = excluded.scan_id,
-           detail_json = excluded.detail_json,
-           last_seen_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+         WHERE s.id = ? AND (SELECT COUNT(*) FROM asset a WHERE a.target_id = s.target_id AND a.kind = ?) < ?
+         ON CONFLICT(target_id, kind, key) DO NOTHING`
       )
-      .run(kind, key.slice(0, MAX_ASSET_KEY), JSON.stringify(detail), scanId, MAX_ASSETS_PER_TARGET)
+      .run(kind, clipped, json, scanId, kind, MAX_ASSETS_PER_KIND)
   }
 
   countAttempts(scanId: number): number {
@@ -279,7 +285,7 @@ function emptyStats(): ScanStats {
   }
 }
 
-const MAX_ASSETS_PER_TARGET = 2000
+const MAX_ASSETS_PER_KIND = 1000
 const MAX_ASSET_KEY = 1000
 
 interface AttemptRow {

@@ -51,6 +51,7 @@ export interface BrowseJob {
   actions: BrowseAction[]
   maxRequests: number
   allowWriteMethods: boolean
+  excludedPaths: string[]
   proxyPort: number
   timeoutMs: number
 }

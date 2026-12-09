@@ -86,6 +86,7 @@ export interface NewTarget {
 
 export interface CurlResult {
   url: string
+  method: string
   status: number
   headers: Record<string, string>
   body: string

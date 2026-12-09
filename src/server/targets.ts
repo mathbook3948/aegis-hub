@@ -3,6 +3,7 @@ import type { AegisDb } from './db'
 import type { GuardPolicy } from './guard/guard'
 import { InvalidTargetError, normalizeTarget } from './guard/host'
 import { AppError } from '@shared/i18n/errors'
+import { normalizePath } from '@shared/paths'
 import { message } from '@shared/i18n/messages'
 
 interface TargetRow {
@@ -76,13 +77,14 @@ function wholeNumber(value: number, field: keyof typeof LIMITS): number {
 }
 
 function parsePaths(raw: string[]): string[] {
-  if (!Array.isArray(raw)) return []
+  if (!Array.isArray(raw)) throw new InvalidTargetError(message('target.bad_path', { path: '' }))
   const out: string[] = []
   for (const item of raw) {
-    const path = typeof item === 'string' ? item.trim() : ''
-    if (!path) continue
-    if (!path.startsWith('/') || /\s/.test(path) || path.length > MAX_PATH_LENGTH) {
-      throw new InvalidTargetError(message('target.bad_path', { path: path.slice(0, MAX_PATH_LENGTH) }))
+    const typed = typeof item === 'string' ? item.trim() : ''
+    if (!typed) continue
+    const path = typed.startsWith('/') && !/[\s?#]/.test(typed) ? normalizePath(typed) : null
+    if (path === null || path === '/' || typed.length > MAX_PATH_LENGTH) {
+      throw new InvalidTargetError(message('target.bad_path', { path: typed.slice(0, MAX_PATH_LENGTH) }))
     }
     if (!out.includes(path)) out.push(path)
   }

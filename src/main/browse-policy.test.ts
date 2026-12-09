@@ -8,6 +8,7 @@ const job: BrowseJob = {
   actions: [],
   maxRequests: 3,
   allowWriteMethods: false,
+  excludedPaths: [],
   proxyPort: 1,
   timeoutMs: 10_000
 }
@@ -38,6 +39,13 @@ describe('judgeRequest', () => {
 
   test('allows write methods only when the target enables them', () => {
     expect(judgeRequest('https://app.example.com/x', 'PUT', { ...job, allowWriteMethods: true }, 0).allow).toBe(true)
+  })
+
+  test('blocks page requests and redirects to excluded paths', () => {
+    const fenced = { ...job, excludedPaths: ['/logout'] }
+    expect(judgeRequest('https://app.example.com/logout?next=/', 'GET', fenced, 0).allow).toBe(false)
+    expect(judgeRequest('https://app.example.com/Logout;jsessionid=1', 'POST', fenced, 0).allow).toBe(false)
+    expect(judgeRequest('https://app.example.com/login', 'GET', fenced, 0).allow).toBe(true)
   })
 })
 

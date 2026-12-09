@@ -26,7 +26,10 @@ export function targetHandlers(db: AegisDb, scans: ScanStore, fetchImpl?: Fetch)
       return { removed: removeTarget(db, id) }
     },
     'target.test': async ({ id }) => testTarget(getTarget(db, id), fetchImpl),
-    'target.update': async (input) => updateTarget(db, input),
+    'target.update': async (input) => {
+      if (scans.isActive(input.id)) throw new AppError(message('target.settings_locked'))
+      return updateTarget(db, input)
+    },
     'target.assets': async ({ id }) => listAssets(db, id)
   }
 }

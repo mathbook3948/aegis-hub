@@ -51,7 +51,18 @@ describe('Guard.check', () => {
       'https://app.example.com//logout',
       'https://app.example.com/%6cogout',
       'https://app.example.com/x/../logout',
-      'https://app.example.com/admin/delete/7'
+      'https://app.example.com/admin/delete/7',
+      'https://app.example.com/admin/delete',
+      'https://app.example.com/logout;jsessionid=1',
+      'https://app.example.com/admin;x/delete/1',
+      'https://app.example.com/logout%3b',
+      'https://app.example.com/%6cogout/%ff',
+      'https://app.example.com/a/..%2flogout',
+      'https://app.example.com/logout%5c',
+      'https://app.example.com/logout%20',
+      'https://app.example.com/logout%00',
+      'https://app.example.com/%256cogout',
+      'https://app.example.com/%2525256cogout'
     ]) {
       expect(() => fenced.check(url, 'GET'), url).toThrow(/excluded/)
     }

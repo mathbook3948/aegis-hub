@@ -11,6 +11,7 @@ export interface MessageParams {
   'target.url_credentials': Record<string, never>
   'target.bad_host': { value: string }
   'target.scan_running': Record<string, never>
+  'target.settings_locked': Record<string, never>
   'scan.not_found': { id: number }
   'scan.target_removed': { target: string }
   'scan.already_running': { target: string }

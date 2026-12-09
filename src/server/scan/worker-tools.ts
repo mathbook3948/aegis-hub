@@ -144,7 +144,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         () => curl(params, ctx.guard, ctx.fetchImpl, signal),
         (r) => `${r.status}\n${r.body.slice(0, 2048)}`
       )
-      recordUrl(ctx, result.url, (params.method ?? 'GET').toUpperCase(), result.status, 'curl')
+      recordUrl(ctx, result.url, result.method, result.status, 'curl')
       const body = result.body.slice(0, BODY_FOR_MODEL)
       const text = JSON.stringify({
         ...result,
@@ -303,6 +303,7 @@ function recordUrl(
   } catch {
     return
   }
+  if (!['http:', 'https:'].includes(url.protocol) || url.hostname !== ctx.guard.policy.host) return
   const clean = `${url.origin}${url.pathname}`
   const detail: UrlAsset = { url: clean, method, status, tool }
   ctx.store.recordAsset(ctx.scanId, 'url', `${method} ${clean}`, detail)

@@ -14,6 +14,8 @@ export const codesEn: MessageCatalog = {
   'target.url_credentials': () => 'A target URL must not carry a user name or password.',
   'target.bad_host': ({ value }) => `${value} is not a bare host name or IP address.`,
   'target.scan_running': () => 'Cancel the running scan of this target before removing it.',
+  'target.settings_locked': () =>
+    'Settings cannot change while a scan of this target is running. Wait for it to finish or cancel it.',
   'scan.not_found': ({ id }) => `Scan ${id} does not exist.`,
   'scan.target_removed': ({ target }) => `${target} was removed.`,
   'scan.already_running': ({ target }) => `A scan of ${target} is already running.`,
