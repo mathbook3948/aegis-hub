@@ -69,6 +69,10 @@ export class Guard {
     return url
   }
 
+  get requestsLeft(): number {
+    return Math.max(0, this.policy.maxRequests - this.used)
+  }
+
   acquire(signal?: AbortSignal): Promise<void> {
     const turn = this.queue.then(() => this.take(signal))
     this.queue = turn.catch(() => undefined)

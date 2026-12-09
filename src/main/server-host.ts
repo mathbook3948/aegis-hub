@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { MessageChannelMain, app, utilityProcess, type UtilityProcess, type WebContents } from 'electron'
 import { IpcChannel } from '@shared/ipc'
 import { SERVER_FATAL_EXIT_CODE, type ControlMessage } from '@shared/protocol'
+import { Browser, isBrowseRequest } from './browser'
 import { answerSecret, isSecretRequest } from './secrets'
 
 export class ServerHost {
@@ -9,6 +10,8 @@ export class ServerHost {
   private nextClientId = 1
   private stopping = false
   private readonly clients = new Set<WebContents>()
+  private readonly browser = new Browser()
+  private generation = 0
 
   start(): void {
     this.stopping = false
@@ -18,16 +21,24 @@ export class ServerHost {
       env: { ...process.env, AEGIS_DB_PATH: join(app.getPath('userData'), 'aegis.db') }
     })
     this.child = child
+    const generation = ++this.generation
 
     child.on('message', (message: unknown) => {
-      if (!isSecretRequest(message)) return
-      void answerSecret(message).then((reply) => {
-        if (this.child === child) child.postMessage(reply)
+      const answering = isSecretRequest(message)
+        ? answerSecret(message)
+        : isBrowseRequest(message)
+          ? this.browser.handle(message, generation, (ask) => {
+              if (this.child === child) child.postMessage(ask)
+            })
+          : null
+      void answering?.then((reply) => {
+        if (reply && this.child === child) child.postMessage(reply)
       })
     })
 
     child.on('exit', (code) => {
       this.child = null
+      this.browser.cancelGeneration(generation)
       if (this.stopping) return
       if (code === SERVER_FATAL_EXIT_CODE) {
         console.error('[main] server failed to start, not restarting')
