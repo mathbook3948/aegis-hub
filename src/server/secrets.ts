@@ -1,18 +1,26 @@
 import type { KeyStorage, SecretReply, SecretRequest } from '@shared/protocol'
 
+export interface Decrypted {
+  text: string
+  reencrypt: boolean
+}
+
 export interface Secrets {
   status(): Promise<KeyStorage>
   encrypt(text: string): Promise<string>
-  decrypt(text: string): Promise<string>
+  decrypt(text: string): Promise<Decrypted>
 }
+
+export class SecretTimeoutError extends Error {}
 
 type Post = (request: SecretRequest) => void
 
-const TIMEOUT_MS = 5000
+const STATUS_TIMEOUT_MS = 5000
+const CRYPTO_TIMEOUT_MS = 120_000
 
 export class MainSecrets implements Secrets {
   private nextId = 1
-  private readonly pending = new Map<number, { resolve(text: string): void; reject(error: Error): void }>()
+  private readonly pending = new Map<number, { resolve(reply: Decrypted): void; reject(error: Error): void }>()
 
   constructor(private readonly post: Post) {}
 
@@ -20,33 +28,36 @@ export class MainSecrets implements Secrets {
     const waiter = this.pending.get(reply.id)
     if (!waiter) return
     this.pending.delete(reply.id)
-    if (reply.ok) waiter.resolve(reply.text)
+    if (reply.ok) waiter.resolve({ text: reply.text, reencrypt: reply.reencrypt === true })
     else waiter.reject(new Error(reply.error))
   }
 
   async status(): Promise<KeyStorage> {
-    return (await this.ask({ op: 'status' })) as KeyStorage
+    return (await this.ask({ op: 'status' }, STATUS_TIMEOUT_MS)).text as KeyStorage
   }
 
-  encrypt(text: string): Promise<string> {
-    return this.ask({ op: 'encrypt', text })
+  async encrypt(text: string): Promise<string> {
+    return (await this.ask({ op: 'encrypt', text }, CRYPTO_TIMEOUT_MS)).text
   }
 
-  decrypt(text: string): Promise<string> {
-    return this.ask({ op: 'decrypt', text })
+  decrypt(text: string): Promise<Decrypted> {
+    return this.ask({ op: 'decrypt', text }, CRYPTO_TIMEOUT_MS)
   }
 
-  private ask(request: { op: 'status' } | { op: 'encrypt' | 'decrypt'; text: string }): Promise<string> {
+  private ask(
+    request: { op: 'status' } | { op: 'encrypt' | 'decrypt'; text: string },
+    timeoutMs: number
+  ): Promise<Decrypted> {
     const id = this.nextId++
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        reject(new Error('the main process did not answer the secret request'))
-      }, TIMEOUT_MS)
+        reject(new SecretTimeoutError('the main process did not answer the secret request'))
+      }, timeoutMs)
       this.pending.set(id, {
-        resolve: (text) => {
+        resolve: (reply) => {
           clearTimeout(timer)
-          resolve(text)
+          resolve(reply)
         },
         reject: (error) => {
           clearTimeout(timer)

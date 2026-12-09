@@ -31,7 +31,7 @@ export type SecretRequest =
   | { type: 'secret'; id: number; op: 'encrypt' | 'decrypt'; text: string }
 
 export type SecretReply =
-  | { type: 'secret'; id: number; ok: true; text: string }
+  | { type: 'secret'; id: number; ok: true; text: string; reencrypt?: boolean }
   | { type: 'secret'; id: number; ok: false; error: string }
 
 export const SERVER_FATAL_EXIT_CODE = 78

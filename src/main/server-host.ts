@@ -20,7 +20,10 @@ export class ServerHost {
     this.child = child
 
     child.on('message', (message: unknown) => {
-      if (isSecretRequest(message)) void answerSecret(message).then((reply) => child.postMessage(reply))
+      if (!isSecretRequest(message)) return
+      void answerSecret(message).then((reply) => {
+        if (this.child === child) child.postMessage(reply)
+      })
     })
 
     child.on('exit', (code) => {

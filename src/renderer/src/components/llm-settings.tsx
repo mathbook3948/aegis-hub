@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { LlmSettings } from '@shared/api'
 import { server } from '../lib/server'
 import { Section } from './section'
@@ -12,6 +12,8 @@ export function LlmSettingsCard() {
   const [saved, setSaved] = useState('')
   const [error, setError] = useState('')
   const [apiKey, setApiKey] = useState('')
+  const [busy, setBusy] = useState(false)
+  const latest = useRef(0)
 
   useEffect(() => {
     server
@@ -24,10 +26,12 @@ export function LlmSettingsCard() {
     setSaved('')
     setError('')
     setApiKey('')
+    const request = ++latest.current
     try {
-      setSettings(await server.call('llm.get', { provider }))
+      const next = await server.call('llm.get', { provider })
+      if (request === latest.current) setSettings(next)
     } catch (e) {
-      setError((e as Error).message)
+      if (request === latest.current) setError((e as Error).message)
     }
   }
 
@@ -47,14 +51,22 @@ export function LlmSettingsCard() {
     if (!settings) return
     setError('')
     setSaved('')
+    setBusy(true)
+    const provider = settings.provider
     try {
       const next = store
-        ? await server.call('llm.setKey', { provider: settings.provider, apiKey })
-        : await server.call('llm.clearKey', { provider: settings.provider })
-      setSettings({ ...next, model: settings.model })
+        ? await server.call('llm.setKey', { provider, apiKey })
+        : await server.call('llm.clearKey', { provider })
+      setSettings((prev) =>
+        prev?.provider === provider
+          ? { ...prev, apiKeyFound: next.apiKeyFound, keySource: next.keySource, keyStorage: next.keyStorage }
+          : prev
+      )
       setApiKey('')
     } catch (e) {
       setError((e as Error).message)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -102,17 +114,26 @@ export function LlmSettingsCard() {
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
           />
-          <Button variant="outline" disabled={!apiKey.trim()} onClick={() => changeKey(true)}>
+          <Button
+            variant="outline"
+            disabled={busy || !apiKey.trim() || settings.keyStorage === 'unavailable'}
+            onClick={() => changeKey(true)}
+          >
             Save key
           </Button>
           {settings.keySource === 'stored' && (
-            <Button variant="outline" onClick={() => changeKey(false)}>
+            <Button variant="outline" disabled={busy} onClick={() => changeKey(false)}>
               Remove key
             </Button>
           )}
         </div>
       )}
       {settings && <p className="mt-2 text-xs text-muted-foreground">{keyStatus(settings)}</p>}
+      {settings?.keyStorage === 'unavailable' && (
+        <p className="mt-1 text-xs text-destructive">
+          This computer cannot encrypt a key. Set the provider's environment variable instead.
+        </p>
+      )}
       {settings?.keyStorage === 'basic' && (
         <p className="mt-1 text-xs text-destructive">
           No OS keyring was found, so a saved key is only obfuscated on this computer.

@@ -3,7 +3,7 @@ import { openDatabase, type AegisDb } from '../db'
 import type { KeyStorage } from '@shared/protocol'
 import { resolveLlm } from '../llm'
 import { ScanRunner } from '../scan/runner'
-import type { Secrets } from '../secrets'
+import { SecretTimeoutError, type Secrets } from '../secrets'
 import { createHandlers } from './index'
 
 function fakeSecrets(storage: KeyStorage = 'os'): Secrets {
@@ -12,7 +12,7 @@ function fakeSecrets(storage: KeyStorage = 'os'): Secrets {
     encrypt: async (text) => `enc:${[...text].reverse().join('')}`,
     decrypt: async (text) => {
       if (!text.startsWith('enc:')) throw new Error('Error while decrypting the ciphertext')
-      return [...text.slice(4)].reverse().join('')
+      return { text: [...text.slice(4)].reverse().join(''), reencrypt: false }
     }
   }
 }
@@ -162,6 +162,37 @@ describe('llm settings', () => {
     handlers(undefined, fakeSecrets(), db)
     db.prepare("INSERT INTO setting (key, value) VALUES ('llm.key.anthropic', 'garbage')").run()
     await expect(resolveLlm(db, fakeSecrets())).rejects.toThrow(/cannot be decrypted/)
+  })
+
+  test('stores the key again when safeStorage asks for it', async () => {
+    const db = openDatabase(':memory:')
+    const secrets = fakeSecrets()
+    const h = handlers(undefined, secrets, db)
+    await h['llm.setKey']({ provider: 'anthropic', apiKey: 'sk-old-format' })
+    let written = 0
+    const counting: Secrets = {
+      ...secrets,
+      decrypt: async (text) => ({ ...(await secrets.decrypt(text)), reencrypt: true }),
+      encrypt: async (text) => {
+        written += 1
+        return secrets.encrypt(text)
+      }
+    }
+    expect((await resolveLlm(db, counting)).apiKey).toBe('sk-old-format')
+    expect(written).toBe(1)
+  })
+
+  test('does not ask to re-enter a key when the main process is slow', async () => {
+    const db = openDatabase(':memory:')
+    handlers(undefined, fakeSecrets(), db)
+    db.prepare("INSERT INTO setting (key, value) VALUES ('llm.key.anthropic', 'enc:x')").run()
+    const slow: Secrets = {
+      ...fakeSecrets(),
+      decrypt: async () => {
+        throw new SecretTimeoutError('the main process did not answer the secret request')
+      }
+    }
+    await expect(resolveLlm(db, slow)).rejects.toThrow(/did not answer/)
   })
 
   test('refuses an unknown model', async () => {

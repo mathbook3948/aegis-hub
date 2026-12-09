@@ -33,6 +33,7 @@ export class ScanRunner {
 
   async start(target: Target): Promise<Scan> {
     const llm = await this.options.resolveLlm()
+    if (!this.store.targetExists(target.id)) throw new Error(`${target.value} was removed`)
     if (this.store.isActive(target.id)) throw new Error(`a scan of ${target.value} is already running`)
     const { scan, goalId } = this.store.transaction(() => {
       const created = this.store.createScan(target.id)

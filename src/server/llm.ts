@@ -1,7 +1,7 @@
 import { getEnvApiKey, getModels, getProviders, type KnownProvider, type Model } from '@mariozechner/pi-ai'
 import type { LlmSettings } from '@shared/api'
 import type { AegisDb } from './db'
-import type { Secrets } from './secrets'
+import { SecretTimeoutError, type Secrets } from './secrets'
 
 const DEFAULT_PROVIDER = 'anthropic'
 const DEFAULT_MODEL = 'claude-sonnet-4-6'
@@ -17,9 +17,7 @@ export interface ResolvedLlm {
 export async function readLlmSettings(db: AegisDb, secrets: Secrets, providerOverride?: string): Promise<LlmSettings> {
   const provider = providerOverride ?? readSetting(db, 'llm.provider') ?? DEFAULT_PROVIDER
   const models = modelsOf(provider)
-  const saved = readSetting(db, 'llm.model')
-  const model =
-    models.find((m) => m.id === saved)?.id ?? models.find((m) => m.id === DEFAULT_MODEL)?.id ?? models[0]?.id
+  const model = pickModel(models, readSetting(db, 'llm.model'))?.id
   const keySource = readSetting(db, keySetting(provider)) ? 'stored' : getEnvApiKey(provider) ? 'env' : null
   return {
     provider,
@@ -71,8 +69,7 @@ export async function clearApiKey(db: AegisDb, secrets: Secrets, provider: strin
 
 export async function resolveLlm(db: AegisDb, secrets: Secrets): Promise<ResolvedLlm> {
   const provider = readSetting(db, 'llm.provider') ?? DEFAULT_PROVIDER
-  const settings = await readLlmSettings(db, secrets, provider)
-  const model = modelsOf(provider).find((m) => m.id === settings.model)
+  const model = pickModel(modelsOf(provider), readSetting(db, 'llm.model'))
   if (!model) throw new LlmNotConfiguredError(`no model is selected for provider ${provider}`)
   return { model, apiKey: await apiKeyFor(db, secrets, provider) }
 }
@@ -80,15 +77,23 @@ export async function resolveLlm(db: AegisDb, secrets: Secrets): Promise<Resolve
 async function apiKeyFor(db: AegisDb, secrets: Secrets, provider: string): Promise<string> {
   const stored = readSetting(db, keySetting(provider))
   if (stored) {
+    let decrypted
     try {
-      return await secrets.decrypt(stored)
-    } catch {
+      decrypted = await secrets.decrypt(stored)
+    } catch (error) {
+      if (error instanceof SecretTimeoutError) throw error
       throw new LlmNotConfiguredError(`the saved API key for ${provider} cannot be decrypted: enter it again`)
     }
+    if (decrypted.reencrypt) writeSetting(db, keySetting(provider), await secrets.encrypt(decrypted.text))
+    return decrypted.text
   }
   const fromEnv = getEnvApiKey(provider)
   if (fromEnv) return fromEnv
   throw new LlmNotConfiguredError(`no API key for ${provider}: enter it in the Model card`)
+}
+
+function pickModel(models: Model<string>[], saved: string | undefined): Model<string> | undefined {
+  return models.find((m) => m.id === saved) ?? models.find((m) => m.id === DEFAULT_MODEL) ?? models[0]
 }
 
 function keySetting(provider: string): string {
