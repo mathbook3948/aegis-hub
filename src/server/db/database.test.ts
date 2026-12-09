@@ -44,16 +44,6 @@ function seedTarget(db: AegisDb, projectId: number): number {
   )
 }
 
-function seedFinding(db: AegisDb, projectId: number, targetId: number, fingerprint = 'fp-1'): number {
-  return Number(
-    db
-      .prepare(
-        'INSERT INTO finding (project_id, target_id, rule_id, fingerprint, severity, title) VALUES (?, ?, ?, ?, ?, ?)'
-      )
-      .run(projectId, targetId, 'xss-1', fingerprint, 3, 'Reflected XSS').lastInsertRowid
-  )
-}
-
 describe('migrations', () => {
   test('are numbered NNN_snake_case.sql from 001 without gaps', () => {
     migrations.forEach((migration, index) => {
@@ -70,15 +60,7 @@ describe('openDatabase', () => {
   })
 
   test('creates the domain tables', () => {
-    expect(tables(open(dbPath()))).toEqual([
-      'evidence',
-      'finding',
-      'finding_occurrence',
-      'project',
-      'scan',
-      'setting',
-      'target'
-    ])
+    expect(tables(open(dbPath()))).toEqual(['project', 'setting', 'target'])
   })
 
   test('skips applied migrations and keeps data when reopened', () => {
@@ -110,55 +92,20 @@ describe('openDatabase', () => {
     expect(() => insert.run(projectId, 'repo', 'nope')).toThrow()
   })
 
-  test('rejects an out of range severity and an unknown status', () => {
+  test('keeps target values unique inside a project', () => {
     const db = open(dbPath())
     const projectId = seedProject(db)
-    const targetId = seedTarget(db, projectId)
-    const insert = db.prepare(
-      'INSERT INTO finding (project_id, target_id, rule_id, fingerprint, severity, status, title) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    )
-    expect(() => insert.run(projectId, targetId, 'r', 'fp-sev', 9, 'open', 't')).toThrow()
-    expect(() => insert.run(projectId, targetId, 'r', 'fp-status', 2, 'maybe', 't')).toThrow()
+    seedTarget(db, projectId)
+    expect(() => seedTarget(db, projectId)).toThrow()
   })
 
-  test('rejects a finding or scan whose target belongs to another project', () => {
-    const db = open(dbPath())
-    const targetId = seedTarget(db, seedProject(db))
-    const otherProjectId = seedProject(db)
-    expect(() => seedFinding(db, otherProjectId, targetId)).toThrow()
-    const insertScan = db.prepare('INSERT INTO scan (project_id, target_id, profile) VALUES (?, ?, ?)')
-    expect(() => insertScan.run(otherProjectId, targetId, 'web')).toThrow()
-  })
-
-  test('keeps one finding per fingerprint inside a project', () => {
+  test('cascades a project deletion into its targets', () => {
     const db = open(dbPath())
     const projectId = seedProject(db)
-    const targetId = seedTarget(db, projectId)
-    seedFinding(db, projectId, targetId)
-    expect(() => seedFinding(db, projectId, targetId)).toThrow()
-  })
-
-  test('cascades a project deletion through its data', () => {
-    const db = open(dbPath())
-    const projectId = seedProject(db)
-    const targetId = seedTarget(db, projectId)
-    const findingId = seedFinding(db, projectId, targetId)
-    const scanId = Number(
-      db.prepare('INSERT INTO scan (project_id, target_id, profile) VALUES (?, ?, ?)').run(projectId, targetId, 'web')
-        .lastInsertRowid
-    )
-    const occurrenceId = Number(
-      db.prepare('INSERT INTO finding_occurrence (finding_id, scan_id) VALUES (?, ?)').run(findingId, scanId)
-        .lastInsertRowid
-    )
-    db.prepare(
-      'INSERT INTO evidence (occurrence_id, kind, storage_path, sha256, size_bytes) VALUES (?, ?, ?, ?, ?)'
-    ).run(occurrenceId, 'http', 'sha/abc', 'abc', 12)
+    seedTarget(db, projectId)
 
     db.prepare('DELETE FROM project WHERE id = ?').run(projectId)
 
-    for (const table of ['target', 'scan', 'finding', 'finding_occurrence', 'evidence']) {
-      expect(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get(), table).toMatchObject({ n: 0 })
-    }
+    expect(db.prepare('SELECT COUNT(*) AS n FROM target').get()).toMatchObject({ n: 0 })
   })
 })
