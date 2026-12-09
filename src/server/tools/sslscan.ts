@@ -1,6 +1,6 @@
 import { isIP } from 'node:net'
 import { connect, type PeerCertificate, type SecureVersion } from 'node:tls'
-import { GuardError, type Guard } from '../guard/guard'
+import { BudgetExhaustedError, GuardError, type Guard } from '../guard/guard'
 import { socketHost } from './nmap'
 
 export const TLS_VERSIONS: SecureVersion[] = ['TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1.3']
@@ -40,14 +40,23 @@ export interface SslscanInput {
   port?: number
 }
 
+export interface VersionResult {
+  supported: boolean
+  error: string | null
+}
+
 export interface SslscanResult {
   host: string
   port: number
   handshake: Handshake | null
   error: string | null
-  versions: Record<string, boolean>
+  versions: Record<string, VersionResult>
+  stoppedEarly: string | null
+  budgetExhausted: boolean
   durationMs: number
 }
+
+const LEGACY_CIPHERS = process.versions.openssl === '0.0.0' ? {} : { ciphers: 'DEFAULT@SECLEVEL=0' }
 
 const TIMEOUT_MS = 8000
 
@@ -73,19 +82,38 @@ export async function sslscan(
     signal?.throwIfAborted()
     error = e instanceof Error ? e.message : String(e)
   }
-  const versions: Record<string, boolean> = {}
+  const versions: Record<string, VersionResult> = {}
+  let stoppedEarly: string | null = null
+  let budgetExhausted = false
   if (handshake) {
     for (const version of TLS_VERSIONS) {
-      await guard.acquire(signal)
       try {
-        versions[version] = (await probe({ ...base, version })).protocol === version
-      } catch {
+        await guard.acquire(signal)
+      } catch (e) {
+        if (!(e instanceof BudgetExhaustedError)) throw e
+        stoppedEarly = e.message
+        budgetExhausted = true
+        break
+      }
+      try {
+        const negotiated = (await probe({ ...base, version })).protocol
+        versions[version] = { supported: negotiated === version, error: null }
+      } catch (e) {
         signal?.throwIfAborted()
-        versions[version] = false
+        versions[version] = { supported: false, error: (e instanceof Error ? e.message : String(e)).trim() }
       }
     }
   }
-  return { host: guard.policy.host, port, handshake, error, versions, durationMs: Date.now() - started }
+  return {
+    host: guard.policy.host,
+    port,
+    handshake,
+    error,
+    versions,
+    stoppedEarly,
+    budgetExhausted,
+    durationMs: Date.now() - started
+  }
 }
 
 export const tlsProbe: TlsProbe = ({ host, port, servername, version, timeoutMs, signal }) =>
@@ -96,7 +124,7 @@ export const tlsProbe: TlsProbe = ({ host, port, servername, version, timeoutMs,
       port,
       servername,
       rejectUnauthorized: false,
-      ...(version ? { minVersion: version, maxVersion: version, ciphers: 'DEFAULT@SECLEVEL=0' } : {})
+      ...(version ? { minVersion: version, maxVersion: version, ...LEGACY_CIPHERS } : {})
     })
     const finish = (outcome: () => void) => {
       clearTimeout(timer)

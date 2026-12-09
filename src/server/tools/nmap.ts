@@ -1,5 +1,5 @@
 import { connect } from 'node:net'
-import { GuardError, type Guard } from '../guard/guard'
+import { BudgetExhaustedError, GuardError, type Guard } from '../guard/guard'
 
 export type PortState = 'open' | 'closed' | 'filtered'
 
@@ -17,6 +17,8 @@ export interface NmapInput {
 export interface NmapResult {
   host: string
   ports: PortResult[]
+  stoppedEarly: string | null
+  budgetExhausted: boolean
   durationMs: number
 }
 
@@ -50,11 +52,24 @@ export async function nmap(
   const timeoutMs = Math.min(Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 100), MAX_TIMEOUT_MS)
   const host = socketHost(guard.policy.host)
   const results: PortResult[] = []
+  let stoppedEarly: string | null = null
   for (const port of ports) {
-    await guard.acquire(signal)
+    try {
+      await guard.acquire(signal)
+    } catch (error) {
+      if (!(error instanceof BudgetExhaustedError) || results.length === 0) throw error
+      stoppedEarly = error.message
+      break
+    }
     results.push(await probe(host, port, timeoutMs, signal))
   }
-  return { host: guard.policy.host, ports: results, durationMs: Date.now() - started }
+  return {
+    host: guard.policy.host,
+    ports: results,
+    stoppedEarly,
+    budgetExhausted: stoppedEarly !== null,
+    durationMs: Date.now() - started
+  }
 }
 
 export function socketHost(host: string): string {

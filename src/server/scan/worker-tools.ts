@@ -105,6 +105,11 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     }
   }
 
+  function exhausted<T extends { budgetExhausted: boolean }>(result: T): T {
+    if (result.budgetExhausted) ctx.onBudgetExhausted()
+    return result
+  }
+
   const curlTool: AgentTool<typeof curlParams> = {
     name: 'curl',
     label: 'curl',
@@ -142,7 +147,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         'nmap',
         params,
         signal,
-        () => nmap(params, ctx.guard, ctx.portProbe, signal),
+        async () => exhausted(await nmap(params, ctx.guard, ctx.portProbe, signal)),
         (r) =>
           r.ports
             .filter((p) => p.state === 'open')
@@ -165,7 +170,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         'sslscan',
         params,
         signal,
-        () => sslscan(params, ctx.guard, ctx.tlsProbe, signal),
+        async () => exhausted(await sslscan(params, ctx.guard, ctx.tlsProbe, signal)),
         (r) => JSON.stringify({ versions: r.versions, error: r.error, protocol: r.handshake?.protocol })
       )
       return { content: [{ type: 'text', text: JSON.stringify(result) }], details: {} }

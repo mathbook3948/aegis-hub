@@ -29,7 +29,12 @@ describe('sslscan', () => {
     const calls: TlsProbeInput[] = []
     const result = await sslscan({}, guard(), fakeProbe(['TLSv1', 'TLSv1.2', 'TLSv1.3'], calls))
     expect(result.handshake?.authorizationError).toBe('DEPTH_ZERO_SELF_SIGNED_CERT')
-    expect(result.versions).toEqual({ TLSv1: true, 'TLSv1.1': false, 'TLSv1.2': true, 'TLSv1.3': true })
+    expect(result.versions).toEqual({
+      TLSv1: { supported: true, error: null },
+      'TLSv1.1': { supported: false, error: 'no protocols available' },
+      'TLSv1.2': { supported: true, error: null },
+      'TLSv1.3': { supported: true, error: null }
+    })
     expect(calls.every((c) => c.host === 'app.example.com' && c.port === 443)).toBe(true)
     expect(calls[0].servername).toBe('app.example.com')
   })
@@ -51,8 +56,10 @@ describe('sslscan', () => {
     expect(count).toBe(1)
   })
 
-  test('every handshake spends one request from the budget', async () => {
-    await expect(sslscan({}, guard('app.example.com', 3), fakeProbe(['TLSv1.3']))).rejects.toThrow(/budget of 3/)
+  test('every handshake spends one request and a used up budget keeps what was learned', async () => {
+    const result = await sslscan({}, guard('app.example.com', 3), fakeProbe(['TLSv1.3']))
+    expect(Object.keys(result.versions)).toEqual(['TLSv1', 'TLSv1.1'])
+    expect(result).toMatchObject({ budgetExhausted: true, stoppedEarly: expect.stringMatching(/budget of 3/) })
   })
 
   test('refuses an invalid port', async () => {

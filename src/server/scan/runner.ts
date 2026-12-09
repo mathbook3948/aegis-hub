@@ -140,10 +140,13 @@ export class ScanRunner {
     }
     await Promise.allSettled([...active])
     try {
+      for (const left of this.store.nodesOf(scanId, 'intent').filter((n) => n.state === 'running')) {
+        this.store.setNodeState(left.id, 'blocked')
+      }
       const [status, message] =
         fatal === null
           ? outcomeOf(controller.signal, tally.finished, tally.lastStop)
-          : (['failed', String(controller.signal.reason)] as const)
+          : (['failed', fatal instanceof Error ? fatal.message : String(fatal)] as const)
       this.store.setNodeState(goalId, status === 'done' ? 'met' : 'abandoned')
       this.store.finish(scanId, status, message)
       this.options.onUpdate(scanId, status)

@@ -194,6 +194,7 @@ describe('ScanRunner', () => {
     const target = fastTarget()
     let inFlight = 0
     let peak = 0
+    const waiting: (() => void)[] = []
     faux.setResponses(Array.from({ length: 40 }, () => scripted()))
     const r = new ScanRunner(db, {
       resolveLlm: async () => ({ model: faux.getModel(), apiKey: 'test' }),
@@ -201,7 +202,8 @@ describe('ScanRunner', () => {
       fetchImpl: async () => {
         inFlight += 1
         peak = Math.max(peak, inFlight)
-        await new Promise((resolve) => setTimeout(resolve, 400))
+        if (inFlight === 3) for (const release of waiting.splice(0)) release()
+        else await new Promise<void>((resolve) => waiting.push(resolve) && setTimeout(resolve, 2000))
         inFlight -= 1
         return new Response('ok')
       }

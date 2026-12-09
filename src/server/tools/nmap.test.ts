@@ -57,9 +57,12 @@ describe('nmap', () => {
     expect(hosts).toEqual(['127.0.0.1', '127.0.0.1'])
   })
 
-  test('each port spends one request from the budget', async () => {
+  test('each port spends one request and a used up budget keeps the ports already checked', async () => {
     const probe: PortProbe = async (_host, port) => ({ port, state: 'closed', banner: '' })
-    await expect(nmap({ ports: [1, 2, 3] }, guard(2), probe)).rejects.toThrow(/budget of 2/)
+    const result = await nmap({ ports: [1, 2, 3] }, guard(2), probe)
+    expect(result.ports.map((p) => p.port)).toEqual([1, 2])
+    expect(result).toMatchObject({ budgetExhausted: true, stoppedEarly: expect.stringMatching(/budget of 2/) })
+    await expect(nmap({ ports: [4] }, guard(0), probe)).rejects.toThrow(/budget of 0/)
   })
 
   test.each([[[0]], [[70_000]], [[1.5]], [[]], [Array.from({ length: MAX_PORTS + 1 }, (_, i) => i + 1)]])(
