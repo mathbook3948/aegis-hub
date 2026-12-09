@@ -237,7 +237,21 @@ export const ko: Messages = {
           ? `${Math.floor(seconds / 60)}분 ${seconds % 60}초`
           : `${Math.floor(seconds / 3600)}시간 ${Math.floor((seconds % 3600) / 60)}분`,
     noFindings: '없음',
-    sortBy: (column: string) => `${column} 기준 정렬`
+    sortBy: (column: string) => `${column} 기준 정렬`,
+    pause: '일시정지',
+    resume: '재개',
+    paused: '일시정지됨',
+    pausedHint: '실행 중인 점검은 끝까지 돌지만, 재개하기 전까지 새 점검은 시작하지 않습니다.',
+    tokens: '토큰',
+    tokenSplit: (input: string, output: string) => `입력 ${input}, 출력 ${output}`,
+    transcript: '에이전트 메시지',
+    plannerTranscript: '플래너 메시지',
+    noMessages: '아직 에이전트 메시지가 없습니다.',
+    cancelIntent: '점검 취소',
+    rerunIntent: '다시 실행',
+    priority: '우선순위',
+    priorityValue: { high: '높음', normal: '보통', low: '낮음' } as Record<string, string>,
+    calls: (names: string) => `${names} 호출`
   },
   findings: {
     description: '모든 스캔에서 찾은 취약점',

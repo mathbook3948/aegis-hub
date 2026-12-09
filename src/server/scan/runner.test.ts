@@ -98,6 +98,11 @@ describe('ScanRunner', () => {
     expect(r.store.attemptsOf(scan.id, recon?.id ?? 0)).toMatchObject([
       { tool: 'curl', request: { url: 'https://app.example.com/admin' }, error: null }
     ])
+    const transcript = r.store.messagesOf(scan.id, recon?.id ?? 0)
+    expect(transcript.map((m) => m.toolCalls.map((c) => c.name))).toEqual([['curl'], ['record_finding'], ['finish']])
+    expect(transcript[0]).toMatchObject({ agent: 'worker', stopReason: 'toolUse' })
+    expect(JSON.parse(transcript[0]?.toolCalls[0]?.args ?? '{}')).toEqual({ url: 'https://app.example.com/admin' })
+    expect(detail.usage.messages).toBe(checklists.length + 3)
     expect(updates.at(-1)).toBe('done')
   })
 
@@ -240,7 +245,13 @@ describe('ScanRunner', () => {
       if (lastRole(context) === 'user' && planned === 0) {
         planned += 1
         return fauxAssistantMessage(
-          [fauxToolCall('add_intent', { title: 'Check the exposed Redis', detail: 'See whether 6379 answers PING.' })],
+          [
+            fauxToolCall('add_intent', {
+              title: 'Check the exposed Redis',
+              detail: 'See whether 6379 answers PING.',
+              priority: 'high'
+            })
+          ],
           { stopReason: 'toolUse' }
         )
       }
@@ -254,9 +265,93 @@ describe('ScanRunner', () => {
     const intents = detail.nodes.filter((n) => n.kind === 'intent')
     expect(intents).toHaveLength(checklists.length + 1)
     const added = intents.at(-1)
-    expect(added).toMatchObject({ title: 'Check the exposed Redis', state: 'done' })
+    expect(added).toMatchObject({ title: 'Check the exposed Redis', state: 'done', payload: { priority: 'high' } })
+    expect(r.store.messagesOf(scan.id, null).map((m) => m.agent)).toContain('planner')
     const goal = detail.nodes.find((n) => n.kind === 'goal')
     expect(detail.edges).toContainEqual({ srcId: goal?.id, dstId: added?.id, rel: 'spawns' })
+  })
+
+  test('a paused scan starts no new checks until it is resumed', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses(finishEach())
+    const r = runner()
+    const scan = await r.start(target)
+    expect(r.pause(scan.id)).toBe(true)
+    expect(r.pause(scan.id)).toBe(false)
+    await until(() => intentStates(r, scan.id).filter((s) => s === 'done').length === 1)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(intentStates(r, scan.id).filter((s) => s === 'open')).toHaveLength(checklists.length - 1)
+    expect(r.store.getScan(scan.id)).toMatchObject({ status: 'running', pausedAt: expect.any(String) })
+    expect(r.resume(scan.id)).toBe(true)
+    await r.idle()
+    expect(r.store.getScan(scan.id)).toMatchObject({ status: 'done', pausedAt: null })
+    expect(intentStates(r, scan.id).every((s) => s === 'done')).toBe(true)
+  })
+
+  test('cancelling a scan while it is paused ends it', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses(finishEach())
+    const r = runner()
+    const scan = await r.start(target)
+    r.pause(scan.id)
+    await until(() => !intentStates(r, scan.id).includes('running'))
+    r.cancel(scan.id)
+    await r.idle()
+    expect(r.store.getScan(scan.id)).toMatchObject({ status: 'cancelled', pausedAt: null })
+  })
+
+  test('one check can be cancelled while the others go on', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('curl', { url: 'https://app.example.com/slow' })], { stopReason: 'toolUse' }),
+      ...finishEach()
+    ])
+    let started = false
+    const r = new ScanRunner(db, {
+      concurrency: 1,
+      resolveLlm: async () => fauxModels(),
+      onUpdate: () => undefined,
+      fetchImpl: (_input, init) => {
+        started = true
+        return new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+        )
+      }
+    })
+    const scan = await r.start(target)
+    await until(() => started)
+    const [first, second] = r.store.nodesOf(scan.id, 'intent')
+    expect(r.cancelIntent(scan.id, second?.id ?? 0)).toBe(true)
+    expect(r.cancelIntent(scan.id, first?.id ?? 0)).toBe(true)
+    await r.idle()
+    const detail = r.store.detail(scan.id)
+    expect(detail.scan.status).toBe('done')
+    const states = detail.nodes.filter((n) => n.kind === 'intent')
+    for (const node of [states[0], states[1]]) {
+      expect(node).toMatchObject({
+        state: 'blocked',
+        payload: { outcome: { kind: 'stopped', reason: { code: 'scan.intent_cancelled' } } }
+      })
+    }
+    expect(states.slice(2).every((n) => n.state === 'done')).toBe(true)
+    expect(r.cancelIntent(scan.id, first?.id ?? 0)).toBe(false)
+  })
+
+  test('a finished check can be run again while the scan is still going', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses([...finishEach(), ...finishEach().slice(0, 1)])
+    const r = runner()
+    const scan = await r.start(target)
+    r.pause(scan.id)
+    await until(() => intentStates(r, scan.id)[0] === 'done')
+    const first = r.store.nodesOf(scan.id, 'intent')[0]
+    expect(r.rerunIntent(scan.id, first?.id ?? 0)).toBe(true)
+    expect(r.store.intentOf(scan.id, first?.id ?? 0)?.payload.outcome).toBeUndefined()
+    r.resume(scan.id)
+    await r.idle()
+    expect(intentStates(r, scan.id).every((s) => s === 'done')).toBe(true)
+    expect(r.store.messagesOf(scan.id, first?.id ?? 0)).toHaveLength(2)
+    expect(r.rerunIntent(scan.id, first?.id ?? 0)).toBe(false)
   })
 
   test('nmap runs through the guard and is recorded as an attempt', async () => {
@@ -304,6 +399,15 @@ describe('ScanRunner', () => {
     expect(r.store.listScans(target.id)).toEqual([])
   })
 })
+
+function intentStates(r: ScanRunner, scanId: number): string[] {
+  return r.store.nodesOf(scanId, 'intent').map((n) => n.state)
+}
+
+async function until(check: () => boolean): Promise<void> {
+  for (let i = 0; i < 400 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5))
+  expect(check()).toBe(true)
+}
 
 function lastRole(context: Context): string | undefined {
   return context.messages.at(-1)?.role

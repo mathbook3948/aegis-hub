@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { ArrowLeft, Bug, Search, Download, Lightbulb, ListTree, Play, Radar, Square } from 'lucide-react'
+import { ArrowLeft, Bug, Coins, Pause, Search, Download, Lightbulb, ListTree, Play, Radar, Square } from 'lucide-react'
 import type { ScanDetail, ScanNode, ScanStatus, Severity } from '@shared/api'
 import {
   EmptyRow,
@@ -19,6 +19,7 @@ import {
   SortHead,
   StatCard,
   sortBy,
+  ToneBadge,
   useNodeTitle,
   useNow,
   useSort
@@ -255,6 +256,18 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
         actions={
           scan && (
             <>
+              {scan.status === 'running' &&
+                (scan.pausedAt === null ? (
+                  <Button variant="outline" onClick={() => server.call('scan.pause', { scanId }).catch(setError)}>
+                    <Pause />
+                    {t.scans.pause}
+                  </Button>
+                ) : (
+                  <Button variant="outline" onClick={() => server.call('scan.resume', { scanId }).catch(setError)}>
+                    <Play />
+                    {t.scans.resume}
+                  </Button>
+                ))}
               {isActive(scan.status) && (
                 <Button variant="outline" onClick={() => server.call('scan.cancel', { scanId }).catch(setError)}>
                   <Square />
@@ -272,10 +285,19 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
       <ErrorText error={error ?? detail.error ?? scan?.error} />
       {detail.data && (
         <>
-          <div className="mb-6 grid grid-cols-4 gap-3">
+          <div className="mb-6 grid grid-cols-5 gap-3">
             <StatCard
               label={t.scans.statusColumn}
-              value={<ScanStatusBadge status={detail.data.scan.status} />}
+              value={
+                <span className="flex items-center gap-1.5">
+                  <ScanStatusBadge status={detail.data.scan.status} />
+                  {detail.data.scan.pausedAt !== null && (
+                    <span title={t.scans.pausedHint}>
+                      <ToneBadge tone="warning">{t.scans.paused}</ToneBadge>
+                    </span>
+                  )}
+                </span>
+              }
               icon={Radar}
             />
             <StatCard label={t.scans.intents} value={count('intent')} icon={Lightbulb} />
@@ -286,6 +308,16 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
               icon={Bug}
               tone={count('finding') ? 'danger' : undefined}
             />
+            <StatCard
+              label={t.scans.tokens}
+              value={(detail.data.usage.inputTokens + detail.data.usage.outputTokens).toLocaleString(locale)}
+              icon={Coins}
+            >
+              {t.scans.tokenSplit(
+                detail.data.usage.inputTokens.toLocaleString(locale),
+                detail.data.usage.outputTokens.toLocaleString(locale)
+              )}
+            </StatCard>
           </div>
           <Panel
             title={t.scans.graph}

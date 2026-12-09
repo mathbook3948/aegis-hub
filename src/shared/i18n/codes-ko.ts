@@ -20,6 +20,7 @@ export const codesKo: MessageCatalog = {
   'scan.target_removed': ({ target }) => `${target}이(가) 삭제되었습니다.`,
   'scan.already_running': ({ target }) => `${target}의 스캔이 이미 실행 중입니다.`,
   'scan.cancelled_by_user': () => '사용자가 취소했습니다.',
+  'scan.intent_cancelled': () => '사용자가 이 점검을 취소했습니다.',
   'scan.budget_used': () => '요청 한도를 다 썼습니다.',
   'scan.interrupted': () => '앱이 다시 시작되어 중단되었습니다.',
   'scan.nothing_finished': ({ reason }, render) => `끝난 점검이 없습니다: ${render(reason)}`,

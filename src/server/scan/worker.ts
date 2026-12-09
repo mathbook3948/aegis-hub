@@ -1,6 +1,7 @@
 import { Agent } from '@mariozechner/pi-agent-core'
 import type { ScanNode } from '@shared/api'
 import { type ResolvedLlm, streamWith } from '../llm'
+import { recordTranscript } from './transcript'
 import { workerTools, type WorkerContext, type WorkerOutcome } from './worker-tools'
 import type { AppMessage, IntentOutcome } from '@shared/api'
 import { toAppMessage } from '@shared/i18n/errors'
@@ -43,6 +44,7 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
     streamFn: streamWith(run.llm),
     toolExecution: 'sequential'
   })
+  agent.subscribe(recordTranscript(run.context.store, run.context.scanId, run.context.intentId, 'worker'))
   let turns = 0
   let stopReason: AppMessage | null = null
   agent.subscribe((event) => {

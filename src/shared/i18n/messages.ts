@@ -16,6 +16,7 @@ export interface MessageParams {
   'scan.target_removed': { target: string }
   'scan.already_running': { target: string }
   'scan.cancelled_by_user': Record<string, never>
+  'scan.intent_cancelled': Record<string, never>
   'scan.budget_used': Record<string, never>
   'scan.interrupted': Record<string, never>
   'scan.nothing_finished': { reason: AppMessage }

@@ -109,6 +109,7 @@ export interface Scan {
   createdAt: string
   startedAt: string | null
   finishedAt: string | null
+  pausedAt: string | null
   retestOf: number | null
 }
 
@@ -175,10 +176,38 @@ export interface ScanSummary extends Scan {
   stats: ScanStats
 }
 
+export type AgentName = 'planner' | 'worker'
+
+export interface AgentToolCall {
+  name: string
+  args: string
+}
+
+export interface AgentMessage {
+  id: number
+  agent: AgentName
+  model: string
+  text: string
+  toolCalls: AgentToolCall[]
+  stopReason: string
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  createdAt: string
+}
+
+export interface TokenUsage {
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  messages: number
+}
+
 export interface ScanDetail {
   scan: Scan
   nodes: ScanNode[]
   edges: ScanEdge[]
+  usage: TokenUsage
 }
 
 export const CUSTOM_PROVIDER = 'openai-compatible'
@@ -260,6 +289,11 @@ export interface ServerMethods {
   'scan.list': { params: { targetId: number }; result: ScanSummary[] }
   'scan.get': { params: { scanId: number }; result: ScanDetail }
   'scan.attempts': { params: { scanId: number; nodeId: number }; result: ScanAttempt[] }
+  'scan.messages': { params: { scanId: number; nodeId: number | null }; result: AgentMessage[] }
+  'scan.pause': { params: { scanId: number }; result: { paused: boolean } }
+  'scan.resume': { params: { scanId: number }; result: { resumed: boolean } }
+  'scan.cancelIntent': { params: { scanId: number; nodeId: number }; result: { cancelled: boolean } }
+  'scan.rerunIntent': { params: { scanId: number; nodeId: number }; result: { queued: boolean } }
   'scan.report': { params: { scanId: number; locale?: Locale }; result: ScanReport }
   'finding.list': { params: { targetId?: number }; result: Finding[] }
   'finding.setState': { params: { findingId: number; state: FindingState }; result: Finding }

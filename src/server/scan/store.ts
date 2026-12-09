@@ -1,4 +1,7 @@
 import type {
+  AgentMessage,
+  AgentName,
+  AgentToolCall,
   AppMessage,
   AssetKind,
   EdgeRel,
@@ -11,7 +14,8 @@ import type {
   ScanStats,
   ScanStatus,
   ScanSummary,
-  Severity
+  Severity,
+  TokenUsage
 } from '@shared/api'
 import type { AegisDb } from '../db'
 import { AppError } from '@shared/i18n/errors'
@@ -27,6 +31,7 @@ interface ScanRow {
   created_at: string
   started_at: string | null
   finished_at: string | null
+  paused_at: string | null
   retest_of: number | null
 }
 
@@ -147,14 +152,105 @@ export class ScanStore {
 
   finish(id: number, status: Exclude<ScanStatus, 'queued' | 'running'>, error: AppMessage | null = null): void {
     this.db
-      .prepare(`UPDATE scan SET status = ?, error = ?, finished_at = ${NOW} WHERE id = ?`)
+      .prepare(`UPDATE scan SET status = ?, error = ?, finished_at = ${NOW}, paused_at = NULL WHERE id = ?`)
       .run(status, error === null ? null : JSON.stringify(error), id)
+  }
+
+  setPaused(id: number, paused: boolean): boolean {
+    const result = this.db
+      .prepare(
+        paused
+          ? `UPDATE scan SET paused_at = ${NOW} WHERE id = ? AND status = 'running' AND paused_at IS NULL`
+          : `UPDATE scan SET paused_at = NULL WHERE id = ? AND paused_at IS NOT NULL`
+      )
+      .run(id)
+    return Number(result.changes) > 0
+  }
+
+  isPaused(id: number): boolean {
+    const row = this.db.prepare('SELECT paused_at FROM scan WHERE id = ?').get(id) as
+      | { paused_at: string | null }
+      | undefined
+    return row?.paused_at !== null && row?.paused_at !== undefined
+  }
+
+  intentOf(scanId: number, nodeId: number): ScanNode | null {
+    const row = this.db
+      .prepare("SELECT * FROM node WHERE id = ? AND scan_id = ? AND kind = 'intent'")
+      .get(nodeId, scanId)
+    return row ? toNode(row as unknown as NodeRow) : null
+  }
+
+  reopenIntent(nodeId: number): void {
+    this.db
+      .prepare(
+        `UPDATE node SET state = 'open', payload_json = json_remove(payload_json, '$.outcome'), updated_at = ${NOW}
+         WHERE id = ? AND kind = 'intent' AND state IN ('done', 'blocked')`
+      )
+      .run(nodeId)
+  }
+
+  recordMessage(scanId: number, nodeId: number | null, agent: AgentName, entry: NewAgentMessage): void {
+    this.db
+      .prepare(
+        `INSERT INTO agent_message (scan_id, node_id, agent, model, text, tool_calls_json, stop_reason, input_tokens, output_tokens, cache_read_tokens)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        scanId,
+        nodeId,
+        agent,
+        entry.model.slice(0, 200),
+        entry.text.slice(0, MAX_MESSAGE_TEXT),
+        JSON.stringify(
+          entry.toolCalls
+            .slice(0, MAX_TOOL_CALLS)
+            .map((c) => ({ name: c.name.slice(0, 100), args: c.args.slice(0, MAX_TOOL_ARGS) }))
+        ),
+        entry.stopReason.slice(0, 40),
+        tokens(entry.inputTokens),
+        tokens(entry.outputTokens),
+        tokens(entry.cacheReadTokens)
+      )
+  }
+
+  messagesOf(scanId: number, nodeId: number | null): AgentMessage[] {
+    const rows = this.db
+      .prepare(
+        nodeId === null
+          ? "SELECT * FROM agent_message WHERE scan_id = ? AND agent = 'planner' ORDER BY id"
+          : 'SELECT * FROM agent_message WHERE scan_id = ? AND node_id = ? ORDER BY id'
+      )
+      .all(...(nodeId === null ? [scanId] : [scanId, nodeId])) as unknown as AgentMessageRow[]
+    return rows.map((r) => ({
+      id: r.id,
+      agent: r.agent,
+      model: r.model,
+      text: r.text,
+      toolCalls: JSON.parse(r.tool_calls_json) as AgentToolCall[],
+      stopReason: r.stop_reason,
+      inputTokens: r.input_tokens,
+      outputTokens: r.output_tokens,
+      cacheReadTokens: r.cache_read_tokens,
+      createdAt: r.created_at
+    }))
+  }
+
+  usageOf(scanId: number): TokenUsage {
+    const row = this.db
+      .prepare(
+        `SELECT COALESCE(SUM(input_tokens), 0) AS i, COALESCE(SUM(output_tokens), 0) AS o,
+                COALESCE(SUM(cache_read_tokens), 0) AS c, COUNT(*) AS n
+         FROM agent_message WHERE scan_id = ?`
+      )
+      .get(scanId) as { i: number; o: number; c: number; n: number }
+    return { inputTokens: row.i, outputTokens: row.o, cacheReadTokens: row.c, messages: row.n }
   }
 
   failInterrupted(): number {
     const result = this.db
       .prepare(
-        `UPDATE scan SET status = 'failed', error = ?, finished_at = ${NOW} WHERE status IN ('queued', 'running')`
+        `UPDATE scan SET status = 'failed', error = ?, finished_at = ${NOW}, paused_at = NULL WHERE status IN ('queued', 'running')`
       )
       .run(JSON.stringify(message('scan.interrupted')))
     return Number(result.changes)
@@ -185,7 +281,10 @@ export class ScanStore {
 
   openIntents(scanId: number): ScanNode[] {
     const rows = this.db
-      .prepare("SELECT * FROM node WHERE scan_id = ? AND kind = 'intent' AND state = 'open' ORDER BY id")
+      .prepare(
+        `SELECT * FROM node WHERE scan_id = ? AND kind = 'intent' AND state = 'open'
+         ORDER BY CASE json_extract(payload_json, '$.priority') WHEN 'high' THEN 0 WHEN 'low' THEN 2 ELSE 1 END, id`
+      )
       .all(scanId)
     return rows.map((row) => toNode(row as unknown as NodeRow))
   }
@@ -270,7 +369,7 @@ export class ScanStore {
         const r = row as { src_id: number; dst_id: number; rel: EdgeRel }
         return { srcId: r.src_id, dstId: r.dst_id, rel: r.rel } satisfies ScanEdge
       })
-    return { scan, nodes, edges }
+    return { scan, nodes, edges, usage: this.usageOf(scanId) }
   }
 }
 
@@ -286,6 +385,34 @@ function emptyStats(): ScanStats {
 }
 
 const MAX_ASSETS_PER_KIND = 1000
+const MAX_MESSAGE_TEXT = 8000
+const MAX_TOOL_CALLS = 20
+const MAX_TOOL_ARGS = 2000
+
+const tokens = (n: number) => (Number.isFinite(n) && n > 0 ? Math.round(n) : 0)
+
+export interface NewAgentMessage {
+  model: string
+  text: string
+  toolCalls: AgentToolCall[]
+  stopReason: string
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+}
+
+interface AgentMessageRow {
+  id: number
+  agent: AgentName
+  model: string
+  text: string
+  tool_calls_json: string
+  stop_reason: string
+  input_tokens: number
+  output_tokens: number
+  cache_read_tokens: number
+  created_at: string
+}
 const MAX_ASSET_KEY = 1000
 
 interface AttemptRow {
@@ -307,6 +434,7 @@ function toScan(row: ScanRow): Scan {
     createdAt: row.created_at,
     startedAt: row.started_at,
     finishedAt: row.finished_at,
+    pausedAt: row.paused_at,
     retestOf: row.retest_of
   }
 }

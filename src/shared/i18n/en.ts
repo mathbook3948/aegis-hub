@@ -238,7 +238,21 @@ export const en = {
           ? `${Math.floor(seconds / 60)}m ${seconds % 60}s`
           : `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`,
     noFindings: 'None',
-    sortBy: (column: string) => `Sort by ${column}`
+    sortBy: (column: string) => `Sort by ${column}`,
+    pause: 'Pause',
+    resume: 'Resume',
+    paused: 'Paused',
+    pausedHint: 'Running checks finish, but no new check starts until you resume.',
+    tokens: 'Tokens',
+    tokenSplit: (input: string, output: string) => `${input} in, ${output} out`,
+    transcript: 'Agent messages',
+    plannerTranscript: 'Planner messages',
+    noMessages: 'No agent messages yet.',
+    cancelIntent: 'Cancel check',
+    rerunIntent: 'Run again',
+    priority: 'Priority',
+    priorityValue: { high: 'High', normal: 'Normal', low: 'Low' } as Record<string, string>,
+    calls: (names: string) => `Calls ${names}`
   },
   findings: {
     description: 'Vulnerabilities found across every scan',
