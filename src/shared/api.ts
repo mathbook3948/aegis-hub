@@ -106,15 +106,28 @@ export interface LlmModelOption {
   name: string
 }
 
+export const CUSTOM_PROVIDER = 'openai-compatible'
+
 export interface LlmSettings {
   provider: string
   model: string
+  baseUrl: string
   apiKeyFound: boolean
   keySource: 'stored' | 'env' | null
+  keyHint: string | null
   keyStorage: KeyStorage
   providers: string[]
   models: LlmModelOption[]
 }
+
+export interface LlmCheckRequest {
+  provider: string
+  model: string
+  baseUrl?: string
+  apiKey?: string
+}
+
+export type LlmCheck = { ok: true; ms: number } | { ok: false; error: string }
 
 export interface ServerMethods {
   'system.ping': { params: void; result: { pong: true; at: number } }
@@ -133,9 +146,10 @@ export interface ServerMethods {
   'finding.setState': { params: { findingId: number; state: FindingState }; result: Finding }
   'finding.retest': { params: { findingId: number }; result: Scan }
   'llm.get': { params: { provider?: string }; result: LlmSettings }
-  'llm.set': { params: { provider: string; model: string }; result: LlmSettings }
+  'llm.set': { params: { provider: string; model: string; baseUrl?: string }; result: LlmSettings }
   'llm.setKey': { params: { provider: string; apiKey: string }; result: LlmSettings }
   'llm.clearKey': { params: { provider: string }; result: LlmSettings }
+  'llm.check': { params: LlmCheckRequest; result: LlmCheck }
 }
 
 export interface ServerEvents {

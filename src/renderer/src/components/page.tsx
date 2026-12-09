@@ -127,21 +127,25 @@ export function ScanStatusBadge({ status }: { status: ScanStatus }) {
 export const isActive = (status: ScanStatus) => status === 'queued' || status === 'running'
 
 export function SelectField<V extends string>({
+  id,
   label,
   value,
   options,
   onChange,
-  className
+  className,
+  disabled
 }: {
+  id?: string
   label: string
   value: V
   options: readonly { value: V; label: string }[]
   onChange: (value: V) => void
   className?: string
+  disabled?: boolean
 }) {
   return (
-    <Select value={value} onValueChange={(next) => onChange(next as V)}>
-      <SelectTrigger aria-label={label} className={className}>
+    <Select value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)}>
+      <SelectTrigger id={id} aria-label={label} className={className}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -152,5 +156,39 @@ export function SelectField<V extends string>({
         ))}
       </SelectContent>
     </Select>
+  )
+}
+
+export function FormSection({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
+  return (
+    <section className="overflow-hidden rounded-xl border bg-card">
+      <h3 className="border-b px-6 py-4 text-sm font-medium">{title}</h3>
+      <div className="divide-y">{children}</div>
+      {footer && <div className="flex items-center gap-3 border-t bg-muted/30 px-6 py-3">{footer}</div>}
+    </section>
+  )
+}
+
+export function FormRow({
+  id,
+  label,
+  hint,
+  children
+}: {
+  id: string
+  label: string
+  hint?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6 px-6 py-5">
+      <div>
+        <label htmlFor={id} className="text-sm font-medium">
+          {label}
+        </label>
+        {hint && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </div>
   )
 }

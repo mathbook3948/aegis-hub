@@ -9,7 +9,6 @@ export const en = {
     scans: 'Scans',
     findings: 'Findings',
     model: 'Model',
-    server: 'Server',
     settings: 'Settings'
   },
   severity: {
@@ -144,33 +143,53 @@ export const en = {
     } satisfies Record<RetestOutcome, string>
   },
   model: {
-    description: 'The LLM that plans and runs every scan',
-    providerAndModel: 'Provider and model',
+    description: 'Choose the LLM that plans and runs every scan.',
+    section: 'LLM connection',
     provider: 'Provider',
+    providerHint: 'The service that runs the model. Pick OpenAI-compatible for Ollama, vLLM, LM Studio or a gateway.',
+    custom: 'OpenAI-compatible',
     model: 'Model',
-    using: (provider: string, model: string) => `Using ${provider} ${model}`,
+    modelHint: 'Newer models are listed first.',
+    baseUrl: 'Base URL',
+    baseUrlHint: 'The OpenAI-compatible API root, usually ending in /v1.',
+    modelName: 'Model name',
+    modelNameHint: 'The model id exactly as the server lists it.',
     apiKey: 'API key',
-    keyPlaceholder: (provider: string) => `API key for ${provider}`,
-    saveKey: 'Save key',
-    removeKey: 'Remove key',
-    keyStored: (provider: string) => `API key for ${provider} is saved encrypted on this computer.`,
-    keyEnv: (provider: string) => `API key for ${provider} comes from its environment variable.`,
-    keyMissing: (provider: string) => `No API key for ${provider}. Enter it above.`,
+    apiKeyHint: 'Saved encrypted on this computer. It is never shown again.',
+    customKeyHint: 'Leave empty if the server does not need a key.',
+    keyPlaceholder: 'Paste an API key',
+    keyStoredNoHint: 'Saved. Type a new key to replace it.',
+    keyStoredPlaceholder: (hint: string) => `Saved (ending in ${hint}). Type a new key to replace it.`,
+    keyEnv: 'Read from the environment variable. A key saved here takes priority.',
+    keyMissing: 'No key saved yet.',
+    removeKey: 'Delete key',
     keyUnavailable: "This computer cannot encrypt a key. Set the provider's environment variable instead.",
-    keyBasic: 'No OS keyring was found, so a saved key is only obfuscated on this computer.'
+    keyBasic: 'No OS keyring was found, so a saved key is only obfuscated on this computer.',
+    check: 'Test connection',
+    checking: 'Testing...',
+    checkOk: (ms: number) => `Connected. The model answered in ${ms} ms.`,
+    checkFailed: (error: string) => `Connection failed: ${error}`,
+    save: 'Save',
+    saved: (provider: string, model: string) => `Saved. Scans use ${provider} ${model}.`,
+    keyRemoved: 'API key deleted.'
   },
-  server: {
-    description: 'The background process that runs scans and keeps the database',
-    status: 'Status',
-    connecting: 'connecting...',
-    rows: { pid: 'PID', platform: 'Platform', node: 'Node', uptime: 'Uptime', memory: 'Memory' },
-    heartbeat: (time: string) => `heartbeat: ${time}`,
-    echo: 'Echo',
-    message: 'message',
-    send: 'Send'
+  status: {
+    connecting: 'Connecting',
+    online: 'Connected',
+    offline: 'Not responding',
+    lastHeartbeat: (time: string) => `Last heartbeat ${time}`
+  },
+  diagnostics: {
+    title: 'Diagnostics',
+    pid: 'PID',
+    platform: 'Platform',
+    node: 'Node',
+    uptime: 'Uptime',
+    memory: 'Memory'
   },
   settings: {
     description: 'Preferences for this app',
+    general: 'General',
     language: 'Language',
     languageHint: 'Messages from the background server stay in English.'
   }

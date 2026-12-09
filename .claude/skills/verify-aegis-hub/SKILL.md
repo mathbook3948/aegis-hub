@@ -48,7 +48,7 @@ node scripts/app.ts eval 'document.title'     # a JS expression, awaited
 
 The UI follows the OS language on first launch, so a Korean system shows Korean labels. Pick `English` under Settings, or pass `--lang=en-US` as the e2e fixture does, before using the English handles below. Sidebar buttons also carry `data-page="<id>"`, which does not change with the language. Selects are shadcn comboboxes: click `role=combobox[name="..."]`, then `role=option[name="..."]`.
 
-Stable handles are the placeholder `message`, the buttons `Send` and `Refresh`, and the Server page status rows `PID`, `Platform`, `Node`, `Uptime`, `Memory`. Per-feature recipes are in [features/README.md](features/README.md). Read the matching feature file before driving.
+Stable handles are the `Refresh` button and the Diagnostics rows on the Settings page: `PID`, `Platform`, `Node`, `Uptime`, `Memory`. Per-feature recipes are in [features/README.md](features/README.md). Read the matching feature file before driving.
 
 ## Evidence
 
@@ -60,7 +60,7 @@ node scripts/app.ts logs 100        # tail of app.log (main, server, renderer co
 
 Proof standards:
 
-- Drive the real user path with `fill`, `click`, and `press`. Do not call `echo.say` through `call` and claim the UI works.
+- Drive the real user path with `fill`, `click`, and `press`. A `call` proves the server answers, not that the UI works.
 - Capture the action and the resulting state. Run `text` after the action and keep its output, then take a `shot`.
 - Open the screenshot with the Read tool and confirm it shows what you claim.
 - For side effects outside the UI, such as process death, check the process directly with `kill -0 <pid>`.
@@ -78,4 +78,4 @@ Sends SIGTERM to the recorded pid, SIGKILL after 5 seconds if still alive, then 
 
 - `scripts/app.ts` is the CLI above. Run `node scripts/app.ts` with no command to list usage.
 - `mise run e2e` builds and runs the Playwright specs in `e2e/`. Each test launches its own app on a temp profile with `--hidden-window` and removes it afterward. Use it for regression coverage, and this skill for exploratory proof.
-- Kill the server process on purpose by reading its pid from the Server page, then `kill -9 <pid>`. Main restarts it after about 1 second.
+- Kill the server process on purpose by reading its pid from the Diagnostics panel on the Settings page, then `kill -9 <pid>`. Main restarts it after about 1 second.
