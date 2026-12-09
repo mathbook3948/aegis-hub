@@ -46,6 +46,8 @@ node scripts/app.ts call echo.say '{"text":"hi"}'
 node scripts/app.ts eval 'document.title'     # a JS expression, awaited
 ```
 
+The UI follows the OS language on first launch, so a Korean system shows Korean labels. Pick `English` under Settings, or pass `--lang=en-US` as the e2e fixture does, before using the English handles below. Sidebar buttons also carry `data-page="<id>"`, which does not change with the language. Selects are shadcn comboboxes: click `role=combobox[name="..."]`, then `role=option[name="..."]`.
+
 Stable handles are the placeholder `message`, the buttons `Send` and `Refresh`, and the Server page status rows `PID`, `Platform`, `Node`, `Uptime`, `Memory`. Per-feature recipes are in [features/README.md](features/README.md). Read the matching feature file before driving.
 
 ## Evidence

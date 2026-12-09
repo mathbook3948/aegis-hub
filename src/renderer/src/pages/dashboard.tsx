@@ -2,11 +2,13 @@ import { ArrowUpRight, Bug, CheckCircle2, Radar, Target } from 'lucide-react'
 import { isActive, PageHeader, Panel, ScanStatusBadge, SeverityBadge, StatCard } from '@renderer/components/page'
 import { Button } from '@renderer/components/ui/button'
 import { Table, TableBody, TableCell, TableRow } from '@renderer/components/ui/table'
-import { formatTime, isOpen, loadFindings, loadScans, loadTargets } from '@renderer/lib/data'
+import { useI18n } from '@renderer/i18n'
+import { isOpen, loadFindings, loadScans, loadTargets } from '@renderer/lib/data'
 import { useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 
 export function Dashboard({ navigate }: { navigate: Navigate }) {
+  const { t, time } = useI18n()
   const targets = useQuery(loadTargets)
   const scans = useQuery(loadScans, 'scan.updated')
   const findings = useQuery(loadFindings, 'scan.updated')
@@ -25,52 +27,52 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
       className="h-7 text-xs text-muted-foreground"
       onClick={() => navigate(page === 'scans' ? { page, scanId: null } : { page })}
     >
-      View all
+      {t.common.viewAll}
       <ArrowUpRight />
     </Button>
   )
 
   return (
     <>
-      <PageHeader title="Dashboard" description="Targets, scans and findings at a glance" />
+      <PageHeader title={t.nav.dashboard} description={t.dashboard.description} />
       <div className="mb-6 grid grid-cols-4 gap-3">
-        <StatCard label="Targets" value={targets.data?.length ?? 0} icon={Target}>
-          Registered and owner confirmed
+        <StatCard label={t.dashboard.targets} value={targets.data?.length ?? 0} icon={Target}>
+          {t.dashboard.targetsHint}
         </StatCard>
-        <StatCard label="Active scans" value={active} icon={Radar} tone={active ? 'info' : undefined}>
-          {scanRows.length} scans in total
+        <StatCard label={t.dashboard.activeScans} value={active} icon={Radar} tone={active ? 'info' : undefined}>
+          {t.dashboard.scansTotal(scanRows.length)}
         </StatCard>
-        <StatCard label="Open findings" value={open.length} icon={Bug} tone={severe ? 'danger' : undefined}>
-          {severe} critical or high
+        <StatCard label={t.dashboard.openFindings} value={open.length} icon={Bug} tone={severe ? 'danger' : undefined}>
+          {t.dashboard.severeHint(severe)}
         </StatCard>
-        <StatCard label="Fixed on retest" value={fixed} icon={CheckCircle2} tone={fixed ? 'success' : undefined}>
-          Confirmed gone by a retest
+        <StatCard label={t.dashboard.fixed} value={fixed} icon={CheckCircle2} tone={fixed ? 'success' : undefined}>
+          {t.dashboard.fixedHint}
         </StatCard>
       </div>
       <div className="grid grid-cols-2 gap-4">
-        <Panel title="Recent scans" actions={viewAll('scans')}>
+        <Panel title={t.dashboard.recentScans} actions={viewAll('scans')}>
           <Table>
             <TableBody>
               {scanRows.length === 0 ? (
-                <EmptyRow text="No scans yet." />
+                <EmptyRow text={t.dashboard.noScans} />
               ) : (
                 scanRows.slice(0, 6).map(({ scan, target }) => (
                   <TableRow key={scan.id}>
                     <TableCell className="pl-4 font-mono text-xs text-muted-foreground">#{scan.id}</TableCell>
                     <TableCell className="max-w-48 truncate font-medium">
-                      <button
-                        type="button"
-                        className="hover:underline"
+                      <Button
+                        variant="link"
+                        className="h-auto p-0 text-foreground"
                         onClick={() => navigate({ page: 'scans', scanId: scan.id })}
                       >
                         {target.value}
-                      </button>
+                      </Button>
                     </TableCell>
                     <TableCell>
                       <ScanStatusBadge status={scan.status} />
                     </TableCell>
                     <TableCell className="pr-4 text-right text-xs text-muted-foreground tabular-nums">
-                      {formatTime(scan.createdAt)}
+                      {time(scan.createdAt)}
                     </TableCell>
                   </TableRow>
                 ))
@@ -78,11 +80,11 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
             </TableBody>
           </Table>
         </Panel>
-        <Panel title="Recent findings" actions={viewAll('findings')}>
+        <Panel title={t.dashboard.recentFindings} actions={viewAll('findings')}>
           <Table>
             <TableBody>
               {open.length === 0 ? (
-                <EmptyRow text="No findings yet." />
+                <EmptyRow text={t.dashboard.noFindings} />
               ) : (
                 open.slice(0, 6).map((f) => (
                   <TableRow key={f.id}>
@@ -90,12 +92,16 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
                       <SeverityBadge severity={f.severity} />
                     </TableCell>
                     <TableCell className="max-w-56 truncate font-medium">
-                      <button type="button" className="hover:underline" onClick={() => navigate({ page: 'findings' })}>
-                        {f.title}
-                      </button>
+                      <Button
+                        variant="link"
+                        className="h-auto max-w-full p-0 text-foreground"
+                        onClick={() => navigate({ page: 'findings' })}
+                      >
+                        <span className="truncate">{f.title}</span>
+                      </Button>
                     </TableCell>
                     <TableCell className="pr-4 text-right text-xs text-muted-foreground tabular-nums">
-                      {formatTime(f.createdAt)}
+                      {time(f.createdAt)}
                     </TableCell>
                   </TableRow>
                 ))

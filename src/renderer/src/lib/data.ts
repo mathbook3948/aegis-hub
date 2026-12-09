@@ -19,13 +19,3 @@ export async function loadScans(): Promise<ScanRow[]> {
     .flatMap((target, i) => lists[i].map((scan) => ({ scan, target })))
     .sort((a, b) => b.scan.id - a.scan.id)
 }
-
-export function formatTime(iso: string | null): string {
-  if (!iso) return '-'
-  return new Date(iso).toLocaleString(undefined, {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-}

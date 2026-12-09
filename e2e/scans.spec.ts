@@ -1,17 +1,19 @@
-import { addTarget, expect, goTo, test } from './fixture.ts'
+import { addTarget, expect, goTo, pick, test } from './fixture.ts'
 
 test.beforeEach(({ page }) => goTo(page, 'Model'))
 
 test('the model page lists providers and their models', async ({ page }) => {
-  await expect(page.getByLabel('Provider')).toHaveValue('anthropic')
-  await page.getByLabel('Provider').selectOption('openai')
-  await expect(page.getByLabel('Model').locator('option').first()).toBeAttached()
+  await expect(page.getByRole('combobox', { name: 'Provider' })).toHaveText('anthropic')
+  await pick(page, 'Provider', 'openai')
+  await expect(page.getByRole('combobox', { name: 'Provider' })).toHaveText('openai')
+  await expect(page.getByRole('combobox', { name: 'Model' })).not.toBeEmpty()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText(/^Using openai /)).toBeVisible()
 })
 
 test('starting a scan without an API key explains what is missing', async ({ page }) => {
-  await page.getByLabel('Provider').selectOption('cerebras')
+  await pick(page, 'Provider', 'cerebras')
+  await expect(page.getByRole('combobox', { name: 'Provider' })).toHaveText('cerebras')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('No API key for cerebras.', { exact: false })).toBeVisible()
   await goTo(page, 'Targets')
@@ -21,7 +23,8 @@ test('starting a scan without an API key explains what is missing', async ({ pag
 })
 
 test('an API key is saved encrypted, never shown, and can be removed', async ({ page }) => {
-  await page.getByLabel('Provider').selectOption('cerebras')
+  await pick(page, 'Provider', 'cerebras')
+  await expect(page.getByRole('combobox', { name: 'Provider' })).toHaveText('cerebras')
   await page.getByLabel('API key').fill('csk-e2e-secret')
   await page.getByRole('button', { name: 'Save key' }).click()
   await expect(page.getByText('API key for cerebras is saved encrypted on this computer.')).toBeVisible()

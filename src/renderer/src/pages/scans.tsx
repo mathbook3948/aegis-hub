@@ -7,6 +7,7 @@ import {
   PageHeader,
   Panel,
   ScanStatusBadge,
+  SelectField,
   SEVERITIES,
   SeverityBadge,
   StatCard
@@ -14,25 +15,26 @@ import {
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
-import { formatTime, loadScans, loadTargets } from '@renderer/lib/data'
+import { useI18n } from '@renderer/i18n'
+import { loadScans, loadTargets } from '@renderer/lib/data'
 import { useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
-import { cn } from '@renderer/lib/utils'
 
-const SELECT = 'h-9 rounded-md border border-input bg-transparent px-2 text-sm'
+const STATUSES: ScanStatus[] = ['running', 'queued', 'done', 'failed', 'cancelled']
 
 export function Scans({ scanId, navigate }: { scanId: number | null; navigate: Navigate }) {
   return scanId === null ? <ScanList navigate={navigate} /> : <ScanView scanId={scanId} navigate={navigate} />
 }
 
 function ScanList({ navigate }: { navigate: Navigate }) {
+  const { t, time } = useI18n()
   const scans = useQuery(loadScans, 'scan.updated')
   const targets = useQuery(loadTargets)
   const [targetId, setTargetId] = useState<number | null>(null)
   const [status, setStatus] = useState<ScanStatus | 'all'>('all')
   const [error, setError] = useState('')
-  const current = targets.data?.find((t) => t.id === targetId) ?? targets.data?.[0]
+  const current = targets.data?.find((target) => target.id === targetId) ?? targets.data?.[0]
 
   const start = async () => {
     if (!current) return
@@ -53,26 +55,21 @@ function ScanList({ navigate }: { navigate: Navigate }) {
   return (
     <>
       <PageHeader
-        title="Scans"
-        description="Every scan run against your targets"
+        title={t.nav.scans}
+        description={t.scans.description}
         actions={
           current && (
             <>
-              <select
-                aria-label="Scan target"
-                className={cn(SELECT, 'max-w-64')}
-                value={current.id}
-                onChange={(e) => setTargetId(Number(e.target.value))}
-              >
-                {targets.data?.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.value}
-                  </option>
-                ))}
-              </select>
+              <SelectField
+                label={t.scans.scanTarget}
+                value={String(current.id)}
+                options={(targets.data ?? []).map((target) => ({ value: String(target.id), label: target.value }))}
+                onChange={(id) => setTargetId(Number(id))}
+                className="max-w-64"
+              />
               <Button onClick={start}>
                 <Play />
-                Start scan
+                {t.scans.start}
               </Button>
             </>
           )
@@ -81,39 +78,34 @@ function ScanList({ navigate }: { navigate: Navigate }) {
       <ErrorText>{error || scans.error || targets.error}</ErrorText>
       <Panel>
         <div className="flex items-center gap-3 border-b p-3">
-          <select
-            aria-label="Scan status"
-            className={SELECT}
+          <SelectField
+            label={t.scans.status}
             value={status}
-            onChange={(e) => setStatus(e.target.value as ScanStatus | 'all')}
-          >
-            <option value="all">All statuses</option>
-            <option value="running">Running</option>
-            <option value="queued">Queued</option>
-            <option value="done">Done</option>
-            <option value="failed">Failed</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-          <span className="text-xs text-muted-foreground">
-            {visible.length} / {all.length}
-          </span>
+            options={[
+              { value: 'all' as const, label: t.common.allStatuses },
+              ...STATUSES.map((value) => ({ value, label: t.scanStatus[value] }))
+            ]}
+            onChange={setStatus}
+            className="w-40"
+          />
+          <span className="text-xs text-muted-foreground">{t.common.count(visible.length, all.length)}</span>
         </div>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-4">ID</TableHead>
-              <TableHead>Target</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Created</TableHead>
-              <TableHead>Finished</TableHead>
-              <TableHead className="pr-4 text-right">Actions</TableHead>
+              <TableHead className="pl-4">{t.scans.id}</TableHead>
+              <TableHead>{t.scans.target}</TableHead>
+              <TableHead>{t.scans.statusColumn}</TableHead>
+              <TableHead>{t.scans.created}</TableHead>
+              <TableHead>{t.scans.finished}</TableHead>
+              <TableHead className="pr-4 text-right">{t.common.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visible.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-                  {all.length === 0 ? 'No scans yet. Start one from a target.' : 'No scans match.'}
+                  {all.length === 0 ? t.scans.empty : t.scans.noMatch}
                 </TableCell>
               </TableRow>
             ) : (
@@ -127,32 +119,28 @@ function ScanList({ navigate }: { navigate: Navigate }) {
                   <TableCell className="font-medium">
                     {target.value}
                     {scan.retestOf !== null && (
-                      <span className="ml-2 text-xs text-muted-foreground">retest of #{scan.retestOf}</span>
+                      <span className="ml-2 text-xs text-muted-foreground">{t.scans.retestOf(scan.retestOf)}</span>
                     )}
                   </TableCell>
                   <TableCell>
                     <ScanStatusBadge status={scan.status} />
                   </TableCell>
-                  <TableCell className="text-xs text-muted-foreground tabular-nums">
-                    {formatTime(scan.createdAt)}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground tabular-nums">
-                    {formatTime(scan.finishedAt)}
-                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground tabular-nums">{time(scan.createdAt)}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground tabular-nums">{time(scan.finishedAt)}</TableCell>
                   <TableCell className="pr-4">
                     <div className="flex justify-end gap-1">
                       {isActive(scan.status) && (
                         <Button variant="outline" size="sm" onClick={() => cancel(scan.id)}>
                           <Square />
-                          Cancel
+                          {t.scans.cancel}
                         </Button>
                       )}
                       <Button
                         size="sm"
                         onClick={() => navigate({ page: 'scans', scanId: scan.id })}
-                        aria-label={`Open scan ${scan.id}`}
+                        aria-label={t.scans.openLabel(scan.id)}
                       >
-                        Open
+                        {t.scans.open}
                         <ArrowRight />
                       </Button>
                     </div>
@@ -168,6 +156,7 @@ function ScanList({ navigate }: { navigate: Navigate }) {
 }
 
 function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) {
+  const { t, time } = useI18n()
   const load = useCallback(() => server.call('scan.get', { scanId }), [scanId])
   const detail = useQuery(load, 'scan.updated')
   const [error, setError] = useState('')
@@ -183,11 +172,11 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
         onClick={() => navigate({ page: 'scans', scanId: null })}
       >
         <ArrowLeft />
-        All scans
+        {t.scans.allScans}
       </Button>
       <PageHeader
-        title={`Scan #${scanId}`}
-        description={scan ? `Created ${formatTime(scan.createdAt)}` : 'Loading'}
+        title={t.scans.title(scanId)}
+        description={scan ? t.scans.createdAt(time(scan.createdAt)) : t.scans.loading}
         actions={
           scan && (
             <>
@@ -197,12 +186,12 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
                   onClick={() => server.call('scan.cancel', { scanId }).catch((e: Error) => setError(e.message))}
                 >
                   <Square />
-                  Cancel scan
+                  {t.scans.cancelScan}
                 </Button>
               )}
               <Button variant="outline" onClick={() => downloadReport(scanId).catch((e: Error) => setError(e.message))}>
                 <Download />
-                Download report
+                {t.scans.report}
               </Button>
             </>
           )
@@ -212,11 +201,15 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
       {detail.data && (
         <>
           <div className="mb-6 grid grid-cols-4 gap-3">
-            <StatCard label="Status" value={<ScanStatusBadge status={detail.data.scan.status} />} icon={Radar} />
-            <StatCard label="Intents" value={count('intent')} icon={Lightbulb} />
-            <StatCard label="Facts" value={count('fact')} icon={ListTree} />
             <StatCard
-              label="Findings"
+              label={t.scans.statusColumn}
+              value={<ScanStatusBadge status={detail.data.scan.status} />}
+              icon={Radar}
+            />
+            <StatCard label={t.scans.intents} value={count('intent')} icon={Lightbulb} />
+            <StatCard label={t.scans.facts} value={count('fact')} icon={ListTree} />
+            <StatCard
+              label={t.scans.findings}
               value={count('finding')}
               icon={Bug}
               tone={count('finding') ? 'danger' : undefined}
@@ -230,29 +223,30 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
 }
 
 function NodeTable({ detail }: { detail: ScanDetail }) {
+  const { t } = useI18n()
   const rows = flatten(detail)
   return (
-    <Panel title="Node graph">
+    <Panel title={t.scans.graph}>
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-24 pl-4">Kind</TableHead>
-            <TableHead>Title</TableHead>
-            <TableHead className="pr-4">State</TableHead>
+            <TableHead className="w-24 pl-4">{t.scans.kind}</TableHead>
+            <TableHead>{t.scans.nodeTitle}</TableHead>
+            <TableHead className="pr-4">{t.scans.state}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.length === 0 ? (
             <TableRow>
               <TableCell colSpan={3} className="h-24 text-center text-muted-foreground">
-                No nodes yet.
+                {t.scans.noNodes}
               </TableCell>
             </TableRow>
           ) : (
             rows.map(({ node, depth }) => (
               <TableRow key={node.id}>
                 <TableCell className="pl-4">
-                  <Badge variant="outline">{node.kind}</Badge>
+                  <Badge variant="outline">{t.nodeKind[node.kind]}</Badge>
                 </TableCell>
                 <TableCell className="whitespace-normal" style={{ paddingLeft: `${depth * 1.25 + 0.5}rem` }}>
                   <span className={node.kind === 'finding' ? 'font-medium' : ''}>{node.title}</span>

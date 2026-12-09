@@ -1,4 +1,5 @@
-import { Bug, Cpu, LayoutDashboard, Radar, Server, ShieldCheck, Target, type LucideIcon } from 'lucide-react'
+import { Bug, Cpu, LayoutDashboard, Radar, Server, Settings, ShieldCheck, Target, type LucideIcon } from 'lucide-react'
+import { useI18n } from '@renderer/i18n'
 import { type Navigate, type PageId, toPage } from '@renderer/lib/route'
 import {
   Sidebar,
@@ -12,21 +13,23 @@ import {
   SidebarMenuItem
 } from './ui/sidebar'
 
-export const PAGES: Record<PageId, { title: string; icon: LucideIcon }> = {
-  dashboard: { title: 'Dashboard', icon: LayoutDashboard },
-  targets: { title: 'Targets', icon: Target },
-  scans: { title: 'Scans', icon: Radar },
-  findings: { title: 'Findings', icon: Bug },
-  model: { title: 'Model', icon: Cpu },
-  server: { title: 'Server', icon: Server }
+const ICONS: Record<PageId, LucideIcon> = {
+  dashboard: LayoutDashboard,
+  targets: Target,
+  scans: Radar,
+  findings: Bug,
+  model: Cpu,
+  server: Server,
+  settings: Settings
 }
 
-const GROUPS: { label: string; pages: PageId[] }[] = [
-  { label: 'Features', pages: ['dashboard', 'targets', 'scans', 'findings'] },
-  { label: 'System', pages: ['model', 'server'] }
+const GROUPS: { label: 'features' | 'system'; pages: PageId[] }[] = [
+  { label: 'features', pages: ['dashboard', 'targets', 'scans', 'findings'] },
+  { label: 'system', pages: ['model', 'server', 'settings'] }
 ]
 
 export function AppSidebar({ current, navigate }: { current: PageId; navigate: Navigate }) {
+  const { t } = useI18n()
   return (
     <Sidebar variant="inset">
       <SidebarHeader>
@@ -40,16 +43,16 @@ export function AppSidebar({ current, navigate }: { current: PageId; navigate: N
       <SidebarContent>
         {GROUPS.map((group) => (
           <SidebarGroup key={group.label}>
-            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            <SidebarGroupLabel>{t.nav[group.label]}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {group.pages.map((id) => {
-                  const { title, icon: Icon } = PAGES[id]
+                  const Icon = ICONS[id]
                   return (
                     <SidebarMenuItem key={id}>
-                      <SidebarMenuButton isActive={current === id} onClick={() => navigate(toPage(id))}>
+                      <SidebarMenuButton data-page={id} isActive={current === id} onClick={() => navigate(toPage(id))}>
                         <Icon />
-                        <span>{title}</span>
+                        <span>{t.nav[id]}</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   )

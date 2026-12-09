@@ -8,7 +8,7 @@ export { expect }
 export const test = base.extend<{ page: Page }>({
   page: async ({ browserName: _browserName }, use) => {
     const profile = mkdtempSync(join(tmpdir(), 'aegis-e2e-'))
-    const app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`, '--hidden-window'] })
+    const app = await _electron.launch({ args: ['.', '--lang=en-US', `--user-data-dir=${profile}`, '--hidden-window'] })
     try {
       const page = await app.firstWindow()
       await expect(page.getByRole('heading', { name: 'Aegis Hub' })).toBeVisible()
@@ -20,7 +20,7 @@ export const test = base.extend<{ page: Page }>({
   }
 })
 
-export type PageName = 'Dashboard' | 'Targets' | 'Scans' | 'Findings' | 'Model' | 'Server'
+export type PageName = 'Dashboard' | 'Targets' | 'Scans' | 'Findings' | 'Model' | 'Server' | 'Settings'
 
 export async function goTo(page: Page, name: PageName) {
   await page.locator('[data-sidebar="menu-button"]', { hasText: name }).click()
@@ -33,6 +33,13 @@ export async function addTarget(page: Page, value: string) {
   await page.getByLabel('I own this host or am authorized to test it').check()
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(page.getByRole('cell', { name: value, exact: true })).toBeVisible()
+}
+
+export async function pick(page: Page, label: string, option: string) {
+  const select = page.getByRole('combobox', { name: label })
+  await select.click()
+  await page.getByRole('option', { name: option, exact: true }).click()
+  await expect(page.getByRole('option')).toHaveCount(0)
 }
 
 export function serverPid(page: Page) {
