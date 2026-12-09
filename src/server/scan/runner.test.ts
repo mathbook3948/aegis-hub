@@ -1,9 +1,16 @@
-import { fauxAssistantMessage, fauxText, fauxToolCall, registerFauxProvider } from '@mariozechner/pi-ai'
+import {
+  fauxAssistantMessage,
+  fauxText,
+  fauxToolCall,
+  registerFauxProvider,
+  type Context,
+  type FauxResponseFactory
+} from '@mariozechner/pi-ai'
 import type { ScanStatus } from '@shared/api'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { checklists } from '../checklists'
 import { openDatabase, type AegisDb } from '../db'
-import { createTarget } from '../targets'
+import { createTarget, getTarget } from '../targets'
 import { ScanRunner } from './runner'
 
 let db: AegisDb
@@ -16,8 +23,9 @@ const fakeFetch: typeof fetch = async (input) => {
   return new Response('<html>admin</html>', { status: 200, headers: { server: 'demo/1.0' } })
 }
 
-function runner(maxTurns = 10): ScanRunner {
+function runner(maxTurns = 10, concurrency = 1): ScanRunner {
   return new ScanRunner(db, {
+    concurrency,
     resolveLlm: async () => ({ model: faux.getModel(), apiKey: 'test' }),
     onUpdate: (_id, status) => updates.push(status),
     fetchImpl: fakeFetch,
@@ -182,6 +190,84 @@ describe('ScanRunner', () => {
     expect(r.store.getScan(scan.id).status).toBe('cancelled')
   })
 
+  test('runs up to the concurrency limit of workers at once', async () => {
+    const target = fastTarget()
+    let inFlight = 0
+    let peak = 0
+    const waiting: (() => void)[] = []
+    faux.setResponses(Array.from({ length: 40 }, () => scripted()))
+    const r = new ScanRunner(db, {
+      resolveLlm: async () => ({ model: faux.getModel(), apiKey: 'test' }),
+      onUpdate: () => undefined,
+      fetchImpl: async () => {
+        inFlight += 1
+        peak = Math.max(peak, inFlight)
+        if (inFlight === 3) for (const release of waiting.splice(0)) release()
+        else await new Promise<void>((resolve) => waiting.push(resolve) && setTimeout(resolve, 2000))
+        inFlight -= 1
+        return new Response('ok')
+      }
+    })
+    const scan = await r.start(target)
+    await r.idle()
+    expect(peak).toBe(3)
+    expect(
+      r.store
+        .detail(scan.id)
+        .nodes.filter((n) => n.kind === 'intent')
+        .every((n) => n.state === 'done')
+    ).toBe(true)
+    expect(r.store.getScan(scan.id).status).toBe('done')
+  })
+
+  test('the planner adds a follow-up check that a worker then runs', async () => {
+    const target = fastTarget()
+    let planned = 0
+    const planner: FauxResponseFactory = (context) => {
+      if (lastRole(context) === 'user' && planned === 0) {
+        planned += 1
+        return fauxAssistantMessage(
+          [fauxToolCall('add_intent', { title: 'Check the exposed Redis', detail: 'See whether 6379 answers PING.' })],
+          { stopReason: 'toolUse' }
+        )
+      }
+      return fauxAssistantMessage([fauxToolCall('done', { reason: 'enough' })], { stopReason: 'toolUse' })
+    }
+    faux.setResponses(Array.from({ length: 40 }, () => scripted(planner)))
+    const r = runner(10, 3)
+    const scan = await r.start(target)
+    await r.idle()
+    const detail = r.store.detail(scan.id)
+    const intents = detail.nodes.filter((n) => n.kind === 'intent')
+    expect(intents).toHaveLength(checklists.length + 1)
+    const added = intents.at(-1)
+    expect(added).toMatchObject({ title: 'Check the exposed Redis', state: 'done' })
+    const goal = detail.nodes.find((n) => n.kind === 'goal')
+    expect(detail.edges).toContainEqual({ srcId: goal?.id, dstId: added?.id, rel: 'spawns' })
+  })
+
+  test('nmap runs through the guard and is recorded as an attempt', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('nmap', { ports: [22, 6379] })], { stopReason: 'toolUse' }),
+      ...finishEach()
+    ])
+    const probed: string[] = []
+    const r = new ScanRunner(db, {
+      resolveLlm: async () => ({ model: faux.getModel(), apiKey: 'test' }),
+      onUpdate: () => undefined,
+      concurrency: 1,
+      portProbe: async (host, port) => {
+        probed.push(`${host}:${port}`)
+        return { port, state: port === 6379 ? 'open' : 'closed', banner: '' }
+      }
+    })
+    const scan = await r.start(target)
+    await r.idle()
+    expect(probed).toEqual(['app.example.com:22', 'app.example.com:6379'])
+    expect(r.store.countAttempts(scan.id)).toBe(1)
+  })
+
   test('fails scans left running by a previous process', () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     const store = runner().store
@@ -203,3 +289,29 @@ describe('ScanRunner', () => {
     expect(r.store.listScans(target.id)).toEqual([])
   })
 })
+
+function lastRole(context: Context): string | undefined {
+  return context.messages.at(-1)?.role
+}
+
+function scripted(planner?: FauxResponseFactory): FauxResponseFactory {
+  return (context, options, state, model) => {
+    if (context.systemPrompt?.startsWith('You plan')) {
+      return planner
+        ? planner(context, options, state, model)
+        : fauxAssistantMessage([fauxToolCall('done', { reason: 'nothing more' })], { stopReason: 'toolUse' })
+    }
+    if (lastRole(context) === 'user') {
+      return fauxAssistantMessage([fauxToolCall('curl', { url: 'https://app.example.com/' })], {
+        stopReason: 'toolUse'
+      })
+    }
+    return fauxAssistantMessage([fauxToolCall('finish', { summary: 'checked' })], { stopReason: 'toolUse' })
+  }
+}
+
+function fastTarget() {
+  const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+  db.prepare('UPDATE target SET rate_per_min = 600 WHERE id = ?').run(target.id)
+  return getTarget(db, target.id)
+}

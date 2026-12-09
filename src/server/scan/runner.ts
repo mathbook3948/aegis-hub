@@ -1,22 +1,33 @@
-import type { Scan, ScanStatus, Target } from '@shared/api'
+import type { Scan, ScanNode, ScanStatus, Target } from '@shared/api'
 import { checklists } from '../checklists'
 import type { AegisDb } from '../db'
 import { Guard } from '../guard/guard'
 import type { ResolvedLlm } from '../llm'
 import { guardPolicy } from '../targets'
 import type { Fetch } from '../tools/curl'
+import type { PortProbe } from '../tools/nmap'
+import type { TlsProbe } from '../tools/sslscan'
+import { runPlanner } from './planner'
 import { ScanStore } from './store'
-import { runWorker } from './worker'
+import { runWorker, type WorkerResult } from './worker'
 
 export interface ScanRunnerOptions {
   resolveLlm(): Promise<ResolvedLlm>
   onUpdate(scanId: number, status: ScanStatus): void
   fetchImpl?: Fetch
+  portProbe?: PortProbe
+  tlsProbe?: TlsProbe
+  concurrency?: number
+  maxIntents?: number
   maxTurns?: number
   timeLimitMs?: number
 }
 
 const DEFAULT_MAX_TURNS = 40
+const DEFAULT_CONCURRENCY = 3
+const DEFAULT_MAX_INTENTS = 20
+const MAX_PLANNER_ROUNDS = 3
+const PLANNED_PER_ROUND = 5
 const DEFAULT_TIME_LIMIT_MS = 60 * 60 * 1000
 
 export class ScanRunner {
@@ -82,56 +93,108 @@ export class ScanRunner {
       () => controller.abort('the scan time limit was reached'),
       this.options.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS
     )
-    let current: number | null = null
-    let finished = 0
-    let lastStop: string | null = null
+    const tally = { finished: 0, lastStop: null as string | null }
+    const active = new Set<Promise<void>>()
+    let fatal: unknown = null
     try {
       const guard = new Guard(guardPolicy(target))
       this.store.markRunning(scanId)
       this.options.onUpdate(scanId, 'running')
-      for (let intent = this.store.openIntents(scanId)[0]; intent; intent = this.store.openIntents(scanId)[0]) {
-        if (controller.signal.aborted) break
-        current = intent.id
-        this.store.setNodeState(intent.id, 'running')
-        this.options.onUpdate(scanId, 'running')
-        const result = await runWorker({
+      const concurrency = Math.max(1, this.options.concurrency ?? DEFAULT_CONCURRENCY)
+      const maxIntents = this.options.maxIntents ?? DEFAULT_MAX_INTENTS
+      let plannerRounds = 0
+      for (;;) {
+        while (!controller.signal.aborted && active.size < concurrency) {
+          const intent = this.store.openIntents(scanId)[0]
+          if (!intent) break
+          this.store.setNodeState(intent.id, 'running')
+          this.options.onUpdate(scanId, 'running')
+          const job: Promise<void> = this.runIntent(scanId, intent, target, llm, guard, controller, tally).finally(() =>
+            active.delete(job)
+          )
+          active.add(job)
+        }
+        if (active.size > 0) {
+          await Promise.race(active)
+          continue
+        }
+        if (controller.signal.aborted || plannerRounds >= MAX_PLANNER_ROUNDS) break
+        const room = maxIntents - this.store.nodesOf(scanId, 'intent').length
+        if (room <= 0) break
+        plannerRounds += 1
+        const added = await runPlanner({
           llm,
           host: target.host,
-          intent,
-          maxTurns: this.options.maxTurns ?? DEFAULT_MAX_TURNS,
-          signal: controller.signal,
-          context: {
-            store: this.store,
-            guard,
-            scanId,
-            intentId: intent.id,
-            fetchImpl: this.options.fetchImpl,
-            onBudgetExhausted: () => controller.abort('the request budget is used up')
-          }
+          store: this.store,
+          scanId,
+          goalId,
+          maxNewIntents: Math.min(room, PLANNED_PER_ROUND),
+          signal: controller.signal
         })
-        if (result.kind === 'finished') {
-          finished += 1
-          this.store.setNodeState(intent.id, 'done', `${intent.detail}\n\nResult: ${result.summary}`)
-        } else {
-          lastStop = result.reason
-          this.store.setNodeState(intent.id, 'blocked', `${intent.detail}\n\nStopped: ${result.reason}`)
-        }
-        current = null
+        if (added === 0) break
         this.options.onUpdate(scanId, 'running')
       }
-      const [status, error] = outcomeOf(controller.signal, finished, lastStop)
-      this.store.setNodeState(goalId, status === 'done' ? 'met' : 'abandoned')
-      this.store.finish(scanId, status, error)
-      this.options.onUpdate(scanId, status)
     } catch (error) {
-      if (current !== null) this.store.setNodeState(current, 'blocked')
-      this.store.setNodeState(goalId, 'abandoned')
-      this.store.finish(scanId, 'failed', error instanceof Error ? error.message : String(error))
-      this.options.onUpdate(scanId, 'failed')
+      fatal = error
+      controller.abort(error instanceof Error ? error.message : String(error))
+    }
+    await Promise.allSettled([...active])
+    try {
+      for (const left of this.store.nodesOf(scanId, 'intent').filter((n) => n.state === 'running')) {
+        this.store.setNodeState(left.id, 'blocked')
+      }
+      const [status, message] =
+        fatal === null
+          ? outcomeOf(controller.signal, tally.finished, tally.lastStop)
+          : (['failed', fatal instanceof Error ? fatal.message : String(fatal)] as const)
+      this.store.setNodeState(goalId, status === 'done' ? 'met' : 'abandoned')
+      this.store.finish(scanId, status, message)
+      this.options.onUpdate(scanId, status)
     } finally {
       clearTimeout(timer)
       this.running.delete(scanId)
     }
+  }
+
+  private async runIntent(
+    scanId: number,
+    intent: ScanNode,
+    target: Target,
+    llm: ResolvedLlm,
+    guard: Guard,
+    controller: AbortController,
+    tally: { finished: number; lastStop: string | null }
+  ): Promise<void> {
+    let result: WorkerResult
+    try {
+      result = await runWorker({
+        llm,
+        host: target.host,
+        intent,
+        maxTurns: this.options.maxTurns ?? DEFAULT_MAX_TURNS,
+        signal: controller.signal,
+        context: {
+          store: this.store,
+          guard,
+          scanId,
+          intentId: intent.id,
+          fetchImpl: this.options.fetchImpl,
+          portProbe: this.options.portProbe,
+          tlsProbe: this.options.tlsProbe,
+          onBudgetExhausted: () => controller.abort('the request budget is used up')
+        }
+      })
+    } catch (error) {
+      result = { kind: 'stopped', reason: error instanceof Error ? error.message : String(error) }
+    }
+    if (result.kind === 'finished') {
+      tally.finished += 1
+      this.store.setNodeState(intent.id, 'done', `${intent.detail}\n\nResult: ${result.summary}`)
+    } else {
+      tally.lastStop = result.reason
+      this.store.setNodeState(intent.id, 'blocked', `${intent.detail}\n\nStopped: ${result.reason}`)
+    }
+    this.options.onUpdate(scanId, 'running')
   }
 }
 
