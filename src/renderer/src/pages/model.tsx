@@ -78,8 +78,8 @@ export function ModelSettings() {
       if (!draft) return
       setNotice({ kind: 'idle' })
       const { provider, model, baseUrl, apiKey } = draft
-      if (apiKey.trim()) await server.call('llm.setKey', { provider, apiKey })
-      const next = await server.call('llm.set', { provider, model, baseUrl })
+      const saved = await server.call('llm.set', { provider, model, baseUrl })
+      const next = apiKey.trim() ? await server.call('llm.setKey', { provider, apiKey }) : saved
       show(next)
       setNotice({
         kind: 'saved',
@@ -147,6 +147,7 @@ export function ModelSettings() {
             value={draft.provider}
             options={sortProviders(settings.providers).map((p) => ({ value: p, label: label(p) }))}
             onChange={pickProvider}
+            disabled={busy}
             className="w-full"
           />
         </FormRow>
@@ -157,6 +158,7 @@ export function ModelSettings() {
                 id="llm-base-url"
                 placeholder="http://localhost:11434/v1"
                 value={draft.baseUrl}
+                disabled={busy}
                 onChange={(e) => update({ baseUrl: e.target.value })}
               />
             </FormRow>
@@ -165,6 +167,7 @@ export function ModelSettings() {
                 id="llm-model-name"
                 placeholder="qwen2.5-coder:32b"
                 value={draft.model}
+                disabled={busy}
                 onChange={(e) => update({ model: e.target.value })}
               />
             </FormRow>
@@ -177,6 +180,7 @@ export function ModelSettings() {
               value={draft.model}
               options={settings.models.map((m) => ({ value: m.id, label: m.name }))}
               onChange={(model) => update({ model })}
+              disabled={busy}
               className="w-full"
             />
           </FormRow>
@@ -192,8 +196,8 @@ export function ModelSettings() {
               type="password"
               autoComplete="off"
               aria-label={t.model.apiKey}
-              disabled={settings.keyStorage === 'unavailable'}
-              placeholder={settings.keyHint ? t.model.keyStoredPlaceholder(settings.keyHint) : t.model.keyPlaceholder}
+              disabled={busy || settings.keyStorage === 'unavailable'}
+              placeholder={keyPlaceholder(settings, t)}
               value={draft.apiKey}
               onChange={(e) => update({ apiKey: e.target.value })}
             />
@@ -258,4 +262,9 @@ function NoticeText({ notice, t, label }: { notice: Notice; t: Messages; label: 
     case 'keyRemoved':
       return line(<CheckCircle2 className="size-3.5" />, t.model.keyRemoved, 'text-muted-foreground')
   }
+}
+
+function keyPlaceholder(settings: LlmSettings, t: Messages): string {
+  if (settings.keyHint) return t.model.keyStoredPlaceholder(settings.keyHint)
+  return settings.keySource === 'stored' ? t.model.keyStoredNoHint : t.model.keyPlaceholder
 }

@@ -158,6 +158,7 @@ export const en = {
     apiKeyHint: 'Saved encrypted on this computer. It is never shown again.',
     customKeyHint: 'Leave empty if the server does not need a key.',
     keyPlaceholder: 'Paste an API key',
+    keyStoredNoHint: 'Saved. Type a new key to replace it.',
     keyStoredPlaceholder: (hint: string) => `Saved (ending in ${hint}). Type a new key to replace it.`,
     keyEnv: 'Read from the environment variable. A key saved here takes priority.',
     keyMissing: 'No key saved yet.',

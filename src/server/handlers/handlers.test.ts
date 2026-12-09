@@ -139,6 +139,13 @@ describe('llm settings', () => {
     expect((await h['llm.clearKey']({ provider: 'openai' })).keyHint).toBeNull()
   })
 
+  test('shows no hint for a key too short to hide', async () => {
+    const h = handlers()
+    await h['llm.setKey']({ provider: 'openai', apiKey: 'sk-abcdef1234' })
+    const short = await h['llm.setKey']({ provider: 'openai', apiKey: 'abc12345' })
+    expect(short).toMatchObject({ keySource: 'stored', keyHint: null })
+  })
+
   test('reports a connection check that cannot start instead of throwing', async () => {
     const h = handlers()
     expect(await h['llm.check']({ provider: 'openai', model: 'no-such-model', apiKey: 'sk-1' })).toEqual({
@@ -188,6 +195,10 @@ describe('llm settings', () => {
     await expect(h['llm.set']({ provider: 'openai-compatible', model: '  ', baseUrl: 'http://x' })).rejects.toThrow(
       /model name is empty/
     )
+    await expect(
+      h['llm.set']({ provider: 'openai-compatible', model: 'm', baseUrl: 'http://user:pw@x/v1' })
+    ).rejects.toThrow(/user name or password/)
+    expect((await h['llm.get']({ provider: 'openai-compatible' })).baseUrl).toBe('')
   })
 
   test('stores an API key encrypted and never returns it', async () => {

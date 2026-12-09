@@ -21,6 +21,7 @@ const PREFERRED_MODELS: Record<string, string> = {
 const CHECK_TIMEOUT_MS = 30_000
 const MAX_KEY_LENGTH = 4096
 const MAX_FIELD_LENGTH = 512
+const MIN_HINT_KEY_LENGTH = 12
 const KEYLESS = 'not-needed'
 const CUSTOM_CONTEXT_WINDOW = 128_000
 const CUSTOM_MAX_TOKENS = 8192
@@ -61,8 +62,10 @@ export async function writeLlmSettings(
   baseUrl?: string
 ): Promise<LlmSettings> {
   if (provider === CUSTOM_PROVIDER) {
-    writeSetting(db, 'llm.custom.baseUrl', parseBaseUrl(baseUrl ?? ''))
-    writeSetting(db, 'llm.custom.model', parseField(model, 'model name'))
+    const url = parseBaseUrl(baseUrl ?? '')
+    const name = parseField(model, 'model name')
+    writeSetting(db, 'llm.custom.baseUrl', url)
+    writeSetting(db, 'llm.custom.model', name)
     writeSetting(db, 'llm.provider', provider)
     return readLlmSettings(db, secrets)
   }
@@ -88,7 +91,8 @@ export async function storeApiKey(
     throw new LlmNotConfiguredError('this system cannot encrypt the key: set the environment variable instead')
   }
   writeSetting(db, keySetting(provider), await secrets.encrypt(key))
-  writeSetting(db, hintSetting(provider), key.slice(-4))
+  if (key.length >= MIN_HINT_KEY_LENGTH) writeSetting(db, hintSetting(provider), key.slice(-4))
+  else db.prepare('DELETE FROM setting WHERE key = ?').run(hintSetting(provider))
   return readLlmSettings(db, secrets, provider)
 }
 
@@ -172,6 +176,9 @@ function parseBaseUrl(raw: string): string {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new LlmNotConfiguredError('the base URL must start with http:// or https://')
+  }
+  if (url.username || url.password) {
+    throw new LlmNotConfiguredError('the base URL must not contain a user name or password: put the key in API key')
   }
   return url.href.replace(/\/+$/, '')
 }

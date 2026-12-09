@@ -132,7 +132,8 @@ export function SelectField<V extends string>({
   value,
   options,
   onChange,
-  className
+  className,
+  disabled
 }: {
   id?: string
   label: string
@@ -140,9 +141,10 @@ export function SelectField<V extends string>({
   options: readonly { value: V; label: string }[]
   onChange: (value: V) => void
   className?: string
+  disabled?: boolean
 }) {
   return (
-    <Select value={value} onValueChange={(next) => onChange(next as V)}>
+    <Select value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)}>
       <SelectTrigger id={id} aria-label={label} className={className}>
         <SelectValue />
       </SelectTrigger>

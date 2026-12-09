@@ -158,6 +158,7 @@ export const ko: Messages = {
     apiKeyHint: '이 컴퓨터에 암호화해서 저장하고, 다시 보여 주지 않습니다.',
     customKeyHint: '키가 필요 없는 서버라면 비워 두세요.',
     keyPlaceholder: 'API 키를 붙여 넣으세요',
+    keyStoredNoHint: '저장됨. 바꾸려면 새 키를 입력하세요.',
     keyStoredPlaceholder: (hint) => `저장됨 (끝자리 ${hint}). 바꾸려면 새 키를 입력하세요.`,
     keyEnv: '환경 변수에서 읽고 있습니다. 여기에 저장한 키가 먼저 쓰입니다.',
     keyMissing: '아직 저장한 키가 없습니다.',
