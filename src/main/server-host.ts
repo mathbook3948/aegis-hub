@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { MessageChannelMain, utilityProcess, type UtilityProcess, type WebContents } from 'electron'
+import { MessageChannelMain, app, utilityProcess, type UtilityProcess, type WebContents } from 'electron'
 import { IpcChannel } from '@shared/ipc'
 import type { ControlMessage } from '@shared/protocol'
 
@@ -13,7 +13,8 @@ export class ServerHost {
     this.stopping = false
     const child = utilityProcess.fork(join(__dirname, 'server.js'), [], {
       serviceName: 'aegis-hub-server',
-      stdio: 'inherit'
+      stdio: 'inherit',
+      env: childEnv()
     })
     this.child = child
 
@@ -49,4 +50,13 @@ export class ServerHost {
     const child = this.child
     setTimeout(() => child.kill(), 2000)
   }
+}
+
+function childEnv(): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) env[key] = value
+  }
+  env.AEGIS_DB_PATH = join(app.getPath('userData'), 'aegis.db')
+  return env
 }
