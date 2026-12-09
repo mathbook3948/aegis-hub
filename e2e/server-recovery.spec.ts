@@ -1,4 +1,6 @@
-import { expect, readServerPid, serverPid, test } from './fixture.ts'
+import { expect, goTo, readServerPid, serverPid, test } from './fixture.ts'
+
+test.beforeEach(({ page }) => goTo(page, 'Server'))
 
 test('after the server is killed a new pid appears and echo still works', async ({ page }) => {
   const oldPid = await readServerPid(page)

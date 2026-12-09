@@ -1,4 +1,6 @@
-import { expect, test } from './fixture.ts'
+import { expect, goTo, test } from './fixture.ts'
+
+test.beforeEach(({ page }) => goTo(page, 'Server'))
 
 test('a heartbeat time replaces the placeholder within one interval', async ({ page }) => {
   const heartbeat = page.getByText(/^heartbeat:/)

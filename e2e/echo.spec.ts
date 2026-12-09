@@ -1,4 +1,6 @@
-import { expect, test } from './fixture.ts'
+import { expect, goTo, test } from './fixture.ts'
+
+test.beforeEach(({ page }) => goTo(page, 'Server'))
 
 test('sending a message shows the server echo reply', async ({ page }) => {
   await page.getByPlaceholder('message').fill('hello e2e')

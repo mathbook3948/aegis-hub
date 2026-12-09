@@ -11,9 +11,9 @@ Findings lists every finding of every target by severity, lets the user dismiss 
 
 ## How to get to it (user POV)
 
-- Scroll to the Findings card under Scans.
-- Choose `Retest` or `Dismiss` on a row, or click the title to expand it.
-- In the Scans card, pick a scan and choose `Download report`.
+- Open `Findings` in the sidebar. Severity counts sit above a table with search, severity, and status filters.
+- Choose `Retest` or `Dismiss` on a row, or click the title or chevron to expand it.
+- Open a scan from the Scans table and choose `Download report`.
 
 ## Driving it with scripts/app.ts
 
@@ -22,8 +22,9 @@ Preconditions:
 - `node scripts/app.ts doctor` passes.
 - Findings only exist after a real scan, which needs an API key and a host you own.
 
+- **Open the page.** Choose a page in the left sidebar with `node scripts/app.ts click '[data-sidebar="menu-button"]:has-text("Findings")'`.
 - **Empty state.** Output of `text` contains `No findings yet.` on a fresh profile.
-- **List.** Run `node scripts/app.ts call finding.list '{}'` to read the findings the card shows.
+- **List.** Run `node scripts/app.ts call finding.list '{}'` to read the findings the table shows.
 - **Report.** Run `node scripts/app.ts call scan.report '{"scanId":1}'` and read `markdown`.
 - **Proof.** Run `node scripts/app.ts shot` and open the file with the Read tool.
 

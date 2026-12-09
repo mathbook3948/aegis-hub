@@ -9,7 +9,7 @@ The status card shows the time of the latest heartbeat the server sent, which pr
 
 ## How to get to it (user POV)
 
-- Open the app and read the line `heartbeat:` at the bottom of the Background server card.
+- Open the app and read the line `heartbeat:` at the bottom of the Status panel on the Server page.
 
 ## Driving it with scripts/app.ts
 

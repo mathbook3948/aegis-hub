@@ -12,20 +12,20 @@ Scans lets a user pick the LLM provider and model, start a scan of a registered 
 
 ## How to get to it (user POV)
 
-- In the model card, pick `Provider` and `Model`, then choose `Save`.
+- Open `Model` in the sidebar, pick `Provider` and `Model`, then choose `Save`.
 - Type a key into `API key` and choose `Save key`; choose `Remove key` to delete it.
-- Add a target in the Targets card, pick it in `Scan target`, and choose `Start scan`.
-- Choose `Cancel scan` while the scan is running.
+- Choose `Scan` on a row of the Targets page, or open `Scans`, pick a target in `Scan target`, and choose `Start scan`. Both open the scan page with its node table.
+- Choose `Cancel scan` on the scan page, or `Cancel` on its row in the Scans table, while it runs.
 
 ## Driving it with scripts/app.ts
 
 Preconditions:
 
 - `node scripts/app.ts doctor` passes.
-- For a real scan, a key is saved in the model card or the provider's environment variable is set before `launch`, and the target is a host you own.
+- For a real scan, a key is saved on the Model page or the provider's environment variable is set before `launch`, and the target is a host you own.
 
 - **Settings.** There is no select command, so run `node scripts/app.ts call llm.set '{"provider":"openai","model":"gpt-4o"}'`, then `node scripts/app.ts call llm.get` shows the saved choice and whether the key is set.
-- **Missing key.** With a provider whose key is not set, add a target and choose `Start scan`. Output of `text` contains `no API key for`.
+- **Missing key.** With a provider whose key is not set, add a target and choose its `Scan` button. Output of `text` contains `no API key for`.
 - **Proof.** Run `node scripts/app.ts shot` and open the file with the Read tool.
 
 ## Gotchas

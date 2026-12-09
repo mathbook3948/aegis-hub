@@ -20,6 +20,21 @@ export const test = base.extend<{ page: Page }>({
   }
 })
 
+export type PageName = 'Dashboard' | 'Targets' | 'Scans' | 'Findings' | 'Model' | 'Server'
+
+export async function goTo(page: Page, name: PageName) {
+  await page.locator('[data-sidebar="menu-button"]', { hasText: name }).click()
+  await expect(page.getByRole('heading', { level: 2, name })).toBeVisible()
+}
+
+export async function addTarget(page: Page, value: string) {
+  await page.getByRole('button', { name: 'Add target' }).click()
+  await page.getByLabel('Target', { exact: true }).fill(value)
+  await page.getByLabel('I own this host or am authorized to test it').check()
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.getByRole('cell', { name: value, exact: true })).toBeVisible()
+}
+
 export function serverPid(page: Page) {
   return page.locator('div:has(> dt:text-is("PID")) > dd')
 }

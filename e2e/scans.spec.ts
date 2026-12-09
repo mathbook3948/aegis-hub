@@ -1,6 +1,8 @@
-import { expect, test } from './fixture.ts'
+import { addTarget, expect, goTo, test } from './fixture.ts'
 
-test('the model card lists providers and their models', async ({ page }) => {
+test.beforeEach(({ page }) => goTo(page, 'Model'))
+
+test('the model page lists providers and their models', async ({ page }) => {
   await expect(page.getByLabel('Provider')).toHaveValue('anthropic')
   await page.getByLabel('Provider').selectOption('openai')
   await expect(page.getByLabel('Model').locator('option').first()).toBeAttached()
@@ -12,10 +14,9 @@ test('starting a scan without an API key explains what is missing', async ({ pag
   await page.getByLabel('Provider').selectOption('cerebras')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('No API key for cerebras.', { exact: false })).toBeVisible()
-  await page.getByLabel('Target', { exact: true }).fill('https://app.example.com/')
-  await page.getByLabel('I own this host or am authorized to test it').check()
-  await page.getByRole('button', { name: 'Add' }).click()
-  await page.getByRole('button', { name: 'Start scan' }).click()
+  await goTo(page, 'Targets')
+  await addTarget(page, 'https://app.example.com/')
+  await page.getByRole('button', { name: 'Start scan for https://app.example.com/' }).click()
   await expect(page.getByText(/no API key for cerebras/)).toBeVisible()
 })
 
@@ -30,7 +31,7 @@ test('an API key is saved encrypted, never shown, and can be removed', async ({ 
   await expect(page.getByText('No API key for cerebras.', { exact: false })).toBeVisible()
 })
 
-test('the findings card says when there are no findings', async ({ page }) => {
-  await expect(page.getByRole('heading', { name: 'Findings' })).toBeVisible()
+test('the findings page says when there are no findings', async ({ page }) => {
+  await goTo(page, 'Findings')
   await expect(page.getByText('No findings yet.')).toBeVisible()
 })

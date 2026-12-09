@@ -17,6 +17,7 @@ Preconditions:
 
 - `node scripts/app.ts doctor` passes.
 
+- **Open the page.** Choose a page in the left sidebar with `node scripts/app.ts click '[data-sidebar="menu-button"]:has-text("Server")'`.
 - **Record the pid.** Run `node scripts/app.ts text 'div:has(> dt:text-is("PID")) > dd'`. Call it OLD.
 - **Kill the server.** Run `kill -9 OLD`. Run `kill -0 OLD`, which must now fail.
 - **Wait for restart.** Main restarts the server after about 1 second. Run `sleep 3`.

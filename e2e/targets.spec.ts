@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { expect, test } from './fixture.ts'
+import { addTarget, expect, goTo, test } from './fixture.ts'
 
 let site: Server
 let origin: string
@@ -13,19 +13,20 @@ test.beforeAll(async () => {
 
 test.afterAll(() => new Promise<void>((resolve) => site.close(() => resolve())))
 
+test.beforeEach(({ page }) => goTo(page, 'Targets'))
+
 test('a target is added only after ownership is confirmed', async ({ page }) => {
+  await page.getByRole('button', { name: 'Add target' }).click()
   await page.getByLabel('Target', { exact: true }).fill(origin)
-  const add = page.getByRole('button', { name: 'Add' })
+  const add = page.getByRole('button', { name: 'Add', exact: true })
   await expect(add).toBeDisabled()
   await page.getByLabel('I own this host or am authorized to test it').check()
   await add.click()
-  await expect(page.getByRole('listitem').getByText(origin, { exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: origin, exact: true })).toBeVisible()
 })
 
 test('testing a target shows its HTTP status and removing it clears the list', async ({ page }) => {
-  await page.getByLabel('Target', { exact: true }).fill(origin)
-  await page.getByLabel('I own this host or am authorized to test it').check()
-  await page.getByRole('button', { name: 'Add' }).click()
+  await addTarget(page, origin)
   await page.getByRole('button', { name: `Test ${origin}` }).click()
   await expect(page.getByText(`HTTP 200 in`)).toBeVisible()
   await page.getByRole('button', { name: `Remove ${origin}` }).click()

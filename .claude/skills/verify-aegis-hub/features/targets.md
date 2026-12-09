@@ -10,8 +10,8 @@ Targets lets a user register a URL or host they own, test that the app can reach
 
 ## How to get to it (user POV)
 
-- In the Targets card, pick URL or Host, type the value into the `Target` input, check `I own this host or am authorized to test it`, and choose `Add`.
-- Choose `Test` or `Remove` on a row.
+- Open `Targets` in the sidebar and choose `Add target`. In the dialog, pick URL or Host, type the value into the `Target` input, check `I own this host or am authorized to test it`, and choose `Add`.
+- Each target is a table row. Choose `Test`, `Scan`, or the trash button on a row.
 
 ## Driving it with scripts/app.ts
 
@@ -20,7 +20,8 @@ Preconditions:
 - `node scripts/app.ts doctor` passes.
 - A local HTTP server you started is listening, for example `node -e "require('http').createServer((q,s)=>s.end('ok')).listen(8765,'127.0.0.1')" &`.
 
-- **Add.** Run `node scripts/app.ts fill 'role=textbox[name="Target"]' 'http://127.0.0.1:8765/'`, `node scripts/app.ts click 'role=checkbox'`, then `node scripts/app.ts click 'role=button[name="Add"]'`. Output of `text` contains `http://127.0.0.1:8765/`.
+- **Open the page.** Choose a page in the left sidebar with `node scripts/app.ts click '[data-sidebar="menu-button"]:has-text("Targets")'`.
+- **Add.** Run `node scripts/app.ts click 'role=button[name="Add target"]'`, then `node scripts/app.ts fill 'role=textbox[name="Target"]' 'http://127.0.0.1:8765/'`, `node scripts/app.ts click 'role=checkbox'`, then `node scripts/app.ts click 'role=button[name="Add"s]'`. Output of `text` contains `http://127.0.0.1:8765/`.
 - **Test.** Run `node scripts/app.ts click 'role=button[name="Test http://127.0.0.1:8765/"]'` and `node scripts/app.ts wait 'text=HTTP 200 in'`.
 - **Remove.** Run `node scripts/app.ts click 'role=button[name="Remove http://127.0.0.1:8765/"]'`. Output of `text` no longer contains the URL.
 - **Proof.** Run `node scripts/app.ts shot` and open the file with the Read tool.

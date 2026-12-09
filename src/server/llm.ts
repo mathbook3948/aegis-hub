@@ -89,7 +89,7 @@ async function apiKeyFor(db: AegisDb, secrets: Secrets, provider: string): Promi
   }
   const fromEnv = getEnvApiKey(provider)
   if (fromEnv) return fromEnv
-  throw new LlmNotConfiguredError(`no API key for ${provider}: enter it in the Model card`)
+  throw new LlmNotConfiguredError(`no API key for ${provider}: enter it on the Model page`)
 }
 
 function pickModel(models: Model<string>[], saved: string | undefined): Model<string> | undefined {
