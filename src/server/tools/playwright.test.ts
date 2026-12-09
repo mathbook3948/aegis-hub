@@ -73,6 +73,19 @@ describe('playwright', () => {
     expect(g.requestsUsed).toBe(1)
   })
 
+  test('a ticket still waiting when the page call ends is refused and costs nothing', async () => {
+    const g = guard(50, 1, { now: () => Date.now(), sleep: (ms, signal) => realSleep(ms, signal) })
+    let late: Promise<string | null> = Promise.resolve(null)
+    const page: Browse = async (job, ticket) => {
+      await ticket()
+      late = ticket()
+      return { ...(await fakePage(0)(job, ticket)), requests: 1 }
+    }
+    await playwright({ url: 'https://app.example.com/' }, g, page)
+    expect(await late).toBe('the page call is over')
+    expect(g.requestsUsed).toBe(1)
+  })
+
   test('refuses too many actions and empty selectors', async () => {
     const many = Array.from({ length: MAX_ACTIONS + 1 }, () => ({ type: 'click' as const, selector: 'a' }))
     await expect(playwright({ url: 'https://app.example.com/', actions: many }, guard(), fakePage(1))).rejects.toThrow(

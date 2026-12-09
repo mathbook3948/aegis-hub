@@ -46,7 +46,10 @@ export async function startHostProxy(host: string): Promise<HostProxy> {
         port: url.port || 80,
         method: req.method,
         path: url.pathname + url.search,
-        headers: endToEnd(req.headers)
+        headers: {
+          ...endToEnd(req.headers),
+          ...(req.headers['transfer-encoding'] ? { 'transfer-encoding': 'chunked' } : {})
+        }
       },
       (answer) => {
         res.writeHead(answer.statusCode ?? 502, endToEnd(answer.headers))
@@ -54,9 +57,10 @@ export async function startHostProxy(host: string): Promise<HostProxy> {
       }
     )
     upstream.on('error', () => {
-      if (!res.headersSent) res.writeHead(502)
-      res.end()
+      if (res.headersSent) res.destroy()
+      else res.writeHead(502).end()
     })
+    res.on('close', () => upstream.destroy())
     req.pipe(upstream)
   })
 

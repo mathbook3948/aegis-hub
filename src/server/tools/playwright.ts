@@ -38,16 +38,18 @@ export async function playwright(
   const timeoutMs = Math.min(Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1000), MAX_TIMEOUT_MS)
   const deadline = Date.now() + timeoutMs
   let budgetExhausted = false
+  const done = new AbortController()
   const ticket: Ticket = async () => {
     const wait = AbortSignal.timeout(Math.max(1, deadline - Date.now()))
     try {
-      await guard.acquire(signal ? AbortSignal.any([signal, wait]) : wait)
+      await guard.acquire(AbortSignal.any([done.signal, wait, ...(signal ? [signal] : [])]))
       return null
     } catch (error) {
       if (error instanceof BudgetExhaustedError) {
         budgetExhausted = true
         return error.message
       }
+      if (done.signal.aborted) return 'the page call is over'
       if (wait.aborted) return 'the rate limit would hold this request past the page deadline'
       throw error
     }
@@ -70,6 +72,7 @@ export async function playwright(
     const blocked = [...result.blocked, ...proxy.refused.map((r) => `${r}: refused by the proxy`)]
     return { ...result, blocked, budgetExhausted }
   } finally {
+    done.abort()
     await proxy.close()
   }
 }

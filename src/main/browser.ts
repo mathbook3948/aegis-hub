@@ -63,6 +63,7 @@ export class Browser {
 
   cancelGeneration(generation: number): void {
     for (const [key, stop] of this.running) if (key.startsWith(`${generation}:`)) stop('the server stopped')
+    for (const key of this.cancelled) if (key.startsWith(`${generation}:`)) this.cancelled.delete(key)
   }
 
   private async take(job: BrowseJob): Promise<Session> {
@@ -182,7 +183,7 @@ export class Browser {
       snapshot = toSnapshot(await run(isolated(SNAPSHOT_SCRIPT)))
     } catch (e) {
       error = clip(e instanceof Error ? e.message : String(e))
-      if (e instanceof Stopped && !contents.isDestroyed() && e.message !== 'cancelled') {
+      if (e instanceof Stopped && !contents.isDestroyed() && e.message.startsWith('the page did not finish')) {
         snapshot = toSnapshot(await withTimeout(isolated(SNAPSHOT_SCRIPT), SNAPSHOT_GRACE_MS).catch(() => null))
       }
     } finally {
@@ -193,7 +194,7 @@ export class Browser {
         this.tickets.delete(ticketKey)
       }
       snapshot.finalUrl ||= clip(contents.isDestroyed() ? job.url : contents.getURL(), 2000)
-      win.destroy()
+      if (!win.isDestroyed()) win.destroy()
       await this.release(ses)
     }
     return { ...snapshot, status, console: consoleLines, requests: used, blocked, actionErrors, error }
