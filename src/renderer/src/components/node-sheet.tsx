@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback } from 'react'
-import type { EdgeRel, IntentOutcome, ScanAttempt, ScanDetail, ScanNode } from '@shared/api'
+import type { AppMessage, EdgeRel, ScanAttempt, ScanDetail, ScanNode } from '@shared/api'
 import { isAppMessage } from '@shared/i18n/messages'
 import { ErrorText, useNodeTitle } from '@renderer/components/page'
 import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-graph'
@@ -7,16 +7,20 @@ import { Badge } from '@renderer/components/ui/badge'
 import { Separator } from '@renderer/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@renderer/components/ui/sheet'
 import { useI18n } from '@renderer/i18n'
-import { useQuery } from '@renderer/lib/hooks'
+import { usePolling, useQuery } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
+
+const ATTEMPT_POLL_MS = 2000
 
 export function NodeSheet({
   detail,
+  active,
   nodeId,
   onSelect,
   onClose
 }: {
   detail: ScanDetail
+  active: boolean
   nodeId: number | null
   onSelect: (id: number) => void
   onClose: () => void
@@ -25,27 +29,30 @@ export function NodeSheet({
   return (
     <Sheet open={node !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-        {node && <NodeBody detail={detail} node={node} onSelect={onSelect} />}
+        {node && <NodeBody key={node.id} detail={detail} active={active} node={node} onSelect={onSelect} />}
       </SheetContent>
     </Sheet>
   )
 }
 
-function NodeBody({ detail, node, onSelect }: { detail: ScanDetail; node: ScanNode; onSelect: (id: number) => void }) {
+function NodeBody({
+  detail,
+  active,
+  node,
+  onSelect
+}: {
+  detail: ScanDetail
+  active: boolean
+  node: ScanNode
+  onSelect: (id: number) => void
+}) {
   const { t, time, say } = useI18n()
   const title = useNodeTitle()
   const Icon = KIND_ICON[node.kind]
   const byId = new Map(detail.nodes.map((n) => [n.id, n]))
   const from = detail.edges.filter((e) => e.dstId === node.id).map((e) => ({ rel: e.rel, node: byId.get(e.srcId) }))
   const to = detail.edges.filter((e) => e.srcId === node.id).map((e) => ({ rel: e.rel, node: byId.get(e.dstId) }))
-  const outcome = node.payload.outcome as IntentOutcome | undefined
-  const outcomeText = outcome
-    ? outcome.kind === 'finished'
-      ? outcome.summary
-      : isAppMessage(outcome.reason)
-        ? say(outcome.reason)
-        : ''
-    : ''
+  const outcomeText = describeOutcome(node.payload.outcome, say)
 
   return (
     <>
@@ -77,7 +84,7 @@ function NodeBody({ detail, node, onSelect }: { detail: ScanDetail; node: ScanNo
         {node.kind === 'intent' && (
           <>
             <Separator />
-            <Attempts scanId={detail.scan.id} nodeId={node.id} />
+            <Attempts scanId={detail.scan.id} nodeId={node.id} active={active && node.state === 'running'} />
           </>
         )}
       </div>
@@ -128,10 +135,11 @@ function Links({
   )
 }
 
-function Attempts({ scanId, nodeId }: { scanId: number; nodeId: number }) {
+function Attempts({ scanId, nodeId, active }: { scanId: number; nodeId: number; active: boolean }) {
   const { t } = useI18n()
   const load = useCallback(() => server.call('scan.attempts', { scanId, nodeId }), [scanId, nodeId])
   const attempts = useQuery(load, 'scan.updated')
+  usePolling(attempts.reload, active, ATTEMPT_POLL_MS)
   const list = attempts.data ?? []
   return (
     <Section title={`${t.scans.attempts} (${list.length})`}>
@@ -188,4 +196,12 @@ function summarize(request: unknown): string {
   const r = request as Record<string, unknown>
   const head = [r.method, r.url ?? r.host ?? r.target].filter((v) => typeof v === 'string' || typeof v === 'number')
   return head.length > 0 ? head.join(' ') : JSON.stringify(request)
+}
+
+function describeOutcome(value: unknown, say: (m: AppMessage) => string): string {
+  if (typeof value !== 'object' || value === null) return ''
+  const outcome = value as { kind?: unknown; summary?: unknown; reason?: unknown }
+  if (outcome.kind === 'finished' && typeof outcome.summary === 'string') return outcome.summary
+  if (outcome.kind === 'stopped' && isAppMessage(outcome.reason)) return say(outcome.reason)
+  return ''
 }

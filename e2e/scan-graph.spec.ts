@@ -73,6 +73,12 @@ test('a scan shows its nodes as a graph and a node opens its details and tool ca
 
       await sheet.getByRole('button', { name: /Server header reveals nginx/ }).click()
       await expect(sheet.getByRole('heading', { name: 'Server header reveals nginx' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(sheet).toHaveCount(0)
+
+      await graph.getByRole('button', { name: /^Goal:/ }).focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('dialog').getByText('Leads to')).toBeVisible()
     } finally {
       await app.close()
     }

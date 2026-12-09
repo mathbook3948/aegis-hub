@@ -40,3 +40,23 @@ export function useQuery<T>(load: () => Promise<T>, refreshOn?: EventName): Quer
 
   return { data, error, reload }
 }
+
+export function usePolling(reload: () => Promise<void>, active: boolean, everyMs: number): void {
+  useEffect(() => {
+    if (!active) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let stopped = false
+    const tick = () => {
+      timer = setTimeout(() => {
+        void reload().finally(() => {
+          if (!stopped) tick()
+        })
+      }, everyMs)
+    }
+    tick()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [reload, active, everyMs])
+}

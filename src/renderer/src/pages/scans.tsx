@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ArrowLeft, Bug, Download, Lightbulb, ListTree, Play, Radar, Square } from 'lucide-react'
 import type { ScanDetail, ScanNode, ScanStatus } from '@shared/api'
 import {
@@ -22,7 +22,7 @@ import { Button } from '@renderer/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
 import { type Locale, useI18n } from '@renderer/i18n'
 import { loadScans, loadTargets } from '@renderer/lib/data'
-import { useQuery } from '@renderer/lib/hooks'
+import { usePolling, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
 
@@ -166,12 +166,7 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
   const { locale } = useI18n()
   const scan = detail.data?.scan
   const active = scan !== undefined && isActive(scan.status)
-  const { reload } = detail
-  useEffect(() => {
-    if (!active) return
-    const timer = setInterval(() => void reload(), POLL_MS)
-    return () => clearInterval(timer)
-  }, [active, reload])
+  usePolling(detail.reload, active, POLL_MS)
   const count = (kind: ScanNode['kind']) => detail.data?.nodes.filter((n) => n.kind === kind).length ?? 0
 
   return (
@@ -247,7 +242,13 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
               <NodeTable detail={detail.data} onSelect={setSelected} />
             )}
           </Panel>
-          <NodeSheet detail={detail.data} nodeId={selected} onSelect={setSelected} onClose={() => setSelected(null)} />
+          <NodeSheet
+            detail={detail.data}
+            active={active}
+            nodeId={selected}
+            onSelect={setSelected}
+            onClose={() => setSelected(null)}
+          />
         </>
       )}
     </>

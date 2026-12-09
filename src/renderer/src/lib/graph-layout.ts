@@ -34,7 +34,9 @@ export function layoutGraph(ids: number[], edges: LayoutEdge[]): Map<number, Poi
   const layers: number[][] = []
   for (const id of [...ids].sort((a, b) => a - b)) {
     const d = depth.get(id) ?? 0
-    layers[d] = [...(layers[d] ?? []), id]
+    const layer = layers[d] ?? []
+    layer.push(id)
+    layers[d] = layer
   }
 
   const row = new Map<number, number>()

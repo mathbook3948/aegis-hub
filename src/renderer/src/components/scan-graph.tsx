@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { type FocusEvent, useMemo } from 'react'
 import {
   Background,
   Controls,
@@ -10,7 +10,8 @@ import {
   type NodeProps,
   Panel as FlowPanel,
   Position,
-  ReactFlow
+  ReactFlow,
+  useReactFlow
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { Bug, Goal, type LucideIcon, Lightbulb, ListTree } from 'lucide-react'
@@ -64,7 +65,7 @@ export function ScanGraph({
   const { t } = useI18n()
   const title = useNodeTitle()
 
-  const nodes = useMemo<CardNode[]>(() => {
+  const laidOut = useMemo<CardNode[]>(() => {
     const at = layoutGraph(
       detail.nodes.map((n) => n.id),
       detail.edges
@@ -73,10 +74,14 @@ export function ScanGraph({
       id: String(node.id),
       type: 'scan',
       position: at.get(node.id) ?? { x: 0, y: 0 },
-      selected: node.id === selectedId,
       data: { node, title: title(node) }
     }))
-  }, [detail, selectedId, title])
+  }, [detail, title])
+
+  const nodes = useMemo(
+    () => laidOut.map((n) => (n.data.node.id === selectedId ? { ...n, selected: true } : n)),
+    [laidOut, selectedId]
+  )
 
   const edges = useMemo<Edge[]>(() => {
     const running = new Set(detail.nodes.filter((n) => n.state === 'running').map((n) => n.id))
@@ -123,15 +128,28 @@ export function ScanGraph({
   )
 }
 
-function NodeCard({ data, selected }: NodeProps<CardNode>) {
+function NodeCard({ data, selected, positionAbsoluteX, positionAbsoluteY, width, height }: NodeProps<CardNode>) {
   const { t } = useI18n()
+  const flow = useReactFlow()
   const { node, title } = data
+  const reveal = (event: FocusEvent<HTMLButtonElement>) => {
+    if (!event.currentTarget.matches(':focus-visible')) return
+    const container = event.currentTarget.closest('.react-flow')
+    if (container) {
+      container.scrollTop = 0
+      container.scrollLeft = 0
+    }
+    void flow.setCenter(positionAbsoluteX + (width ?? 0) / 2, positionAbsoluteY + (height ?? 0) / 2, {
+      zoom: flow.getZoom()
+    })
+  }
   const Icon = KIND_ICON[node.kind]
   return (
     <>
       <Handle type="target" position={Position.Left} className="!opacity-0" isConnectable={false} />
       <button
         type="button"
+        onFocus={reveal}
         aria-label={t.scans.nodeLabel(t.nodeKind[node.kind], title)}
         className={cn(
           'flex w-60 cursor-pointer flex-col gap-2 rounded-lg border bg-card p-3 text-left text-card-foreground shadow-sm transition-shadow hover:shadow-md',
