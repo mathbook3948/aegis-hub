@@ -4,6 +4,8 @@ import type { Fetch } from '../tools/curl'
 import { curl } from '../tools/curl'
 import { COMMON_PORTS, MAX_PORTS, nmap, type PortProbe } from '../tools/nmap'
 import { sslscan, type TlsProbe } from '../tools/sslscan'
+import { MAX_ACTIONS, playwright } from '../tools/playwright'
+import type { Browse } from '../browser'
 import { BudgetExhaustedError, type Guard } from '../guard/guard'
 import type { ScanStore } from './store'
 
@@ -15,6 +17,7 @@ export interface WorkerContext {
   fetchImpl?: Fetch
   portProbe?: PortProbe
   tlsProbe?: TlsProbe
+  browse?: Browse
   onBudgetExhausted(): void
 }
 
@@ -62,6 +65,19 @@ const nmapParams = Type.Object({
 
 const sslscanParams = Type.Object({
   port: Type.Optional(Type.Integer({ minimum: 1, maximum: 65_535, description: 'TLS port. Defaults to 443.' }))
+})
+
+const playwrightParams = Type.Object({
+  url: Type.String({ description: 'Absolute http or https URL on the registered target host.' }),
+  actions: Type.Optional(
+    Type.Array(
+      Type.Union([
+        Type.Object({ type: Type.Literal('click'), selector: Type.String() }),
+        Type.Object({ type: Type.Literal('fill'), selector: Type.String(), value: Type.String() })
+      ]),
+      { maxItems: MAX_ACTIONS, description: 'CSS selector actions run in order after the page loads.' }
+    )
+  )
 })
 
 const finishParams = Type.Object({
@@ -183,6 +199,27 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     }
   }
 
+  const playwrightTool: AgentTool<typeof playwrightParams> = {
+    name: 'playwright',
+    label: 'playwright',
+    description:
+      'Open a page of the registered target host in a headless browser, optionally click or fill elements, and return the rendered text, links, forms, console messages and the requests the page tried. Requests to other hosts are blocked. Every request the page makes spends the scan budget.',
+    parameters: playwrightParams,
+    executionMode: 'sequential',
+    execute: async (_id, params, signal) => {
+      const browse = ctx.browse
+      if (!browse) throw new Error('the browser is not available')
+      const result = await recorded(
+        'playwright',
+        params,
+        signal,
+        async () => exhausted(await playwright(params, ctx.guard, browse, signal)),
+        (r) => `${r.status ?? '-'} ${r.finalUrl}\n${r.error ?? ''}\n${r.text.slice(0, 1500)}`
+      )
+      return { content: [{ type: 'text', text: JSON.stringify(result) }], details: { status: result.status } }
+    }
+  }
+
   const factTool: AgentTool<typeof factParams> = {
     name: 'add_fact',
     label: 'Add fact',
@@ -236,5 +273,5 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     }
   }
 
-  return [curlTool, nmapTool, sslscanTool, factTool, findingTool, finishTool] as AgentTool[]
+  return [curlTool, nmapTool, sslscanTool, playwrightTool, factTool, findingTool, finishTool] as AgentTool[]
 }

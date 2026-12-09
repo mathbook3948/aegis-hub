@@ -22,7 +22,7 @@ export interface RpcEvent {
 export type ServerMessage = RpcResponse | RpcEvent
 export type ClientMessage = RpcRequest
 
-export type ControlMessage = { type: 'connect'; clientId: number } | { type: 'shutdown' } | SecretReply
+export type ControlMessage = { type: 'connect'; clientId: number } | { type: 'shutdown' } | SecretReply | BrowseReply
 
 export type KeyStorage = 'os' | 'basic' | 'unavailable'
 
@@ -35,3 +35,40 @@ export type SecretReply =
   | { type: 'secret'; id: number; ok: false; error: string }
 
 export const SERVER_FATAL_EXIT_CODE = 78
+
+export type BrowseAction = { type: 'click'; selector: string } | { type: 'fill'; selector: string; value: string }
+
+export interface BrowseJob {
+  host: string
+  url: string
+  actions: BrowseAction[]
+  maxRequests: number
+  allowWriteMethods: boolean
+  timeoutMs: number
+}
+
+export interface BrowseForm {
+  action: string
+  method: string
+  fields: { name: string; type: string }[]
+}
+
+export interface BrowseResult {
+  finalUrl: string
+  status: number | null
+  title: string
+  text: string
+  links: string[]
+  forms: BrowseForm[]
+  console: string[]
+  requests: number
+  blocked: string[]
+  actionErrors: string[]
+  error: string | null
+}
+
+export type BrowseRequest = { type: 'browse'; id: number; job: BrowseJob } | { type: 'browse-cancel'; id: number }
+
+export type BrowseReply =
+  | { type: 'browse'; id: number; ok: true; result: BrowseResult }
+  | { type: 'browse'; id: number; ok: false; error: string }

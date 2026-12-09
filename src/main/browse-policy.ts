@@ -1,0 +1,44 @@
+import type { BrowseAction, BrowseJob } from '@shared/protocol'
+
+const LOCAL_SCHEMES = new Set(['data:', 'blob:', 'about:'])
+const WEB_SCHEMES = new Set(['http:', 'https:'])
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'POST'])
+
+export type RequestVerdict = { allow: true; counted: boolean } | { allow: false; reason: string }
+
+export function judgeRequest(rawUrl: string, method: string, job: BrowseJob, used: number): RequestVerdict {
+  let url: URL
+  try {
+    url = new URL(rawUrl)
+  } catch {
+    return { allow: false, reason: 'invalid url' }
+  }
+  if (LOCAL_SCHEMES.has(url.protocol)) return { allow: true, counted: false }
+  if (!WEB_SCHEMES.has(url.protocol)) return { allow: false, reason: `${url.protocol} is not allowed` }
+  if (url.username || url.password) return { allow: false, reason: 'credentials in the url' }
+  if (url.hostname !== job.host) return { allow: false, reason: `other host ${url.hostname}` }
+  const verb = method.toUpperCase()
+  if (!READ_METHODS.has(verb) && !job.allowWriteMethods) return { allow: false, reason: `${verb} is not enabled` }
+  if (used >= job.maxRequests) return { allow: false, reason: 'request budget for this page is used up' }
+  return { allow: true, counted: true }
+}
+
+export function actionScript(action: BrowseAction): string {
+  const selector = JSON.stringify(action.selector)
+  if (action.type === 'click') {
+    return `(() => { const el = document.querySelector(${selector}); if (!el) return 'no element matches ' + ${selector}; el.click(); return null })()`
+  }
+  const value = JSON.stringify(action.value)
+  return `(() => { const el = document.querySelector(${selector}); if (!el) return 'no element matches ' + ${selector}; el.focus(); el.value = ${value}; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return null })()`
+}
+
+export const SNAPSHOT_SCRIPT = `(() => {
+  const text = (document.body ? document.body.innerText : '').slice(0, 6000)
+  const links = [...new Set([...document.querySelectorAll('a[href]')].map((a) => a.href))].slice(0, 60)
+  const forms = [...document.forms].slice(0, 20).map((f) => ({
+    action: f.action,
+    method: (f.getAttribute('method') || 'get').toLowerCase(),
+    fields: [...f.elements].filter((e) => e.name).slice(0, 30).map((e) => ({ name: e.name, type: e.type || e.tagName.toLowerCase() }))
+  }))
+  return { title: document.title, finalUrl: location.href, text, links, forms }
+})()`

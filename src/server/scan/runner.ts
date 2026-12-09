@@ -7,6 +7,7 @@ import { guardPolicy } from '../targets'
 import type { Fetch } from '../tools/curl'
 import type { PortProbe } from '../tools/nmap'
 import type { TlsProbe } from '../tools/sslscan'
+import type { Browse } from '../browser'
 import { runPlanner } from './planner'
 import { ScanStore } from './store'
 import { runWorker, type WorkerResult } from './worker'
@@ -17,6 +18,7 @@ export interface ScanRunnerOptions {
   fetchImpl?: Fetch
   portProbe?: PortProbe
   tlsProbe?: TlsProbe
+  browse?: Browse
   concurrency?: number
   maxIntents?: number
   maxTurns?: number
@@ -181,6 +183,7 @@ export class ScanRunner {
           fetchImpl: this.options.fetchImpl,
           portProbe: this.options.portProbe,
           tlsProbe: this.options.tlsProbe,
+          browse: this.options.browse,
           onBudgetExhausted: () => controller.abort('the request budget is used up')
         }
       })
