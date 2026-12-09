@@ -1,5 +1,5 @@
 CREATE TABLE llm_connection (
-  id             INTEGER PRIMARY KEY,
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
   name           TEXT NOT NULL,
   provider       TEXT NOT NULL,
   model          TEXT NOT NULL DEFAULT '',
@@ -33,10 +33,12 @@ SELECT
 FROM setting p
 WHERE p.key = 'llm.provider';
 
-INSERT INTO llm_connection (name, provider, api_key, key_hint)
+INSERT INTO llm_connection (name, provider, model, base_url, api_key, key_hint)
 SELECT
   substr(k.key, 9),
   substr(k.key, 9),
+  CASE WHEN substr(k.key, 9) = 'openai-compatible' THEN COALESCE((SELECT value FROM setting WHERE key = 'llm.custom.model'), '') ELSE '' END,
+  CASE WHEN substr(k.key, 9) = 'openai-compatible' THEN COALESCE((SELECT value FROM setting WHERE key = 'llm.custom.baseUrl'), '') ELSE '' END,
   k.value,
   (SELECT value FROM setting WHERE key = 'llm.keyhint.' || substr(k.key, 9))
 FROM setting k

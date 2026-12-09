@@ -34,6 +34,7 @@ const PREFERRED_MODELS: Record<string, string> = {
   xai: 'grok-4.3',
   deepseek: 'deepseek-v4-pro'
 }
+const ENV_FALLBACK = ['anthropic', 'openai', 'google']
 const TEST_TIMEOUT_MS = 30_000
 const MODELS_TIMEOUT_MS = 10_000
 const MAX_LISTED_MODELS = 1000
@@ -91,7 +92,7 @@ export async function saveConnection(db: AegisDb, secrets: Secrets, draft: LlmCo
   const existing = draft.id === undefined ? undefined : row(db, draft.id)
   const key = draft.apiKey?.trim() ? await encryptKey(secrets, draft.apiKey) : null
   if (existing) {
-    const providerChanged = existing.provider !== clean.provider
+    const providerChanged = !keyApplies(existing, clean.provider, clean.baseUrl)
     db.prepare(
       `UPDATE llm_connection SET name = ?, provider = ?, model = ?, base_url = ?, temperature = ?, max_tokens = ?, context_window = ?,
        api_key = CASE WHEN ? IS NOT NULL THEN ? WHEN ? THEN NULL ELSE api_key END,
@@ -177,7 +178,7 @@ export async function listModels(
   const baseUrl = parseBaseUrl(query.baseUrl ?? '')
   const saved = query.connectionId === undefined ? undefined : row(db, query.connectionId)
   const typed = query.apiKey?.trim()
-  const key = typed || (saved?.provider === CUSTOM_PROVIDER ? await decryptKey(db, secrets, saved) : undefined)
+  const key = typed || (keyApplies(saved, query.provider, baseUrl) ? await decryptKey(db, secrets, saved) : undefined)
   let response: Response
   try {
     response = await fetchImpl(`${baseUrl}/models`, {
@@ -189,10 +190,33 @@ export async function listModels(
     throw new LlmNotConfiguredError(message('llm.models_failed', { detail: describe(error) }))
   }
   if (!response.ok) throw new LlmNotConfiguredError(message('llm.models_failed', { detail: `HTTP ${response.status}` }))
-  const text = await response.text()
-  if (text.length > MAX_MODELS_BYTES)
-    throw new LlmNotConfiguredError(message('llm.models_failed', { detail: 'too large' }))
-  return parseModelList(text)
+  return parseModelList(await readCapped(response, MAX_MODELS_BYTES))
+}
+
+async function readCapped(response: Response, limit: number): Promise<string> {
+  const declared = Number(response.headers.get('content-length'))
+  const tooLarge = () => new LlmNotConfiguredError(message('llm.models_failed', { detail: 'too large' }))
+  if (Number.isFinite(declared) && declared > limit) throw tooLarge()
+  if (!response.body) return ''
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > limit) {
+        await reader.cancel()
+        throw tooLarge()
+      }
+      chunks.push(value)
+    }
+  } catch (error) {
+    if (error instanceof AppError) throw error
+    throw new LlmNotConfiguredError(message('llm.models_failed', { detail: describe(error) }))
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks))
 }
 
 export function parseModelList(text: string): LlmModelInfo[] {
@@ -230,7 +254,7 @@ export async function testConnection(db: AegisDb, secrets: Secrets, draft: LlmCo
     const answer = await completeSimple(
       resolved.model,
       { messages: [{ role: 'user', content: 'Reply with the single word OK.', timestamp: Date.now() }] },
-      { apiKey: resolved.apiKey, maxTokens: 16, signal: AbortSignal.timeout(TEST_TIMEOUT_MS) }
+      { ...callOptions(resolved), maxTokens: 16 }
     )
     if (answer.stopReason === 'error' || answer.stopReason === 'aborted') {
       throw new LlmNotConfiguredError(message('llm.check_failed', { detail: answer.errorMessage ?? answer.stopReason }))
@@ -256,7 +280,7 @@ export async function testConnection(db: AegisDb, secrets: Secrets, draft: LlmCo
           }
         ]
       },
-      { apiKey: resolved.apiKey, maxTokens: 256, signal: AbortSignal.timeout(TEST_TIMEOUT_MS) }
+      { ...callOptions(resolved), maxTokens: 256 }
     )
     if (answer.stopReason === 'error' || answer.stopReason === 'aborted') {
       throw new LlmNotConfiguredError(message('llm.check_failed', { detail: answer.errorMessage ?? answer.stopReason }))
@@ -268,9 +292,23 @@ export async function testConnection(db: AegisDb, secrets: Secrets, draft: LlmCo
   return { reply, tools }
 }
 
+function callOptions(llm: ResolvedLlm) {
+  return {
+    apiKey: llm.apiKey,
+    signal: AbortSignal.timeout(TEST_TIMEOUT_MS),
+    ...(llm.temperature === undefined ? {} : { temperature: llm.temperature })
+  }
+}
+
 export async function resolveScanModels(db: AegisDb, secrets: Secrets): Promise<ScanModels> {
   const roles = readRoles(db)
   const fallback = rows(db)[0]?.id ?? null
+  if (fallback === null) {
+    const provider = ENV_FALLBACK.find((p) => getEnvApiKey(p))
+    if (!provider) throw new LlmNotConfiguredError(message('llm.no_connection'))
+    const llm = { model: baseModel(provider, '', ''), apiKey: getEnvApiKey(provider) ?? '' }
+    return { planner: llm, worker: llm }
+  }
   const pick = (role: LlmRole) => {
     const other = role === 'planner' ? 'worker' : 'planner'
     const id = roles[role] ?? roles[other] ?? fallback
@@ -304,7 +342,7 @@ async function draftLlm(db: AegisDb, secrets: Secrets, draft: LlmConnectionDraft
   const clean = parseDraft(draft)
   const saved = draft.id === undefined ? undefined : row(db, draft.id)
   const typed = draft.apiKey?.trim()
-  const fromSaved = saved && saved.provider === clean.provider ? await decryptKey(db, secrets, saved) : undefined
+  const fromSaved = keyApplies(saved, clean.provider, clean.baseUrl) ? await decryptKey(db, secrets, saved) : undefined
   const apiKey = typed || fromSaved || envKey(clean.provider)
   if (!apiKey) throw new LlmNotConfiguredError(message('llm.no_key', { provider: clean.provider }))
   const base = baseModel(clean.provider, clean.model, clean.baseUrl)
@@ -314,7 +352,8 @@ async function draftLlm(db: AegisDb, secrets: Secrets, draft: LlmConnectionDraft
       contextWindow: clean.contextWindow ?? base.contextWindow,
       maxTokens: clean.maxTokens ?? base.maxTokens
     },
-    apiKey
+    apiKey,
+    ...(clean.temperature === null ? {} : { temperature: clean.temperature })
   }
 }
 
@@ -372,6 +411,11 @@ function parseNumber(value: number | null, field: keyof typeof LIMITS, integer: 
     throw new LlmNotConfiguredError(message('llm.bad_number', { field, min, max }))
   }
   return integer ? Math.round(value) : value
+}
+
+function keyApplies(saved: ConnectionRow | undefined, provider: string, baseUrl: string): saved is ConnectionRow {
+  if (!saved || saved.provider !== provider) return false
+  return provider !== CUSTOM_PROVIDER || saved.base_url === baseUrl
 }
 
 async function encryptKey(secrets: Secrets, raw: string): Promise<{ cipher: string; hint: string | null }> {

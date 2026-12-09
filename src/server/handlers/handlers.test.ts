@@ -134,7 +134,17 @@ describe('llm connections', () => {
     const h = handlers(undefined, fakeSecrets(), db)
     expect(await h['llm.overview']()).toMatchObject({ connections: [], roles: { planner: null, worker: null } })
     expect((await h['llm.overview']()).providers).toContain('openai-compatible')
-    await expect(resolveScanModels(db, fakeSecrets())).rejects.toThrow(/No model connection/)
+    const saved = {
+      ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
+      OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+      GEMINI_API_KEY: process.env.GEMINI_API_KEY
+    }
+    for (const k of Object.keys(saved)) delete process.env[k]
+    try {
+      await expect(resolveScanModels(db, fakeSecrets())).rejects.toThrow(/No model connection/)
+    } finally {
+      for (const [k, v] of Object.entries(saved)) if (v !== undefined) process.env[k] = v
+    }
   })
 
   test('the first connection takes both roles and keeps its key encrypted', async () => {
@@ -229,6 +239,48 @@ describe('llm connections', () => {
       ['b-model', 8192]
     ])
     expect(seen).toEqual([{ url: 'http://127.0.0.1:1234/v1/models', auth: 'Bearer sk-local' }])
+  })
+
+  test('never sends a saved key to a base URL it was not saved for', async () => {
+    const seen: (string | null)[] = []
+    const fake = (async (_url: string, init?: RequestInit) => {
+      seen.push(new Headers(init?.headers).get('authorization'))
+      return new Response(JSON.stringify({ data: [] }))
+    }) as typeof fetch
+    const h = handlers(fake)
+    const custom = draft({
+      provider: 'openai-compatible',
+      model: 'm',
+      baseUrl: 'https://llm.example.com/v1',
+      apiKey: 'sk-saved'
+    })
+    const id = (await h['llm.save'](custom)).connections[0]?.id ?? 0
+    await h['llm.models']({ provider: 'openai-compatible', baseUrl: 'https://llm.example.com/v1/', connectionId: id })
+    await h['llm.models']({ provider: 'openai-compatible', baseUrl: 'https://other.example.com/v1', connectionId: id })
+    expect(seen).toEqual(['Bearer sk-saved', null])
+    const moved = await h['llm.save']({ ...custom, id, apiKey: undefined, baseUrl: 'https://other.example.com/v1' })
+    expect(moved.connections[0]?.keySource).toBeNull()
+  })
+
+  test('refuses a model list that is too large', async () => {
+    const huge = (async () => new Response('x'.repeat(2_000_001))) as unknown as typeof fetch
+    await expect(
+      handlers(huge)['llm.models']({ provider: 'openai-compatible', baseUrl: 'http://127.0.0.1:1/v1' })
+    ).rejects.toThrow(/too large/)
+  })
+
+  test('without any connection a scan falls back to a provider key in the environment', async () => {
+    const db = openDatabase(':memory:')
+    handlers(undefined, fakeSecrets(), db)
+    const before = process.env.ANTHROPIC_API_KEY
+    process.env.ANTHROPIC_API_KEY = 'sk-env'
+    try {
+      const models = await resolveScanModels(db, fakeSecrets())
+      expect(models.planner).toMatchObject({ apiKey: 'sk-env', model: { provider: 'anthropic' } })
+    } finally {
+      if (before === undefined) delete process.env.ANTHROPIC_API_KEY
+      else process.env.ANTHROPIC_API_KEY = before
+    }
   })
 
   test('explains why the model list could not be loaded', async () => {

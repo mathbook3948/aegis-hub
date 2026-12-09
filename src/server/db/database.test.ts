@@ -28,7 +28,9 @@ afterEach(() => {
 })
 
 function tables(db: AegisDb): string[] {
-  const rows = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all()
+  const rows = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+    .all()
   return rows.map((row) => String((row as { name: string }).name))
 }
 
@@ -88,6 +90,7 @@ describe('openDatabase', () => {
     raw.exec('PRAGMA user_version = 4')
     const put = raw.prepare('INSERT INTO setting (key, value) VALUES (?, ?)')
     put.run('llm.provider', 'openai-compatible')
+    put.run('llm.model', 'ignored-for-custom')
     put.run('llm.custom.model', 'qwen')
     put.run('llm.custom.baseUrl', 'http://127.0.0.1:11434/v1')
     put.run('llm.key.openai-compatible', 'enc:local')
@@ -113,6 +116,24 @@ describe('openDatabase', () => {
       { role: 'worker', connection_id: 1 }
     ])
     expect(db.prepare("SELECT COUNT(*) AS n FROM setting WHERE key LIKE 'llm.%'").get()).toMatchObject({ n: 0 })
+  })
+
+  test('keeps a stored OpenAI-compatible setup that was not the active provider', () => {
+    const path = dbPath()
+    const raw = new DatabaseSync(path)
+    for (const migration of migrations.filter((m) => m.version < 5)) raw.exec(migration.sql)
+    raw.exec('PRAGMA user_version = 4')
+    const put = raw.prepare('INSERT INTO setting (key, value) VALUES (?, ?)')
+    put.run('llm.provider', 'anthropic')
+    put.run('llm.custom.model', 'qwen')
+    put.run('llm.custom.baseUrl', 'http://127.0.0.1:11434/v1')
+    put.run('llm.key.openai-compatible', 'enc:local')
+    raw.close()
+    const db = open(path)
+    expect(db.prepare('SELECT provider, model, base_url FROM llm_connection ORDER BY id').all()).toEqual([
+      { provider: 'anthropic', model: '', base_url: '' },
+      { provider: 'openai-compatible', model: 'qwen', base_url: 'http://127.0.0.1:11434/v1' }
+    ])
   })
 
   test('refuses a database written by a newer app version', () => {

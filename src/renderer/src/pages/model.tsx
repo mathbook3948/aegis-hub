@@ -70,8 +70,20 @@ export function ModelSettings() {
     }
   }
 
+  const forget = (id: number) =>
+    setTests((prev) => {
+      const { [id]: _gone, ...rest } = prev
+      return rest
+    })
+
   const remove = (connection: LlmConnection) =>
-    server.call('llm.remove', { id: connection.id }).then(apply).catch(setError)
+    server
+      .call('llm.remove', { id: connection.id })
+      .then((next) => {
+        forget(connection.id)
+        apply(next)
+      })
+      .catch(setError)
 
   const label = (id: string) => providerLabel(id, t.model.custom)
 
@@ -169,10 +181,17 @@ export function ModelSettings() {
           onSaved={(next, tested) => {
             apply(next)
             const id = editing?.connection?.id ?? next.connections.at(-1)?.id
-            if (tested && id !== undefined) setTests((prev) => ({ ...prev, [id]: { kind: 'done', result: tested } }))
+            if (id !== undefined) {
+              if (tested) setTests((prev) => ({ ...prev, [id]: { kind: 'done', result: tested } }))
+              else forget(id)
+            }
             setEditing(null)
           }}
-          onChanged={apply}
+          onChanged={(next) => {
+            const id = editing?.connection?.id
+            if (id !== undefined) forget(id)
+            apply(next)
+          }}
         />
       )}
     </>
@@ -344,7 +363,8 @@ function ConnectionForm({
   const [busy, setBusy] = useState(false)
   const [keyCleared, setKeyCleared] = useState(false)
   const custom = form.provider === CUSTOM_PROVIDER
-  const saved = connection && connection.provider === form.provider && !keyCleared ? connection : null
+  const sameHost = !custom || connection?.baseUrl === form.baseUrl.trim().replace(/\/+$/, '')
+  const saved = connection && connection.provider === form.provider && sameHost && !keyCleared ? connection : null
   const loadCatalog = useCallback(
     () => (custom ? Promise.resolve(null) : server.call('llm.models', { provider: form.provider })),
     [custom, form.provider]
@@ -374,6 +394,7 @@ function ConnectionForm({
 
   const update = (patch: Partial<Form>) => {
     setTest(null)
+    if (patch.provider !== undefined || patch.baseUrl !== undefined || patch.apiKey !== undefined) setFetched(null)
     setForm((prev) => ({ ...prev, ...patch }))
   }
 
@@ -426,6 +447,7 @@ function ConnectionForm({
     try {
       onChanged(await server.call('llm.clearKey', { id: connection.id }))
       setKeyCleared(true)
+      setTest(null)
     } catch (e) {
       setError(e)
     }
