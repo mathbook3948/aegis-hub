@@ -1,0 +1,207 @@
+import { type ReactNode, useCallback } from 'react'
+import type { AppMessage, EdgeRel, ScanAttempt, ScanDetail, ScanNode } from '@shared/api'
+import { isAppMessage } from '@shared/i18n/messages'
+import { ErrorText, useNodeTitle } from '@renderer/components/page'
+import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-graph'
+import { Badge } from '@renderer/components/ui/badge'
+import { Separator } from '@renderer/components/ui/separator'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@renderer/components/ui/sheet'
+import { useI18n } from '@renderer/i18n'
+import { usePolling, useQuery } from '@renderer/lib/hooks'
+import { server } from '@renderer/lib/server'
+
+const ATTEMPT_POLL_MS = 2000
+
+export function NodeSheet({
+  detail,
+  active,
+  nodeId,
+  onSelect,
+  onClose
+}: {
+  detail: ScanDetail
+  active: boolean
+  nodeId: number | null
+  onSelect: (id: number) => void
+  onClose: () => void
+}) {
+  const node = detail.nodes.find((n) => n.id === nodeId) ?? null
+  return (
+    <Sheet open={node !== null} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+        {node && <NodeBody key={node.id} detail={detail} active={active} node={node} onSelect={onSelect} />}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function NodeBody({
+  detail,
+  active,
+  node,
+  onSelect
+}: {
+  detail: ScanDetail
+  active: boolean
+  node: ScanNode
+  onSelect: (id: number) => void
+}) {
+  const { t, time, say } = useI18n()
+  const title = useNodeTitle()
+  const Icon = KIND_ICON[node.kind]
+  const byId = new Map(detail.nodes.map((n) => [n.id, n]))
+  const from = detail.edges.filter((e) => e.dstId === node.id).map((e) => ({ rel: e.rel, node: byId.get(e.srcId) }))
+  const to = detail.edges.filter((e) => e.srcId === node.id).map((e) => ({ rel: e.rel, node: byId.get(e.dstId) }))
+  const outcomeText = describeOutcome(node.payload.outcome, say)
+
+  return (
+    <>
+      <SheetHeader className="border-b">
+        <div className="flex items-center gap-2 text-muted-foreground text-xs">
+          <Icon className="size-4" style={{ color: KIND_COLOR[node.kind] }} />
+          {t.nodeKind[node.kind]}
+          <span className="tabular-nums">{t.scans.nodeId(node.id)}</span>
+          <NodeBadge node={node} />
+        </div>
+        <SheetTitle className="pr-6 text-base leading-snug">{title(node)}</SheetTitle>
+        <SheetDescription>
+          {t.scans.created} {time(node.createdAt)}
+        </SheetDescription>
+      </SheetHeader>
+      <div className="flex flex-col gap-5 px-4 pb-6">
+        {node.detail.trim() !== '' && (
+          <Section title={t.scans.nodeDescription}>
+            <p className="whitespace-pre-wrap break-words text-sm">{node.detail}</p>
+          </Section>
+        )}
+        {outcomeText !== '' && (
+          <Section title={t.scans.outcome}>
+            <p className="whitespace-pre-wrap break-words text-sm">{outcomeText}</p>
+          </Section>
+        )}
+        <Links title={t.scans.from} links={from} onSelect={onSelect} />
+        <Links title={t.scans.leadsTo} links={to} onSelect={onSelect} />
+        {node.kind === 'intent' && (
+          <>
+            <Separator />
+            <Attempts scanId={detail.scan.id} nodeId={node.id} active={active && node.state === 'running'} />
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h3 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+function Links({
+  title,
+  links,
+  onSelect
+}: {
+  title: string
+  links: { rel: EdgeRel; node: ScanNode | undefined }[]
+  onSelect: (id: number) => void
+}) {
+  const { t } = useI18n()
+  const label = useNodeTitle()
+  const shown = links.filter((l): l is { rel: EdgeRel; node: ScanNode } => l.node !== undefined)
+  if (shown.length === 0) return null
+  return (
+    <Section title={title}>
+      <ul className="flex flex-col gap-1">
+        {shown.map(({ rel, node }) => (
+          <li key={`${rel}-${node.id}`}>
+            <button
+              type="button"
+              onClick={() => onSelect(node.id)}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+            >
+              <Badge variant="outline">{t.scans.rel[rel]}</Badge>
+              <span className="min-w-0 flex-1 truncate">{label(node)}</span>
+              <NodeBadge node={node} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  )
+}
+
+function Attempts({ scanId, nodeId, active }: { scanId: number; nodeId: number; active: boolean }) {
+  const { t } = useI18n()
+  const load = useCallback(() => server.call('scan.attempts', { scanId, nodeId }), [scanId, nodeId])
+  const attempts = useQuery(load, 'scan.updated')
+  usePolling(attempts.reload, active, ATTEMPT_POLL_MS)
+  const list = attempts.data ?? []
+  return (
+    <Section title={`${t.scans.attempts} (${list.length})`}>
+      <ErrorText error={attempts.error} />
+      {attempts.data && list.length === 0 && <p className="text-muted-foreground text-sm">{t.scans.noAttempts}</p>}
+      <ol className="flex flex-col gap-2">
+        {list.map((a) => (
+          <AttemptItem key={a.id} attempt={a} />
+        ))}
+      </ol>
+    </Section>
+  )
+}
+
+function AttemptItem({ attempt }: { attempt: ScanAttempt }) {
+  const { t, time } = useI18n()
+  return (
+    <li className="rounded-md border">
+      <details>
+        <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm">
+          <Badge variant="secondary" className="font-mono">
+            {attempt.tool}
+          </Badge>
+          <span className="min-w-0 flex-1 truncate font-mono text-xs">{summarize(attempt.request)}</span>
+          {attempt.error !== null && <span className="text-destructive text-xs">{t.scans.error}</span>}
+          <span className="text-muted-foreground text-xs tabular-nums">{t.scans.duration(attempt.durationMs)}</span>
+        </summary>
+        <div className="flex flex-col gap-2 border-t px-3 py-2">
+          <span className="text-muted-foreground text-xs">{time(attempt.createdAt)}</span>
+          <Code label={t.scans.request} text={JSON.stringify(attempt.request, null, 2)} />
+          {attempt.error !== null && <Code label={t.scans.error} text={attempt.error} tone="danger" />}
+          {attempt.responseExcerpt !== '' && <Code label={t.scans.response} text={attempt.responseExcerpt} />}
+        </div>
+      </details>
+    </li>
+  )
+}
+
+function Code({ label, text, tone }: { label: string; text: string; tone?: 'danger' }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="font-medium text-xs">{label}</span>
+      <pre
+        className={`max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2 font-mono text-xs ${tone === 'danger' ? 'text-destructive' : ''}`}
+      >
+        {text}
+      </pre>
+    </div>
+  )
+}
+
+function summarize(request: unknown): string {
+  if (typeof request !== 'object' || request === null) return String(request)
+  const r = request as Record<string, unknown>
+  const head = [r.method, r.url ?? r.host ?? r.target].filter((v) => typeof v === 'string' || typeof v === 'number')
+  return head.length > 0 ? head.join(' ') : JSON.stringify(request)
+}
+
+function describeOutcome(value: unknown, say: (m: AppMessage) => string): string {
+  if (typeof value !== 'object' || value === null) return ''
+  const outcome = value as { kind?: unknown; summary?: unknown; reason?: unknown }
+  if (outcome.kind === 'finished' && typeof outcome.summary === 'string') return outcome.summary
+  if (outcome.kind === 'stopped' && isAppMessage(outcome.reason)) return say(outcome.reason)
+  return ''
+}

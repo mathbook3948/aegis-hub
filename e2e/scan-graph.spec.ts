@@ -1,0 +1,88 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { _electron, expect, test } from '@playwright/test'
+
+const launch = (profile: string) =>
+  _electron.launch({ args: ['.', '--lang=en-US', `--user-data-dir=${profile}`, '--hidden-window'] })
+
+function seed(file: string) {
+  const db = new DatabaseSync(file)
+  const project =
+    (db.prepare('SELECT id FROM project ORDER BY id LIMIT 1').get() as { id: number } | undefined)?.id ??
+    Number(db.prepare("INSERT INTO project (name) VALUES ('default')").run().lastInsertRowid)
+  const target = Number(
+    db
+      .prepare(
+        "INSERT INTO target (project_id, kind, value, owner_confirmed_at) VALUES (?, 'host', 'app.example.com', '2026-01-01T00:00:00.000Z')"
+      )
+      .run(project).lastInsertRowid
+  )
+  const scan = Number(
+    db
+      .prepare("INSERT INTO scan (target_id, status, finished_at) VALUES (?, 'done', '2026-01-01T00:10:00.000Z')")
+      .run(target).lastInsertRowid
+  )
+  const node = (kind: string, state: string, title: string, payload: object = {}) =>
+    Number(
+      db
+        .prepare('INSERT INTO node (scan_id, kind, state, title, payload_json) VALUES (?, ?, ?, ?, ?)')
+        .run(scan, kind, state, title, JSON.stringify(payload)).lastInsertRowid
+    )
+  const link = (src: number, rel: string, dst: number) =>
+    db.prepare('INSERT INTO edge (src_id, rel, dst_id) VALUES (?, ?, ?)').run(src, rel, dst)
+  const goal = node('goal', 'met', 'Find vulnerabilities on app.example.com')
+  const recon = node('intent', 'done', 'recon', {
+    checklist: '01_recon',
+    outcome: { kind: 'finished', summary: 'Mapped the site' }
+  })
+  const fact = node('fact', 'confirmed', 'Server header reveals nginx')
+  link(goal, 'spawns', recon)
+  link(recon, 'yields', fact)
+  db.prepare(
+    "INSERT INTO attempt (scan_id, node_id, tool, request_json, response_excerpt, duration_ms) VALUES (?, ?, 'curl', ?, 'HTTP 200', 12)"
+  ).run(scan, recon, JSON.stringify({ method: 'GET', url: 'https://app.example.com/' }))
+  db.close()
+}
+
+test('a scan shows its nodes as a graph and a node opens its details and tool calls', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'aegis-e2e-'))
+  try {
+    const first = await launch(profile)
+    await expect((await first.firstWindow()).locator('[data-server-state="online"]')).toBeVisible({ timeout: 20_000 })
+    await first.close()
+    seed(join(profile, 'aegis.db'))
+
+    const app = await launch(profile)
+    try {
+      const page = await app.firstWindow()
+      await page.locator('[data-sidebar="menu-button"]', { hasText: 'Scans' }).click()
+      await page.getByRole('row', { name: /Open scan/ }).click()
+      const graph = page.getByTestId('scan-graph')
+      await expect(graph.locator('.react-flow__node')).toHaveCount(3)
+      await expect(graph.locator('.react-flow__edge')).toHaveCount(2)
+
+      await graph.getByRole('button', { name: 'Intent: Recon' }).click()
+      const sheet = page.getByRole('dialog')
+      await expect(sheet.getByRole('heading', { name: 'Recon' })).toBeVisible()
+      await expect(sheet.getByText('Mapped the site')).toBeVisible()
+      await expect(sheet.getByText('Tool calls (1)')).toBeVisible()
+      await sheet.getByText('GET https://app.example.com/').click()
+      await expect(sheet.getByText('HTTP 200')).toBeVisible()
+
+      await sheet.getByRole('button', { name: /Server header reveals nginx/ }).click()
+      await expect(sheet.getByRole('heading', { name: 'Server header reveals nginx' })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(sheet).toHaveCount(0)
+
+      await graph.getByRole('button', { name: /^Goal:/ }).focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('dialog').getByText('Leads to')).toBeVisible()
+    } finally {
+      await app.close()
+    }
+  } finally {
+    rmSync(profile, { recursive: true, force: true })
+  }
+})

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useCallback } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { AppMessage, NodeKind, RetestOutcome, ScanNode, ScanStatus, Severity } from '@shared/api'
 import { isAppMessage } from '@shared/i18n/messages'
@@ -196,13 +196,16 @@ export const RETEST_TONE: Record<RetestOutcome, Tone> = {
 
 export function useNodeTitle(): (node: ScanNode) => string {
   const { t, say } = useI18n()
-  return (node) => {
-    const checklist = node.payload.checklist
-    if (typeof checklist === 'string' && t.checklist[checklist]) return t.checklist[checklist]
-    const label = node.payload.label
-    if (isAppMessage(label)) return say(label as AppMessage)
-    return node.title
-  }
+  return useCallback(
+    (node: ScanNode) => {
+      const checklist = node.payload.checklist
+      if (typeof checklist === 'string' && t.checklist[checklist]) return t.checklist[checklist]
+      const label = node.payload.label
+      if (isAppMessage(label)) return say(label as AppMessage)
+      return node.title
+    },
+    [t, say]
+  )
 }
 
 export function ScanStatusBadge({ status }: { status: ScanStatus }) {

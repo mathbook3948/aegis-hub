@@ -88,6 +88,10 @@ describe('ScanRunner', () => {
     })
     expect(detail.edges.some((e) => e.rel === 'proves' && e.dstId === finding?.id)).toBe(true)
     expect(r.store.countAttempts(scan.id)).toBe(1)
+    const recon = detail.nodes.find((n) => n.kind === 'intent' && n.payload.checklist === checklists[0]?.id)
+    expect(r.store.attemptsOf(scan.id, recon?.id ?? 0)).toMatchObject([
+      { tool: 'curl', request: { url: 'https://app.example.com/admin' }, error: null }
+    ])
     expect(updates.at(-1)).toBe('done')
   })
 
