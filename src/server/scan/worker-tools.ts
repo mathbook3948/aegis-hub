@@ -149,10 +149,10 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         signal,
         async () => exhausted(await nmap(params, ctx.guard, ctx.portProbe, signal)),
         (r) =>
-          r.ports
-            .filter((p) => p.state === 'open')
-            .map((p) => `${p.port} open ${p.banner}`)
-            .join('\n')
+          [
+            ...r.ports.filter((p) => p.state === 'open').map((p) => `${p.port} open ${p.banner}`),
+            ...(r.stoppedEarly ? [`stopped early: ${r.stoppedEarly}`] : [])
+          ].join('\n')
       )
       return { content: [{ type: 'text', text: JSON.stringify(result) }], details: {} }
     }
@@ -171,7 +171,13 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         params,
         signal,
         async () => exhausted(await sslscan(params, ctx.guard, ctx.tlsProbe, signal)),
-        (r) => JSON.stringify({ versions: r.versions, error: r.error, protocol: r.handshake?.protocol })
+        (r) =>
+          JSON.stringify({
+            versions: r.versions,
+            error: r.error,
+            protocol: r.handshake?.protocol,
+            stoppedEarly: r.stoppedEarly
+          })
       )
       return { content: [{ type: 'text', text: JSON.stringify(result) }], details: {} }
     }
