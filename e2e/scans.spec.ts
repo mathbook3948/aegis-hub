@@ -29,3 +29,8 @@ test('an API key is saved encrypted, never shown, and can be removed', async ({ 
   await page.getByRole('button', { name: 'Remove key' }).click()
   await expect(page.getByText('No API key for cerebras.', { exact: false })).toBeVisible()
 })
+
+test('the findings card says when there are no findings', async ({ page }) => {
+  await expect(page.getByRole('heading', { name: 'Findings' })).toBeVisible()
+  await expect(page.getByText('No findings yet.')).toBeVisible()
+})

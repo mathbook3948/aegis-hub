@@ -52,6 +52,31 @@ export interface Scan {
   createdAt: string
   startedAt: string | null
   finishedAt: string | null
+  retestOf: number | null
+}
+
+export type FindingState = 'confirmed' | 'dismissed'
+
+export type RetestOutcome = 'running' | 'still-present' | 'fixed' | 'inconclusive'
+
+export interface Finding {
+  id: number
+  scanId: number
+  targetId: number
+  target: string
+  title: string
+  severity: Severity
+  category: string
+  detail: string
+  evidence: string
+  state: FindingState
+  createdAt: string
+  retest: { scanId: number; outcome: RetestOutcome } | null
+}
+
+export interface ScanReport {
+  fileName: string
+  markdown: string
 }
 
 export interface ScanNode {
@@ -103,6 +128,10 @@ export interface ServerMethods {
   'scan.cancel': { params: { scanId: number }; result: { cancelled: boolean } }
   'scan.list': { params: { targetId: number }; result: Scan[] }
   'scan.get': { params: { scanId: number }; result: ScanDetail }
+  'scan.report': { params: { scanId: number }; result: ScanReport }
+  'finding.list': { params: { targetId?: number }; result: Finding[] }
+  'finding.setState': { params: { findingId: number; state: FindingState }; result: Finding }
+  'finding.retest': { params: { findingId: number }; result: Scan }
   'llm.get': { params: { provider?: string }; result: LlmSettings }
   'llm.set': { params: { provider: string; model: string }; result: LlmSettings }
   'llm.setKey': { params: { provider: string; apiKey: string }; result: LlmSettings }

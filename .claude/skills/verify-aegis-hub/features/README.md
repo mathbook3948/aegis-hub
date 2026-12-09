@@ -32,3 +32,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Heartbeat](./heartbeat.md) covers the periodic server event shown in the status card.
 - [Targets](./targets.md) covers adding a target after confirming ownership, testing it through the guard, and removing it.
 - [Scans](./scans.md) covers the model settings, starting and cancelling a scan, and the node tree it records.
+- [Findings](./findings.md) covers the findings table, dismiss and restore, retest, and the Markdown report.

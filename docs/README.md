@@ -6,6 +6,7 @@
 
 - [에이전트 도구](architecture/agent-tools.md): 점검 에이전트에게 어떤 도구를 주고, 그 도구가 대상에 닿는 범위를 어떻게 제한하는지 정한다.
 - [DB 이름 규칙](architecture/db-naming.md): DB 테이블, 컬럼, 인덱스의 이름 규칙을 정한다.
+- [Finding 관리와 보고서](architecture/findings.md): 스캔이 남긴 finding을 어떻게 모아 보여 주고, 다시 확인하고, 보고서로 내보내는지 정한다.
 - [프로세스 구조](architecture/processes.md): aegis-hub를 어떤 프로세스로 나눠 실행하고, 프로세스끼리 어떻게 말하는지 정한다.
 - [스캔 구조](architecture/scan.md): 등록한 호스트 하나를 점검하는 스캔이 어떤 단위로 나뉘고, 에이전트가 그 단위를 어떻게 처리하는지 정한다.
 - [로컬 저장](architecture/storage.md): 로컬 데이터를 수명주기에 따라 어떤 저장소로 나누는지 정한다.
