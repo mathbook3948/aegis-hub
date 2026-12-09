@@ -46,7 +46,7 @@ export function createTarget(db: AegisDb, input: NewTarget): Target {
 }
 
 export function removeTarget(db: AegisDb, id: number): boolean {
-  return Number(db.prepare('DELETE FROM target WHERE id = ?').run(id).changes) > 0
+  return Number(db.prepare(`DELETE FROM target WHERE id = ? AND ${SCANNABLE}`).run(id).changes) > 0
 }
 
 export function guardPolicy(target: Target): GuardPolicy {

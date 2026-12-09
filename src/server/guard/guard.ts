@@ -43,6 +43,7 @@ export class Guard {
       throw new GuardError(`not a valid url: ${rawUrl}`)
     }
     if (!WEB_PROTOCOLS.has(url.protocol)) throw new GuardError(`protocol ${url.protocol} is not allowed`)
+    if (url.username || url.password) throw new GuardError('urls with credentials are not allowed')
     if (url.hostname !== this.policy.host) {
       throw new GuardError(`host ${url.hostname} is not the registered target ${this.policy.host}`)
     }

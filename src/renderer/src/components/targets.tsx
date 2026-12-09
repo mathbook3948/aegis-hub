@@ -44,8 +44,14 @@ export function Targets() {
   }
 
   const remove = async (id: number) => {
-    await server.call('target.remove', { id })
-    await refresh()
+    setError('')
+    try {
+      await server.call('target.remove', { id })
+      setResults(({ [id]: _removed, ...rest }) => rest)
+      await refresh()
+    } catch (e) {
+      setError((e as Error).message)
+    }
   }
 
   const probe = async (id: number) => {

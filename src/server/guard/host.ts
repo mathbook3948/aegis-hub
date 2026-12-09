@@ -22,14 +22,15 @@ function normalizeUrl(input: string): NormalizedTarget {
   return { value: url.href, host: url.hostname }
 }
 
-function normalizeHost(input: string): NormalizedTarget {
+function normalizeHost(raw: string): NormalizedTarget {
+  const input = raw.includes(':') && !raw.startsWith('[') ? `[${raw}]` : raw
   const url = parse(`http://${input}`)
   const bare = input.toLowerCase().replace(/\.$/, '')
   if (!url || url.port || url.username || url.pathname !== '/' || url.search || url.hash) {
     throw new InvalidTargetError(`not a bare host name or IP address: ${input}`)
   }
-  if (url.hostname !== bare && url.hostname !== `[${bare}]`) {
-    throw new InvalidTargetError(`not a bare host name or IP address: ${input}`)
+  if (url.hostname !== bare) {
+    throw new InvalidTargetError(`not a bare host name or IP address: ${raw}`)
   }
   return { value: url.hostname, host: url.hostname }
 }

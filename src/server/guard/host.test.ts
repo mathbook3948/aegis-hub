@@ -12,6 +12,7 @@ describe('normalizeTarget', () => {
   test('accepts a bare host name or IP address', () => {
     expect(normalizeTarget('host', 'Api.Example.com')).toEqual({ value: 'api.example.com', host: 'api.example.com' })
     expect(normalizeTarget('host', '10.0.0.5')).toEqual({ value: '10.0.0.5', host: '10.0.0.5' })
+    expect(normalizeTarget('host', '::1')).toEqual({ value: '[::1]', host: '[::1]' })
   })
 
   test.each([

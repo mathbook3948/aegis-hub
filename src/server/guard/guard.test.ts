@@ -31,6 +31,7 @@ describe('Guard.check', () => {
     'https://app.example.com.evil.test/',
     'file:///etc/passwd',
     'ftp://app.example.com/',
+    'https://user:pw@app.example.com/',
     'nonsense'
   ])('blocks %s', (url) => {
     expect(() => guard.check(url, 'GET')).toThrow(GuardError)

@@ -76,4 +76,6 @@ test('network-access: allows network code only in server tools and tests', () =>
     networkAccessIn('src/server/handlers/target.ts', "import type { Fetch } from '../tools/curl'\nprefetch(x)\n")
   ).toEqual([])
   expect(networkAccessIn('src/server/x.ts', "import type { Server } from 'node:http'\n")).toEqual([])
+  expect(networkAccessIn('src/main/a.ts', "globalThis.fetch(u)\nconst h = require('node:http')\n").length).toBe(2)
+  expect(networkAccessIn('src/main/b.ts', "import { app, net } from 'electron'\nnew WebSocket(u)\n").length).toBe(2)
 })
