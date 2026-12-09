@@ -23,3 +23,5 @@ export type ServerMessage = RpcResponse | RpcEvent
 export type ClientMessage = RpcRequest
 
 export type ControlMessage = { type: 'connect'; clientId: number } | { type: 'shutdown' }
+
+export const SERVER_FATAL_EXIT_CODE = 78
