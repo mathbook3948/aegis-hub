@@ -18,7 +18,6 @@
 - 푸시 전에는 `mise run check`가 `quick`과 e2e 테스트를 돌린다.
 - 두 검사는 git 훅으로 걸고, 훅 경로는 `npm install`이 `.githooks`로 맞춘다.
 - GitHub Actions는 PR과 main 푸시마다 `quick`과 e2e를 각각 다른 job으로 돌린다.
-- CI의 Node와 ast-grep 버전은 `mise.toml`을 따른다.
 
 ## 미정
 
