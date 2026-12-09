@@ -302,7 +302,7 @@ function AttemptItem({ attempt }: { attempt: ScanAttempt }) {
   )
 }
 
-function Code({ label, text, tone }: { label: string; text: string; tone?: 'danger' }) {
+export function Code({ label, text, tone }: { label: string; text: string; tone?: 'danger' }) {
   return (
     <div className="flex flex-col gap-1">
       <span className="font-medium text-xs">{label}</span>
@@ -315,14 +315,14 @@ function Code({ label, text, tone }: { label: string; text: string; tone?: 'dang
   )
 }
 
-function summarize(request: unknown): string {
+export function summarize(request: unknown): string {
   if (typeof request !== 'object' || request === null) return String(request)
   const r = request as Record<string, unknown>
   const head = [r.method, r.url ?? r.host ?? r.target].filter((v) => typeof v === 'string' || typeof v === 'number')
   return head.length > 0 ? head.join(' ') : JSON.stringify(request)
 }
 
-function describeOutcome(value: unknown, say: (m: AppMessage) => string): string {
+export function describeOutcome(value: unknown, say: (m: AppMessage) => string): string {
   if (typeof value !== 'object' || value === null) return ''
   const outcome = value as { kind?: unknown; summary?: unknown; reason?: unknown }
   if (outcome.kind === 'finished' && typeof outcome.summary === 'string') return outcome.summary

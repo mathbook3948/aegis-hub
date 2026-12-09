@@ -25,6 +25,8 @@ import {
   useSort
 } from '@renderer/components/page'
 import { NodeSheet } from '@renderer/components/node-sheet'
+import { ChecksTable, ReportView, ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import { NodeBadge, ScanGraph } from '@renderer/components/scan-graph'
 import { Badge } from '@renderer/components/ui/badge'
 import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
@@ -233,6 +235,7 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
   const [error, setError] = useState<unknown>(null)
   const [selected, setSelected] = useState<number | null>(null)
   const [view, setView] = useState<'graph' | 'list'>('graph')
+  const [tab, setTab] = useState<ScanTab>('graph')
   const { locale } = useI18n()
   const scan = detail.data?.scan
   const active = scan !== undefined && isActive(scan.status)
@@ -323,30 +326,67 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
               )}
             </StatCard>
           </div>
-          <Panel
-            title={t.scans.graph}
-            actions={
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                size="sm"
-                value={view}
-                onValueChange={(v) => v && setView(v as 'graph' | 'list')}
-                aria-label={t.scans.viewMode}
+          <Tabs value={tab} onValueChange={(value) => setTab(value as ScanTab)} aria-label={t.scans.sections}>
+            <TabsList>
+              <TabsTrigger value="overview">{t.scans.tabOverview}</TabsTrigger>
+              <TabsTrigger value="graph">{t.scans.graph}</TabsTrigger>
+              <TabsTrigger value="timeline">{t.scans.tabTimeline}</TabsTrigger>
+              <TabsTrigger value="calls">{t.scans.attempts}</TabsTrigger>
+              <TabsTrigger value="findings">{t.scans.tabFindings}</TabsTrigger>
+              <TabsTrigger value="report">{t.scans.tabReport}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="overview" className="mt-2">
+              <Panel title={t.scans.checks}>
+                <ChecksTable detail={detail.data} onSelect={setSelected} />
+              </Panel>
+            </TabsContent>
+            <TabsContent value="graph" className="mt-2">
+              <Panel
+                title={t.scans.graph}
+                actions={
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    size="sm"
+                    value={view}
+                    onValueChange={(v) => v && setView(v as 'graph' | 'list')}
+                    aria-label={t.scans.viewMode}
+                  >
+                    <ToggleGroupItem value="graph">{t.scans.graphView}</ToggleGroupItem>
+                    <ToggleGroupItem value="list">{t.scans.listView}</ToggleGroupItem>
+                  </ToggleGroup>
+                }
               >
-                <ToggleGroupItem value="graph">{t.scans.graphView}</ToggleGroupItem>
-                <ToggleGroupItem value="list">{t.scans.listView}</ToggleGroupItem>
-              </ToggleGroup>
-            }
-          >
-            {detail.data.nodes.length === 0 ? (
-              <p className="p-6 text-center text-muted-foreground text-sm">{t.scans.noNodes}</p>
-            ) : view === 'graph' ? (
-              <ScanGraph detail={detail.data} selectedId={selected} onSelect={setSelected} />
-            ) : (
-              <NodeTable detail={detail.data} onSelect={setSelected} />
-            )}
-          </Panel>
+                {detail.data.nodes.length === 0 ? (
+                  <p className="p-6 text-center text-muted-foreground text-sm">{t.scans.noNodes}</p>
+                ) : view === 'graph' ? (
+                  <ScanGraph detail={detail.data} selectedId={selected} onSelect={setSelected} />
+                ) : (
+                  <NodeTable detail={detail.data} onSelect={setSelected} />
+                )}
+              </Panel>
+            </TabsContent>
+            <TabsContent value="timeline" className="mt-2">
+              <Panel title={t.scans.tabTimeline}>
+                <Timeline detail={detail.data} active={active} onSelect={setSelected} />
+              </Panel>
+            </TabsContent>
+            <TabsContent value="calls" className="mt-2">
+              <Panel title={t.scans.attempts}>
+                <ToolCalls detail={detail.data} active={active} onSelect={setSelected} />
+              </Panel>
+            </TabsContent>
+            <TabsContent value="findings" className="mt-2">
+              <Panel title={t.scans.tabFindings}>
+                <ScanFindings detail={detail.data} onSelect={setSelected} navigate={navigate} />
+              </Panel>
+            </TabsContent>
+            <TabsContent value="report" className="mt-2">
+              <Panel title={t.scans.tabReport}>
+                <ReportView scanId={scanId} locale={locale} />
+              </Panel>
+            </TabsContent>
+          </Tabs>
           <NodeSheet
             detail={detail.data}
             active={active}
@@ -359,6 +399,8 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
     </>
   )
 }
+
+type ScanTab = 'overview' | 'graph' | 'timeline' | 'calls' | 'findings' | 'report'
 
 function NodeTable({ detail, onSelect }: { detail: ScanDetail; onSelect: (id: number) => void }) {
   const { t } = useI18n()

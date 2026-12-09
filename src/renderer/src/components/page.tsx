@@ -1,6 +1,16 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, type LucideIcon } from 'lucide-react'
-import type { AppMessage, NodeKind, RetestOutcome, Scan, ScanNode, ScanStats, ScanStatus, Severity } from '@shared/api'
+import type {
+  AppMessage,
+  Finding,
+  NodeKind,
+  RetestOutcome,
+  Scan,
+  ScanNode,
+  ScanStats,
+  ScanStatus,
+  Severity
+} from '@shared/api'
 import { isAppMessage } from '@shared/i18n/messages'
 import { useI18n } from '@renderer/i18n'
 import { cn } from '@renderer/lib/utils'
@@ -386,4 +396,14 @@ export function SortHead<K extends string>({
       </button>
     </TableHead>
   )
+}
+
+export function FindingStatus({ finding }: { finding: Finding }) {
+  const { t } = useI18n()
+  if (finding.state === 'dismissed') return <ToneBadge tone="muted">{t.findings.state.dismissed}</ToneBadge>
+  if (finding.retest) {
+    const outcome = finding.retest.outcome
+    return <ToneBadge tone={RETEST_TONE[outcome]}>{t.findings.retestOutcome[outcome]}</ToneBadge>
+  }
+  return <ToneBadge tone="warning">{t.findings.openState}</ToneBadge>
 }

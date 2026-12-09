@@ -15,6 +15,7 @@ import type {
   ScanStatus,
   ScanSummary,
   Severity,
+  TimelineEvent,
   TokenUsage
 } from '@shared/api'
 import type { AegisDb } from '../db'
@@ -318,18 +319,62 @@ export class ScanStore {
     return this.db
       .prepare('SELECT * FROM attempt WHERE scan_id = ? AND node_id = ? ORDER BY id')
       .all(scanId, nodeId)
-      .map((row) => {
-        const r = row as unknown as AttemptRow
-        return {
-          id: r.id,
-          tool: r.tool,
-          request: JSON.parse(r.request_json) as unknown,
-          responseExcerpt: r.response_excerpt,
-          error: r.error,
-          durationMs: r.duration_ms,
-          createdAt: r.created_at
-        }
+      .map((row) => toAttempt(row as unknown as AttemptRow))
+  }
+
+  toolCallsOf(scanId: number): ScanAttempt[] {
+    this.getScan(scanId)
+    return this.db
+      .prepare(
+        `SELECT * FROM (SELECT * FROM attempt WHERE scan_id = ? ORDER BY id DESC LIMIT ${MAX_LISTED}) ORDER BY id`
+      )
+      .all(scanId)
+      .map((row) => toAttempt(row as unknown as AttemptRow))
+  }
+
+  timeline(scanId: number): TimelineEvent[] {
+    const scan = this.getScan(scanId)
+    const events: TimelineEvent[] = [{ kind: 'scan', at: scan.createdAt, phase: 'created' }]
+    if (scan.startedAt) events.push({ kind: 'scan', at: scan.startedAt, phase: 'started' })
+    const messages = this.db
+      .prepare(
+        `SELECT * FROM (SELECT * FROM agent_message WHERE scan_id = ? ORDER BY id DESC LIMIT ${MAX_LISTED}) ORDER BY id`
+      )
+      .all(scanId) as unknown as (AgentMessageRow & { node_id: number | null })[]
+    for (const m of messages) {
+      events.push({
+        kind: 'message',
+        at: m.created_at,
+        id: m.id,
+        nodeId: m.node_id,
+        agent: m.agent,
+        text: m.text.slice(0, TIMELINE_TEXT),
+        tools: (JSON.parse(m.tool_calls_json) as AgentToolCall[]).map((c) => c.name),
+        tokens: m.input_tokens + m.cache_read_tokens + m.output_tokens
       })
+    }
+    for (const a of this.toolCallsOf(scanId)) {
+      events.push({
+        kind: 'attempt',
+        at: a.createdAt,
+        id: a.id,
+        nodeId: a.nodeId,
+        tool: a.tool,
+        request: a.request,
+        error: a.error !== null,
+        durationMs: a.durationMs
+      })
+    }
+    const nodes = this.db.prepare('SELECT id, created_at FROM node WHERE scan_id = ?').all(scanId) as {
+      id: number
+      created_at: string
+    }[]
+    for (const n of nodes) events.push({ kind: 'node', at: n.created_at, nodeId: n.id })
+    if (scan.finishedAt) events.push({ kind: 'scan', at: scan.finishedAt, phase: 'finished' })
+    return events
+      .map((event, order) => ({ event, order }))
+      .sort((x, y) => (x.event.at < y.event.at ? -1 : x.event.at > y.event.at ? 1 : x.order - y.order))
+      .map(({ event }) => event)
   }
 
   recordAsset(scanId: number, kind: AssetKind, key: string, detail: object): void {
@@ -391,6 +436,8 @@ const MAX_ASSETS_PER_KIND = 1000
 const MAX_MESSAGE_TEXT = 8000
 const MAX_MESSAGES_PER_SCAN = 1500
 const MAX_MESSAGES_SHOWN = 300
+const MAX_LISTED = 2000
+const TIMELINE_TEXT = 240
 const MAX_TOOL_CALLS = 20
 const MAX_TOOL_ARGS = 2000
 
@@ -422,12 +469,26 @@ const MAX_ASSET_KEY = 1000
 
 interface AttemptRow {
   id: number
+  node_id: number | null
   tool: string
   request_json: string
   response_excerpt: string
   error: string | null
   duration_ms: number
   created_at: string
+}
+
+function toAttempt(r: AttemptRow): ScanAttempt {
+  return {
+    id: r.id,
+    nodeId: r.node_id,
+    tool: r.tool,
+    request: JSON.parse(r.request_json) as unknown,
+    responseExcerpt: r.response_excerpt,
+    error: r.error,
+    durationMs: r.duration_ms,
+    createdAt: r.created_at
+  }
 }
 
 function toScan(row: ScanRow): Scan {
