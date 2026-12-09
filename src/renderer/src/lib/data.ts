@@ -1,4 +1,4 @@
-import type { Scan, Target } from '@shared/api'
+import type { Finding, Scan, Target } from '@shared/api'
 import { server } from './server'
 
 export interface ScanRow {
@@ -9,6 +9,8 @@ export interface ScanRow {
 export const loadTargets = () => server.call('target.list')
 
 export const loadFindings = () => server.call('finding.list', {})
+
+export const isOpen = (f: Finding) => f.state === 'confirmed' && f.retest?.outcome !== 'fixed'
 
 export async function loadScans(): Promise<ScanRow[]> {
   const targets = await loadTargets()

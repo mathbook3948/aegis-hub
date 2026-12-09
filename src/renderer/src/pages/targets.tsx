@@ -152,11 +152,9 @@ function TargetRow({
       <TableCell className="text-xs text-muted-foreground tabular-nums">
         {target.ratePerMin}/min, {target.maxRequestsPerScan} per scan
       </TableCell>
-      <TableCell className="text-xs text-muted-foreground tabular-nums">
-        {formatTime(target.ownerConfirmedAt)}
-      </TableCell>
-      <TableCell className="max-w-64 truncate text-xs text-muted-foreground">
-        <TestResult result={result} />
+      <TableCell className="text-xs text-muted-foreground tabular-nums">{formatTime(target.createdAt)}</TableCell>
+      <TableCell className="max-w-64 truncate text-xs text-muted-foreground" title={describe(result)}>
+        {describe(result)}
       </TableCell>
       <TableCell className="pr-4">
         <div className="flex justify-end gap-1">
@@ -183,15 +181,11 @@ function TargetRow({
   )
 }
 
-function TestResult({ result }: { result: CurlResult | string | undefined }) {
+function describe(result: CurlResult | string | undefined): string {
   if (result === undefined) return '-'
   if (typeof result === 'string') return result
-  return (
-    <>
-      HTTP {result.status} in {result.durationMs} ms
-      {result.blockedRedirect && `, blocked redirect to ${result.blockedRedirect}`}
-    </>
-  )
+  const redirect = result.blockedRedirect ? `, blocked redirect to ${result.blockedRedirect}` : ''
+  return `HTTP ${result.status} in ${result.durationMs} ms from ${result.url}${redirect}`
 }
 
 function AddTarget({ onAdded }: { onAdded: () => Promise<void> }) {
@@ -201,13 +195,19 @@ function AddTarget({ onAdded }: { onAdded: () => Promise<void> }) {
   const [owned, setOwned] = useState(false)
   const [error, setError] = useState('')
 
+  const reset = (next: boolean) => {
+    setOpen(next)
+    if (next) return
+    setValue('')
+    setOwned(false)
+    setError('')
+  }
+
   const add = async () => {
     setError('')
     try {
       await server.call('target.create', { kind, value, ownerConfirmed: owned })
-      setValue('')
-      setOwned(false)
-      setOpen(false)
+      reset(false)
       await onAdded()
     } catch (e) {
       setError((e as Error).message)
@@ -215,7 +215,7 @@ function AddTarget({ onAdded }: { onAdded: () => Promise<void> }) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={reset}>
       <DialogTrigger asChild>
         <Button>
           <Plus />
@@ -227,7 +227,14 @@ function AddTarget({ onAdded }: { onAdded: () => Promise<void> }) {
           <DialogTitle>Add target</DialogTitle>
           <DialogDescription>Only add hosts you own or have written permission to test.</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4">
+        <form
+          id="add-target"
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (owned && value.trim()) void add()
+          }}
+        >
           <div className="flex gap-2">
             <select
               aria-label="Target kind"
@@ -253,9 +260,9 @@ function AddTarget({ onAdded }: { onAdded: () => Promise<void> }) {
             </Label>
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
-        </div>
+        </form>
         <DialogFooter>
-          <Button onClick={add} disabled={!owned || !value.trim()}>
+          <Button type="submit" form="add-target" disabled={!owned || !value.trim()}>
             Add
           </Button>
         </DialogFooter>

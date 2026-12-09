@@ -2,7 +2,7 @@ import { ArrowUpRight, Bug, CheckCircle2, Radar, Target } from 'lucide-react'
 import { isActive, PageHeader, Panel, ScanStatusBadge, SeverityBadge, StatCard } from '@renderer/components/page'
 import { Button } from '@renderer/components/ui/button'
 import { Table, TableBody, TableCell, TableRow } from '@renderer/components/ui/table'
-import { formatTime, loadFindings, loadScans, loadTargets } from '@renderer/lib/data'
+import { formatTime, isOpen, loadFindings, loadScans, loadTargets } from '@renderer/lib/data'
 import { useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 
@@ -12,8 +12,9 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
   const findings = useQuery(loadFindings, 'scan.updated')
 
   const scanRows = scans.data ?? []
-  const open = (findings.data ?? []).filter((f) => f.state === 'confirmed')
-  const fixed = open.filter((f) => f.retest?.outcome === 'fixed').length
+  const confirmed = (findings.data ?? []).filter((f) => f.state === 'confirmed')
+  const open = confirmed.filter(isOpen)
+  const fixed = confirmed.length - open.length
   const severe = open.filter((f) => f.severity === 'critical' || f.severity === 'high').length
   const active = scanRows.filter((r) => isActive(r.scan.status)).length
 
@@ -54,13 +55,17 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
                 <EmptyRow text="No scans yet." />
               ) : (
                 scanRows.slice(0, 6).map(({ scan, target }) => (
-                  <TableRow
-                    key={scan.id}
-                    className="cursor-pointer"
-                    onClick={() => navigate({ page: 'scans', scanId: scan.id })}
-                  >
+                  <TableRow key={scan.id}>
                     <TableCell className="pl-4 font-mono text-xs text-muted-foreground">#{scan.id}</TableCell>
-                    <TableCell className="max-w-48 truncate font-medium">{target.value}</TableCell>
+                    <TableCell className="max-w-48 truncate font-medium">
+                      <button
+                        type="button"
+                        className="hover:underline"
+                        onClick={() => navigate({ page: 'scans', scanId: scan.id })}
+                      >
+                        {target.value}
+                      </button>
+                    </TableCell>
                     <TableCell>
                       <ScanStatusBadge status={scan.status} />
                     </TableCell>
@@ -80,11 +85,15 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
                 <EmptyRow text="No findings yet." />
               ) : (
                 open.slice(0, 6).map((f) => (
-                  <TableRow key={f.id} className="cursor-pointer" onClick={() => navigate({ page: 'findings' })}>
+                  <TableRow key={f.id}>
                     <TableCell className="pl-4">
                       <SeverityBadge severity={f.severity} />
                     </TableCell>
-                    <TableCell className="max-w-56 truncate font-medium">{f.title}</TableCell>
+                    <TableCell className="max-w-56 truncate font-medium">
+                      <button type="button" className="hover:underline" onClick={() => navigate({ page: 'findings' })}>
+                        {f.title}
+                      </button>
+                    </TableCell>
                     <TableCell className="pr-4 text-right text-xs text-muted-foreground tabular-nums">
                       {formatTime(f.createdAt)}
                     </TableCell>

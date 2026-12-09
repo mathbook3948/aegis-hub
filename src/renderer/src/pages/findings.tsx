@@ -14,7 +14,7 @@ import {
 import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
-import { formatTime, loadFindings } from '@renderer/lib/data'
+import { formatTime, isOpen, loadFindings } from '@renderer/lib/data'
 import { useQuery } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
 import { cn } from '@renderer/lib/utils'
@@ -51,8 +51,8 @@ export function Findings() {
   }
 
   const all = findings.data ?? []
-  const confirmed = all.filter((f) => f.state === 'confirmed')
-  const bySeverity = (s: Severity) => confirmed.filter((f) => f.severity === s).length
+  const unresolved = all.filter(isOpen)
+  const bySeverity = (s: Severity) => unresolved.filter((f) => f.severity === s).length
   const needle = query.trim().toLowerCase()
   const visible = all.filter(
     (f) =>
@@ -65,7 +65,7 @@ export function Findings() {
     <>
       <PageHeader title="Findings" description="Vulnerabilities found across every scan" />
       <div className="mb-6 grid grid-cols-5 gap-3">
-        <StatCard label="Open findings" value={confirmed.length} icon={Bug} />
+        <StatCard label="Open findings" value={unresolved.length} icon={Bug} />
         <StatCard label="Critical" value={bySeverity('critical')} icon={ShieldAlert} tone="danger" />
         <StatCard label="High" value={bySeverity('high')} icon={AlertTriangle} tone="danger" />
         <StatCard label="Medium" value={bySeverity('medium')} icon={AlertTriangle} tone="warning" />
@@ -106,7 +106,7 @@ export function Findings() {
             value={state}
             onChange={(e) => setState(e.target.value as StateFilter)}
           >
-            <option value="confirmed">Open</option>
+            <option value="confirmed">Confirmed</option>
             <option value="dismissed">Dismissed</option>
             <option value="all">All statuses</option>
           </select>
