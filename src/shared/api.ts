@@ -117,6 +117,25 @@ export type IntentOutcome = { kind: 'finished'; summary: string } | { kind: 'sto
 
 export type FindingState = 'confirmed' | 'dismissed'
 
+export type FindingStatus = 'open' | 'in_progress' | 'fixed' | 'accepted' | 'false_positive'
+
+export const FINDING_STATUSES: FindingStatus[] = ['open', 'in_progress', 'fixed', 'accepted', 'false_positive']
+
+export type ExportFormat = 'md' | 'csv' | 'json'
+
+export interface FindingUpdate {
+  findingId: number
+  status?: FindingStatus
+  severity?: Severity | null
+  note?: string
+}
+
+export interface FindingExport {
+  fileName: string
+  mime: string
+  content: string
+}
+
 export type RetestOutcome = 'running' | 'still-present' | 'fixed' | 'inconclusive'
 
 export interface Finding {
@@ -130,6 +149,10 @@ export interface Finding {
   detail: string
   evidence: string
   state: FindingState
+  status: FindingStatus
+  originalSeverity: Severity
+  note: string
+  updatedAt: string | null
   createdAt: string
   retest: { scanId: number; outcome: RetestOutcome } | null
 }
@@ -338,7 +361,9 @@ export interface ServerMethods {
   'scan.rerunIntent': { params: { scanId: number; nodeId: number }; result: { queued: boolean } }
   'scan.report': { params: { scanId: number; locale?: Locale }; result: ScanReport }
   'finding.list': { params: { targetId?: number }; result: Finding[] }
-  'finding.setState': { params: { findingId: number; state: FindingState }; result: Finding }
+  'finding.get': { params: { findingId: number }; result: Finding }
+  'finding.update': { params: FindingUpdate; result: Finding }
+  'finding.export': { params: { targetId?: number; format: ExportFormat; locale?: Locale }; result: FindingExport }
   'finding.retest': { params: { findingId: number }; result: Scan }
   'llm.overview': { params: void; result: LlmOverview }
   'llm.models': { params: LlmModelQuery; result: LlmModelInfo[] }

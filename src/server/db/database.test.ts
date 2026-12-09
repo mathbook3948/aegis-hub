@@ -67,6 +67,7 @@ describe('openDatabase', () => {
       'asset',
       'attempt',
       'edge',
+      'finding_triage',
       'llm_connection',
       'llm_role',
       'node',

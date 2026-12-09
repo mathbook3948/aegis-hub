@@ -34,6 +34,9 @@ export interface MessageParams {
   'target.note_too_long': { max: number }
   'guard.path_excluded': { path: string }
   'finding.not_found': { id: number }
+  'finding.bad_status': Record<string, never>
+  'finding.bad_severity': Record<string, never>
+  'finding.note_too_long': { max: number }
   'guard.bad_url': { url: string }
   'guard.protocol': { protocol: string }
   'guard.url_credentials': Record<string, never>

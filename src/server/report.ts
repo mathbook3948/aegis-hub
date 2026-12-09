@@ -115,14 +115,14 @@ function outcomeLine(intent: ScanNode, say: (m: AppMessage) => string): string {
   return ` (${inline(outcome.kind === 'finished' ? outcome.summary : say(outcome.reason))})`
 }
 
-function inline(text: string): string {
+export function inline(text: string): string {
   return text
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[\\`*_[\]<>#|!]/g, (c) => `\\${c}`)
 }
 
-function fence(text: string): string {
+export function fence(text: string): string {
   const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length))
   const ticks = '`'.repeat(longest + 1)
   return `${ticks}\n${text}\n${ticks}`

@@ -398,12 +398,23 @@ export function SortHead<K extends string>({
   )
 }
 
+export const STATUS_TONE: Record<Finding['status'], Tone> = {
+  open: 'warning',
+  in_progress: 'info',
+  fixed: 'success',
+  accepted: 'muted',
+  false_positive: 'muted'
+}
+
 export function FindingStatus({ finding }: { finding: Finding }) {
   const { t } = useI18n()
-  if (finding.state === 'dismissed') return <ToneBadge tone="muted">{t.findings.state.dismissed}</ToneBadge>
-  if (finding.retest) {
-    const outcome = finding.retest.outcome
-    return <ToneBadge tone={RETEST_TONE[outcome]}>{t.findings.retestOutcome[outcome]}</ToneBadge>
-  }
-  return <ToneBadge tone="warning">{t.findings.openState}</ToneBadge>
+  const outcome = finding.retest?.outcome
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      <ToneBadge tone={STATUS_TONE[finding.status]}>{t.findings.statusValue[finding.status]}</ToneBadge>
+      {outcome && finding.status !== 'false_positive' && (
+        <ToneBadge tone={RETEST_TONE[outcome]}>{t.findings.retestOutcome[outcome]}</ToneBadge>
+      )}
+    </span>
+  )
 }

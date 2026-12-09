@@ -1,4 +1,13 @@
-import type { Finding, FindingState, RetestOutcome, ScanStatus, Severity } from '@shared/api'
+import type {
+  Finding,
+  FindingState,
+  FindingStatus,
+  FindingUpdate,
+  RetestOutcome,
+  ScanStatus,
+  Severity
+} from '@shared/api'
+import { FINDING_STATUSES } from '@shared/api'
 import type { AegisDb } from './db'
 import { AppError } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
@@ -14,6 +23,10 @@ interface FindingRow {
   detail: string
   state: FindingState
   payload_json: string
+  status: FindingStatus | null
+  severity_override: Severity | null
+  note: string | null
+  updated_at: string | null
   created_at: string
   evidence: string | null
   retest_scan_id: number | null
@@ -24,6 +37,7 @@ interface FindingRow {
 
 const SELECT = `
   SELECT n.id, n.scan_id, s.target_id, t.value AS target, n.title, n.detail, n.state, n.payload_json, n.created_at,
+    ft.status, ft.severity AS severity_override, ft.note, ft.updated_at,
     (SELECT f.detail FROM edge e JOIN node f ON f.id = e.src_id WHERE e.dst_id = n.id AND e.rel = 'proves' LIMIT 1) AS evidence,
     r.id AS retest_scan_id, r.status AS retest_status,
     (SELECT COUNT(*) FROM node rf WHERE rf.scan_id = r.id AND rf.kind = 'finding') AS retest_findings,
@@ -31,6 +45,7 @@ const SELECT = `
   FROM node n
   JOIN scan s ON s.id = n.scan_id
   JOIN target t ON t.id = s.target_id
+  LEFT JOIN finding_triage ft ON ft.node_id = n.id
   LEFT JOIN scan r ON r.id = (SELECT MAX(id) FROM scan WHERE retest_of = n.id)
   WHERE n.kind = 'finding' AND s.retest_of IS NULL`
 
@@ -49,15 +64,45 @@ export function getFinding(db: AegisDb, id: number): Finding {
   return toFinding(row)
 }
 
-export function setFindingState(db: AegisDb, id: number, state: FindingState): Finding {
-  getFinding(db, id)
-  db.prepare("UPDATE node SET state = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(state, id)
-  return getFinding(db, id)
+export function updateFinding(db: AegisDb, input: FindingUpdate): Finding {
+  const current = getFinding(db, input.findingId)
+  if (input.status !== undefined && !FINDING_STATUSES.includes(input.status)) {
+    throw new AppError(message('finding.bad_status'))
+  }
+  if (input.severity !== undefined && input.severity !== null && !SEVERITIES.includes(input.severity)) {
+    throw new AppError(message('finding.bad_severity'))
+  }
+  if (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > MAX_NOTE)) {
+    throw new AppError(message('finding.note_too_long', { max: MAX_NOTE }))
+  }
+  const status = input.status ?? current.status
+  const severity =
+    input.severity === undefined
+      ? current.severity === current.originalSeverity
+        ? null
+        : current.severity
+      : input.severity === current.originalSeverity
+        ? null
+        : input.severity
+  const note = input.note === undefined ? current.note : input.note.trim()
+  db.prepare(
+    `INSERT INTO finding_triage (node_id, status, severity, note) VALUES (?, ?, ?, ?)
+     ON CONFLICT(node_id) DO UPDATE SET status = excluded.status, severity = excluded.severity, note = excluded.note,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+  ).run(input.findingId, status, severity, note)
+  db.prepare("UPDATE node SET state = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(
+    status === 'false_positive' ? 'dismissed' : 'confirmed',
+    input.findingId
+  )
+  return getFinding(db, input.findingId)
 }
+
+const MAX_NOTE = 4000
 
 function toFinding(row: FindingRow): Finding {
   const payload = JSON.parse(row.payload_json) as { severity?: unknown; category?: unknown }
-  const severity = SEVERITIES.includes(payload.severity as Severity) ? (payload.severity as Severity) : 'info'
+  const originalSeverity = SEVERITIES.includes(payload.severity as Severity) ? (payload.severity as Severity) : 'info'
+  const severity = row.severity_override ?? originalSeverity
   return {
     id: row.id,
     scanId: row.scan_id,
@@ -65,6 +110,10 @@ function toFinding(row: FindingRow): Finding {
     target: row.target,
     title: row.title,
     severity,
+    originalSeverity,
+    status: row.status ?? (row.state === 'dismissed' ? 'false_positive' : 'open'),
+    note: row.note ?? '',
+    updatedAt: row.updated_at,
     category: typeof payload.category === 'string' ? payload.category : '',
     detail: row.detail,
     evidence: row.evidence ?? '',

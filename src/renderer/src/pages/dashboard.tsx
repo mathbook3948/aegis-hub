@@ -25,7 +25,7 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
   const scanRows = scans.data ?? []
   const confirmed = (findings.data ?? []).filter((f) => f.state === 'confirmed')
   const open = confirmed.filter(isOpen)
-  const fixed = confirmed.length - open.length
+  const fixed = confirmed.filter((f) => f.status === 'fixed' || f.retest?.outcome === 'fixed').length
   const severe = open.filter((f) => f.severity === 'critical' || f.severity === 'high').length
   const active = scanRows.filter((r) => isActive(r.scan.status)).length
 
@@ -34,7 +34,7 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
       variant="ghost"
       size="sm"
       className="h-7 text-xs text-muted-foreground"
-      onClick={() => navigate(page === 'scans' ? { page, scanId: null } : { page })}
+      onClick={() => navigate(page === 'scans' ? { page, scanId: null } : { page, findingId: null })}
     >
       {t.common.viewAll}
       <ArrowUpRight />
@@ -96,7 +96,7 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
                 open.slice(0, 6).map((f) => (
                   <LinkRow
                     key={f.id}
-                    open={() => navigate({ page: 'findings' })}
+                    open={() => navigate({ page: 'findings', findingId: f.id })}
                     label={t.findings.detailsLabel(f.title)}
                   >
                     <TableCell className="pl-4">

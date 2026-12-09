@@ -1,4 +1,13 @@
-import type { EdgeRel, FindingState, NodeKind, RetestOutcome, ScanStatus, Severity, TargetKind } from '@shared/api'
+import type {
+  EdgeRel,
+  FindingState,
+  FindingStatus,
+  NodeKind,
+  RetestOutcome,
+  ScanStatus,
+  Severity,
+  TargetKind
+} from '@shared/api'
 
 export const en = {
   nav: {
@@ -70,7 +79,13 @@ export const en = {
     finding: 'Finding',
     lastRetest: 'Last retest',
     details: 'Details',
-    evidence: 'Evidence'
+    evidence: 'Evidence',
+    exportTitle: (scope: string) => `Aegis Hub findings: ${scope}`,
+    allTargets: 'all targets',
+    exported: 'Exported',
+    note: 'Note',
+    statusLabel: 'Status',
+    originalSeverity: (severity: string) => `Originally ${severity}`
   },
   common: {
     actions: 'Actions',
@@ -293,7 +308,37 @@ export const en = {
     restore: 'Restore',
     actionLabel: (action: string, title: string) => `${action} ${title}`,
     openState: 'Open',
+    unresolved: 'Unresolved',
+    allTargets: 'All targets',
+    targetFilter: 'Target',
+    exportAs: (format: string) => `Export ${format}`,
+    allFindings: 'All findings',
+    scanColumn: 'Scan',
+    triage: 'Triage',
+    statusField: 'Status',
+    statusHint: 'Open and in progress count as unresolved. False positives leave the report.',
+    severityField: 'Severity',
+    severityHint: (original: string) => `The agent rated this ${original}.`,
+    noteField: 'Note',
+    noteHint: 'Who owns the fix, the ticket, or why the risk is accepted.',
+    saved: 'Saved',
+    reset: 'Reset',
+    description2: 'Description',
+    evidence: 'Evidence',
+    info: 'Details',
+    category: 'Category',
+    updated: 'Updated',
+    lastRetest: 'Last retest',
+    openScan: (id: number) => `Scan #${id}`,
+    notFound: 'This finding no longer exists.',
     state: { confirmed: 'Confirmed', dismissed: 'Dismissed' } satisfies Record<FindingState, string>,
+    statusValue: {
+      open: 'Open',
+      in_progress: 'In progress',
+      fixed: 'Fixed',
+      accepted: 'Risk accepted',
+      false_positive: 'False positive'
+    } satisfies Record<FindingStatus, string>,
     retestOutcome: {
       running: 'Retesting',
       'still-present': 'Still present',

@@ -395,7 +395,7 @@ function TargetView({ targetId, navigate }: { targetId: number; navigate: Naviga
                         open.map((f) => (
                           <LinkRow
                             key={f.id}
-                            open={() => navigate({ page: 'findings' })}
+                            open={() => navigate({ page: 'findings', findingId: f.id })}
                             label={t.findings.detailsLabel(f.title)}
                           >
                             <TableCell className="pl-4">
