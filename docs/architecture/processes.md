@@ -15,6 +15,7 @@ aegis-hub를 어떤 프로세스로 나눠 실행하고, 프로세스끼리 어�
 - preload는 서버와 말하는 통로만 노출하고, Node와 Electron API는 노출하지 않는다.
 - 서버가 죽으면 main이 다시 띄우고, 열린 창마다 새 포트를 건넨다.
 - 서버가 DB를 열지 못해 시작에 실패하면 main은 다시 띄우지 않는다.
+- safeStorage는 main에서만 쓸 수 있어서, 서버는 암호화와 복호화를 utilityProcess 메시지로 main에 요청한다.
 
 ## 미정
 

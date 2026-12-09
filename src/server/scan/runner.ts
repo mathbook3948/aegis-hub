@@ -9,7 +9,7 @@ import { ScanStore } from './store'
 import { runWorker } from './worker'
 
 export interface ScanRunnerOptions {
-  resolveLlm(): ResolvedLlm
+  resolveLlm(): Promise<ResolvedLlm>
   onUpdate(scanId: number, status: ScanStatus): void
   fetchImpl?: Fetch
   maxTurns?: number
@@ -31,8 +31,9 @@ export class ScanRunner {
     this.store.failInterrupted()
   }
 
-  start(target: Target): Scan {
-    const llm = this.options.resolveLlm()
+  async start(target: Target): Promise<Scan> {
+    const llm = await this.options.resolveLlm()
+    if (!this.store.targetExists(target.id)) throw new Error(`${target.value} was removed`)
     if (this.store.isActive(target.id)) throw new Error(`a scan of ${target.value} is already running`)
     const { scan, goalId } = this.store.transaction(() => {
       const created = this.store.createScan(target.id)

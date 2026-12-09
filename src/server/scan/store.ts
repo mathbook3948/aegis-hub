@@ -58,6 +58,10 @@ export class ScanStore {
     }
   }
 
+  targetExists(targetId: number): boolean {
+    return this.db.prepare('SELECT 1 FROM target WHERE id = ?').get(targetId) !== undefined
+  }
+
   isActive(targetId: number): boolean {
     return this.listScans(targetId).some((s) => s.status === 'queued' || s.status === 'running')
   }

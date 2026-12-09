@@ -18,7 +18,7 @@ const fakeFetch: typeof fetch = async (input) => {
 
 function runner(maxTurns = 10): ScanRunner {
   return new ScanRunner(db, {
-    resolveLlm: () => ({ model: faux.getModel(), apiKey: 'test' }),
+    resolveLlm: async () => ({ model: faux.getModel(), apiKey: 'test' }),
     onUpdate: (_id, status) => updates.push(status),
     fetchImpl: fakeFetch,
     maxTurns
@@ -64,7 +64,7 @@ describe('ScanRunner', () => {
       ...finishEach().slice(1)
     ])
     const r = runner()
-    const scan = r.start(target)
+    const scan = await r.start(target)
     await r.idle()
 
     const detail = r.store.detail(scan.id)
@@ -87,8 +87,8 @@ describe('ScanRunner', () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     faux.setResponses(finishEach())
     const r = runner()
-    r.start(target)
-    expect(() => r.start(target)).toThrow(/already running/)
+    await r.start(target)
+    await expect(r.start(target)).rejects.toThrow(/already running/)
     await r.idle()
   })
 
@@ -99,7 +99,7 @@ describe('ScanRunner', () => {
       ...finishEach()
     ])
     const r = runner()
-    const scan = r.start(target)
+    const scan = await r.start(target)
     await r.idle()
     expect(requested).toEqual([])
     expect(r.store.detail(scan.id).scan.status).toBe('done')
@@ -113,7 +113,7 @@ describe('ScanRunner', () => {
       ...finishEach().slice(1)
     ])
     const r = runner(2)
-    const scan = r.start(target)
+    const scan = await r.start(target)
     await r.idle()
     const first = r.store.detail(scan.id).nodes.find((n) => n.kind === 'intent')
     expect(first?.state).toBe('blocked')
@@ -124,7 +124,7 @@ describe('ScanRunner', () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     faux.setResponses([fauxAssistantMessage([fauxText('I am done')]), ...finishEach().slice(1)])
     const r = runner()
-    const scan = r.start(target)
+    const scan = await r.start(target)
     await r.idle()
     expect(r.store.detail(scan.id).nodes.find((n) => n.kind === 'intent')?.state).toBe('blocked')
   })
@@ -133,7 +133,7 @@ describe('ScanRunner', () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     faux.setResponses(finishEach())
     const r = runner()
-    const scan = r.start(target)
+    const scan = await r.start(target)
     expect(r.cancel(scan.id)).toBe(true)
     await r.idle()
     expect(r.store.getScan(scan.id).status).toBe('cancelled')
@@ -144,7 +144,7 @@ describe('ScanRunner', () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     faux.setResponses(checklists.map(() => fauxAssistantMessage([fauxText('I am done')])))
     const r = runner()
-    const scan = r.start(target)
+    const scan = await r.start(target)
     await r.idle()
     const detail = r.store.detail(scan.id)
     expect(detail.scan).toMatchObject({ status: 'failed', error: expect.stringMatching(/^no checklist finished/) })
@@ -165,7 +165,7 @@ describe('ScanRunner', () => {
     ])
     const seen: string[] = []
     const r = new ScanRunner(db, {
-      resolveLlm: () => ({ model: faux.getModel(), apiKey: 'test' }),
+      resolveLlm: async () => ({ model: faux.getModel(), apiKey: 'test' }),
       onUpdate: () => undefined,
       fetchImpl: (input, init) => {
         seen.push(String(input))
@@ -174,7 +174,7 @@ describe('ScanRunner', () => {
         )
       }
     })
-    const scan = r.start(target)
+    const scan = await r.start(target)
     while (seen.length === 0) await new Promise((resolve) => setTimeout(resolve, 5))
     r.cancel(scan.id)
     await r.idle()
@@ -191,15 +191,15 @@ describe('ScanRunner', () => {
     expect(store.getScan(id)).toMatchObject({ status: 'failed', error: 'interrupted by an app restart' })
   })
 
-  test('does not start without a usable model', () => {
+  test('does not start without a usable model', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     const r = new ScanRunner(db, {
-      resolveLlm: () => {
+      resolveLlm: async () => {
         throw new Error('no API key for anthropic')
       },
       onUpdate: () => undefined
     })
-    expect(() => r.start(target)).toThrow(/no API key/)
+    await expect(r.start(target)).rejects.toThrow(/no API key/)
     expect(r.store.listScans(target.id)).toEqual([])
   })
 })

@@ -1,3 +1,5 @@
+import type { KeyStorage } from './protocol'
+
 export interface SystemInfo {
   pid: number
   platform: string
@@ -83,6 +85,8 @@ export interface LlmSettings {
   provider: string
   model: string
   apiKeyFound: boolean
+  keySource: 'stored' | 'env' | null
+  keyStorage: KeyStorage
   providers: string[]
   models: LlmModelOption[]
 }
@@ -101,6 +105,8 @@ export interface ServerMethods {
   'scan.get': { params: { scanId: number }; result: ScanDetail }
   'llm.get': { params: { provider?: string }; result: LlmSettings }
   'llm.set': { params: { provider: string; model: string }; result: LlmSettings }
+  'llm.setKey': { params: { provider: string; apiKey: string }; result: LlmSettings }
+  'llm.clearKey': { params: { provider: string }; result: LlmSettings }
 }
 
 export interface ServerEvents {

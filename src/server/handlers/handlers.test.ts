@@ -1,12 +1,25 @@
 import { afterEach, describe, expect, test } from 'vitest'
 import { openDatabase, type AegisDb } from '../db'
+import type { KeyStorage } from '@shared/protocol'
+import { resolveLlm } from '../llm'
 import { ScanRunner } from '../scan/runner'
+import { SecretTimeoutError, type Secrets } from '../secrets'
 import { createHandlers } from './index'
+
+function fakeSecrets(storage: KeyStorage = 'os'): Secrets {
+  return {
+    status: async () => storage,
+    encrypt: async (text) => `enc:${[...text].reverse().join('')}`,
+    decrypt: async (text) => {
+      if (!text.startsWith('enc:')) throw new Error('Error while decrypting the ciphertext')
+      return { text: [...text.slice(4)].reverse().join(''), reencrypt: false }
+    }
+  }
+}
 
 const dbs: AegisDb[] = []
 
-function handlers(fetchImpl?: typeof fetch) {
-  const db = openDatabase(':memory:')
+function handlers(fetchImpl?: typeof fetch, secrets = fakeSecrets(), db = openDatabase(':memory:')) {
   dbs.push(db)
   const runner = new ScanRunner(db, {
     resolveLlm: () => {
@@ -14,7 +27,7 @@ function handlers(fetchImpl?: typeof fetch) {
     },
     onUpdate: () => undefined
   })
-  return createHandlers(db, runner, fetchImpl)
+  return createHandlers(db, runner, secrets, fetchImpl)
 }
 
 afterEach(() => {
@@ -54,12 +67,12 @@ describe('targets', () => {
     const db = openDatabase(':memory:')
     dbs.push(db)
     const runner = new ScanRunner(db, {
-      resolveLlm: () => {
+      resolveLlm: async () => {
         throw new Error('no llm in this test')
       },
       onUpdate: () => undefined
     })
-    const h = createHandlers(db, runner)
+    const h = createHandlers(db, runner, fakeSecrets())
     const target = await h['target.create']({ kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     runner.store.markRunning(runner.store.createScan(target.id).id)
     await expect(h['target.remove']({ id: target.id })).rejects.toThrow(/cancel the running scan/)
@@ -111,6 +124,75 @@ describe('llm settings', () => {
     const other = (await h['llm.get']({ provider: 'openai' })).models[0].id
     expect(await h['llm.set']({ provider: 'openai', model: other })).toMatchObject({ provider: 'openai', model: other })
     expect(await h['llm.get']({})).toMatchObject({ provider: 'openai', model: other })
+  })
+
+  test('stores an API key encrypted and never returns it', async () => {
+    const db = openDatabase(':memory:')
+    const secrets = fakeSecrets()
+    const h = handlers(undefined, secrets, db)
+    const stored = await h['llm.setKey']({ provider: 'anthropic', apiKey: '  sk-ant-secret  ' })
+    expect(stored).toMatchObject({ provider: 'anthropic', apiKeyFound: true, keySource: 'stored', keyStorage: 'os' })
+    expect(JSON.stringify(stored)).not.toContain('sk-ant-secret')
+    const rows = db.prepare('SELECT value FROM setting').all() as { value: string }[]
+    expect(rows.some((r) => r.value.includes('sk-ant-secret'))).toBe(false)
+    expect((await resolveLlm(db, secrets)).apiKey).toBe('sk-ant-secret')
+  })
+
+  test('removes a stored key', async () => {
+    const h = handlers()
+    await h['llm.setKey']({ provider: 'openai', apiKey: 'sk-1' })
+    const cleared = await h['llm.clearKey']({ provider: 'openai' })
+    expect(cleared.keySource).not.toBe('stored')
+  })
+
+  test('refuses to store a key where nothing can encrypt it', async () => {
+    await expect(
+      handlers(undefined, fakeSecrets('unavailable'))['llm.setKey']({ provider: 'openai', apiKey: 'sk-1' })
+    ).rejects.toThrow(/cannot encrypt/)
+  })
+
+  test('refuses an empty key and an unknown provider', async () => {
+    const h = handlers()
+    await expect(h['llm.setKey']({ provider: 'openai', apiKey: '   ' })).rejects.toThrow(/empty/)
+    await expect(h['llm.setKey']({ provider: 'nope', apiKey: 'sk-1' })).rejects.toThrow(/unknown provider/)
+  })
+
+  test('asks for the key again when the stored one cannot be decrypted', async () => {
+    const db = openDatabase(':memory:')
+    handlers(undefined, fakeSecrets(), db)
+    db.prepare("INSERT INTO setting (key, value) VALUES ('llm.key.anthropic', 'garbage')").run()
+    await expect(resolveLlm(db, fakeSecrets())).rejects.toThrow(/cannot be decrypted/)
+  })
+
+  test('stores the key again when safeStorage asks for it', async () => {
+    const db = openDatabase(':memory:')
+    const secrets = fakeSecrets()
+    const h = handlers(undefined, secrets, db)
+    await h['llm.setKey']({ provider: 'anthropic', apiKey: 'sk-old-format' })
+    let written = 0
+    const counting: Secrets = {
+      ...secrets,
+      decrypt: async (text) => ({ ...(await secrets.decrypt(text)), reencrypt: true }),
+      encrypt: async (text) => {
+        written += 1
+        return secrets.encrypt(text)
+      }
+    }
+    expect((await resolveLlm(db, counting)).apiKey).toBe('sk-old-format')
+    expect(written).toBe(1)
+  })
+
+  test('does not ask to re-enter a key when the main process is slow', async () => {
+    const db = openDatabase(':memory:')
+    handlers(undefined, fakeSecrets(), db)
+    db.prepare("INSERT INTO setting (key, value) VALUES ('llm.key.anthropic', 'enc:x')").run()
+    const slow: Secrets = {
+      ...fakeSecrets(),
+      decrypt: async () => {
+        throw new SecretTimeoutError('the main process did not answer the secret request')
+      }
+    }
+    await expect(resolveLlm(db, slow)).rejects.toThrow(/did not answer/)
   })
 
   test('refuses an unknown model', async () => {
