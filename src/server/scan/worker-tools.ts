@@ -2,7 +2,7 @@ import type { AgentTool } from '@mariozechner/pi-agent-core'
 import { Type } from 'typebox'
 import type { Fetch } from '../tools/curl'
 import { curl } from '../tools/curl'
-import { GuardError, type Guard } from '../guard/guard'
+import { BudgetExhaustedError, type Guard } from '../guard/guard'
 import type { ScanStore } from './store'
 
 export interface WorkerContext {
@@ -59,10 +59,11 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
       'Send one HTTP request to the registered target host, like curl. Requests to any other host are refused. The response body is cut to 8 KiB.',
     parameters: curlParams,
     executionMode: 'sequential',
-    execute: async (_id, params) => {
+    execute: async (_id, params, signal) => {
+      signal?.throwIfAborted()
       const started = Date.now()
       try {
-        const result = await curl(params, ctx.guard, ctx.fetchImpl)
+        const result = await curl(params, ctx.guard, ctx.fetchImpl, signal)
         const body = result.body.slice(0, BODY_FOR_MODEL)
         ctx.store.addAttempt({
           scanId: ctx.scanId,
@@ -90,7 +91,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
           error: message,
           durationMs: Date.now() - started
         })
-        if (error instanceof GuardError && /budget/.test(message)) ctx.onBudgetExhausted()
+        if (error instanceof BudgetExhaustedError) ctx.onBudgetExhausted()
         throw error
       }
     }

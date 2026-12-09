@@ -33,25 +33,26 @@ export class ScanRunner {
 
   start(target: Target): Scan {
     const llm = this.options.resolveLlm()
-    if (this.store.listScans(target.id).some((s) => s.status === 'queued' || s.status === 'running')) {
-      throw new Error(`a scan of ${target.value} is already running`)
-    }
-    const scan = this.store.createScan(target.id)
-    const goalId = this.store.addNode(scan.id, {
-      kind: 'goal',
-      state: 'open',
-      title: `Find vulnerabilities on ${target.host}`
-    })
-    for (const checklist of checklists) {
-      const intentId = this.store.addNode(scan.id, {
-        kind: 'intent',
+    if (this.store.isActive(target.id)) throw new Error(`a scan of ${target.value} is already running`)
+    const { scan, goalId } = this.store.transaction(() => {
+      const created = this.store.createScan(target.id)
+      const goal = this.store.addNode(created.id, {
+        kind: 'goal',
         state: 'open',
-        title: checklist.title,
-        detail: checklist.body,
-        payload: { checklist: checklist.id }
+        title: `Find vulnerabilities on ${target.host}`
       })
-      this.store.link(goalId, 'spawns', intentId)
-    }
+      for (const checklist of checklists) {
+        const intentId = this.store.addNode(created.id, {
+          kind: 'intent',
+          state: 'open',
+          title: checklist.title,
+          detail: checklist.body,
+          payload: { checklist: checklist.id }
+        })
+        this.store.link(goal, 'spawns', intentId)
+      }
+      return { scan: created, goalId: goal }
+    })
     const controller = new AbortController()
     this.running.set(scan.id, controller)
     void this.run(scan.id, goalId, target, llm, controller)
@@ -80,12 +81,16 @@ export class ScanRunner {
       () => controller.abort('the scan time limit was reached'),
       this.options.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS
     )
-    const guard = new Guard(guardPolicy(target))
-    this.store.markRunning(scanId)
-    this.options.onUpdate(scanId, 'running')
+    let current: number | null = null
+    let finished = 0
+    let lastStop: string | null = null
     try {
+      const guard = new Guard(guardPolicy(target))
+      this.store.markRunning(scanId)
+      this.options.onUpdate(scanId, 'running')
       for (let intent = this.store.openIntents(scanId)[0]; intent; intent = this.store.openIntents(scanId)[0]) {
         if (controller.signal.aborted) break
+        current = intent.id
         this.store.setNodeState(intent.id, 'running')
         this.options.onUpdate(scanId, 'running')
         const result = await runWorker({
@@ -103,16 +108,22 @@ export class ScanRunner {
             onBudgetExhausted: () => controller.abort('the request budget is used up')
           }
         })
-        if (result.kind === 'finished')
+        if (result.kind === 'finished') {
+          finished += 1
           this.store.setNodeState(intent.id, 'done', `${intent.detail}\n\nResult: ${result.summary}`)
-        else this.store.setNodeState(intent.id, 'blocked', `${intent.detail}\n\nStopped: ${result.reason}`)
+        } else {
+          lastStop = result.reason
+          this.store.setNodeState(intent.id, 'blocked', `${intent.detail}\n\nStopped: ${result.reason}`)
+        }
+        current = null
         this.options.onUpdate(scanId, 'running')
       }
-      const status = controller.signal.aborted ? stoppedStatus(controller.signal.reason) : 'done'
+      const [status, error] = outcomeOf(controller.signal, finished, lastStop)
       this.store.setNodeState(goalId, status === 'done' ? 'met' : 'abandoned')
-      this.store.finish(scanId, status, status === 'done' ? null : String(controller.signal.reason))
+      this.store.finish(scanId, status, error)
       this.options.onUpdate(scanId, status)
     } catch (error) {
+      if (current !== null) this.store.setNodeState(current, 'blocked')
       this.store.setNodeState(goalId, 'abandoned')
       this.store.finish(scanId, 'failed', error instanceof Error ? error.message : String(error))
       this.options.onUpdate(scanId, 'failed')
@@ -123,6 +134,15 @@ export class ScanRunner {
   }
 }
 
-function stoppedStatus(reason: unknown): 'cancelled' | 'failed' {
-  return reason === 'cancelled by the user' ? 'cancelled' : 'failed'
+function outcomeOf(
+  signal: AbortSignal,
+  finished: number,
+  lastStop: string | null
+): ['done' | 'cancelled' | 'failed', string | null] {
+  if (signal.aborted) {
+    const reason = String(signal.reason)
+    return [reason === 'cancelled by the user' ? 'cancelled' : 'failed', reason]
+  }
+  if (finished === 0) return ['failed', `no checklist finished: ${lastStop ?? 'nothing ran'}`]
+  return ['done', null]
 }

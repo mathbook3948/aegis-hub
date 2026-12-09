@@ -140,6 +140,48 @@ describe('ScanRunner', () => {
     expect(r.cancel(scan.id)).toBe(false)
   })
 
+  test('a scan where no checklist finished fails with the last reason', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses(checklists.map(() => fauxAssistantMessage([fauxText('I am done')])))
+    const r = runner()
+    const scan = r.start(target)
+    await r.idle()
+    const detail = r.store.detail(scan.id)
+    expect(detail.scan).toMatchObject({ status: 'failed', error: expect.stringMatching(/^no checklist finished/) })
+    expect(detail.nodes.find((n) => n.kind === 'goal')?.state).toBe('abandoned')
+  })
+
+  test('cancelling aborts a request that is in flight', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses([
+      fauxAssistantMessage(
+        [
+          fauxToolCall('curl', { url: 'https://app.example.com/a' }),
+          fauxToolCall('curl', { url: 'https://app.example.com/b' })
+        ],
+        { stopReason: 'toolUse' }
+      ),
+      ...finishEach()
+    ])
+    const seen: string[] = []
+    const r = new ScanRunner(db, {
+      resolveLlm: () => ({ model: faux.getModel(), apiKey: 'test' }),
+      onUpdate: () => undefined,
+      fetchImpl: (input, init) => {
+        seen.push(String(input))
+        return new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+        )
+      }
+    })
+    const scan = r.start(target)
+    while (seen.length === 0) await new Promise((resolve) => setTimeout(resolve, 5))
+    r.cancel(scan.id)
+    await r.idle()
+    expect(seen).toEqual(['https://app.example.com/a'])
+    expect(r.store.getScan(scan.id).status).toBe('cancelled')
+  })
+
   test('fails scans left running by a previous process', () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     const store = runner().store

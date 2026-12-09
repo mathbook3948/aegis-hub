@@ -42,7 +42,7 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
   agent.subscribe((event) => {
     if (event.type !== 'turn_end') return
     turns += 1
-    if (turns >= run.maxTurns && outcome.summary === null) {
+    if (turns >= run.maxTurns) {
       stopReason = `stopped after ${run.maxTurns} turns`
       agent.abort()
     }

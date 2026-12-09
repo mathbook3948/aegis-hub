@@ -46,6 +46,22 @@ export interface NewAttempt {
 export class ScanStore {
   constructor(private readonly db: AegisDb) {}
 
+  transaction<T>(work: () => T): T {
+    this.db.exec('BEGIN')
+    try {
+      const result = work()
+      this.db.exec('COMMIT')
+      return result
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  isActive(targetId: number): boolean {
+    return this.listScans(targetId).some((s) => s.status === 'queued' || s.status === 'running')
+  }
+
   createScan(targetId: number): Scan {
     const id = Number(this.db.prepare('INSERT INTO scan (target_id) VALUES (?)').run(targetId).lastInsertRowid)
     return this.getScan(id)

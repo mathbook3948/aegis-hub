@@ -20,7 +20,12 @@ export function LlmSettingsCard() {
 
   const pickProvider = async (provider: string) => {
     setSaved('')
-    setSettings(await server.call('llm.get', { provider }))
+    setError('')
+    try {
+      setSettings(await server.call('llm.get', { provider }))
+    } catch (e) {
+      setError((e as Error).message)
+    }
   }
 
   const save = async () => {

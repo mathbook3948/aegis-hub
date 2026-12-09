@@ -4,14 +4,18 @@ import { Guard } from '../guard/guard'
 import { createTarget, getTarget, guardPolicy, listTargets, removeTarget } from '../targets'
 import { curl, type Fetch } from '../tools/curl'
 import type { HandlerMap } from '../rpc'
+import type { ScanStore } from '../scan/store'
 
 type TargetMethods = 'target.list' | 'target.create' | 'target.remove' | 'target.test'
 
-export function targetHandlers(db: AegisDb, fetchImpl?: Fetch): Pick<HandlerMap, TargetMethods> {
+export function targetHandlers(db: AegisDb, scans: ScanStore, fetchImpl?: Fetch): Pick<HandlerMap, TargetMethods> {
   return {
     'target.list': async () => listTargets(db),
     'target.create': async (input) => createTarget(db, input),
-    'target.remove': async ({ id }) => ({ removed: removeTarget(db, id) }),
+    'target.remove': async ({ id }) => {
+      if (scans.isActive(id)) throw new Error('cancel the running scan of this target before removing it')
+      return { removed: removeTarget(db, id) }
+    },
     'target.test': async ({ id }) => testTarget(getTarget(db, id), fetchImpl)
   }
 }

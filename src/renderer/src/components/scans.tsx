@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Scan, ScanDetail, ScanNode, Target } from '@shared/api'
 import { server } from '../lib/server'
 import { Section } from './section'
@@ -10,18 +10,23 @@ export function Scans({ targets }: { targets: Target[] }) {
   const [selected, setSelected] = useState<number | null>(null)
   const [detail, setDetail] = useState<ScanDetail | null>(null)
   const [error, setError] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const latest = useRef(0)
   const current = targets.find((t) => t.id === targetId) ?? targets[0]
 
-  const load = useCallback(
-    () =>
-      fetchScans(current?.id ?? null, selected)
-        .then((loaded) => {
-          setScans(loaded.list)
-          setDetail(loaded.detail)
-        })
-        .catch((e: Error) => setError(e.message)),
-    [current?.id, selected]
-  )
+  const load = useCallback(() => {
+    const request = ++latest.current
+    return fetchScans(current?.id ?? null, selected)
+      .then((loaded) => {
+        if (request !== latest.current) return
+        setScans(loaded.list)
+        setDetail(loaded.detail)
+        setLoadError('')
+      })
+      .catch((e: Error) => {
+        if (request === latest.current) setLoadError(e.message)
+      })
+  }, [current?.id, selected])
 
   useEffect(() => {
     void load()
@@ -41,7 +46,12 @@ export function Scans({ targets }: { targets: Target[] }) {
   }
 
   const cancel = async (scanId: number) => {
-    await server.call('scan.cancel', { scanId })
+    setError('')
+    try {
+      await server.call('scan.cancel', { scanId })
+    } catch (e) {
+      setError((e as Error).message)
+    }
   }
 
   const active = scans.find((s) => s.status === 'queued' || s.status === 'running')
@@ -76,7 +86,7 @@ export function Scans({ targets }: { targets: Target[] }) {
           )}
         </div>
       )}
-      {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+      {(error || loadError) && <p className="mt-2 text-sm text-destructive">{error || loadError}</p>}
       {scans.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-2">
           {scans.map((s) => (

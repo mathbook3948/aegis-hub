@@ -50,6 +50,22 @@ describe('targets', () => {
     expect(await h['target.list']()).toEqual([])
   })
 
+  test('refuses to remove a target while its scan runs', async () => {
+    const db = openDatabase(':memory:')
+    dbs.push(db)
+    const runner = new ScanRunner(db, {
+      resolveLlm: () => {
+        throw new Error('no llm in this test')
+      },
+      onUpdate: () => undefined
+    })
+    const h = createHandlers(db, runner)
+    const target = await h['target.create']({ kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    runner.store.markRunning(runner.store.createScan(target.id).id)
+    await expect(h['target.remove']({ id: target.id })).rejects.toThrow(/cancel the running scan/)
+    expect(await h['target.list']()).toHaveLength(1)
+  })
+
   test('refuses a target whose ownership is not confirmed', async () => {
     await expect(
       handlers()['target.create']({ kind: 'url', value: 'https://example.com', ownerConfirmed: false })

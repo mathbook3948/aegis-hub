@@ -11,7 +11,7 @@ export function createHandlers(db: AegisDb, runner: ScanRunner, fetchImpl?: Fetc
   return {
     ...systemHandlers,
     ...echoHandlers,
-    ...targetHandlers(db, fetchImpl),
+    ...targetHandlers(db, runner.store, fetchImpl),
     ...scanHandlers(db, runner)
   }
 }

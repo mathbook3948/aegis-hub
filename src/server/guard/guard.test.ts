@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { Guard, GuardError, type Clock, type GuardPolicy } from './guard'
+import { BudgetExhaustedError, Guard, GuardError, type Clock, type GuardPolicy } from './guard'
 
 const policy: GuardPolicy = { host: 'app.example.com', ratePerMin: 60, maxRequests: 3, allowWriteMethods: false }
 
@@ -59,7 +59,7 @@ describe('Guard.acquire', () => {
   test('stops once the request budget is used up', async () => {
     const guard = new Guard(policy, fakeClock())
     await Promise.all([guard.acquire(), guard.acquire(), guard.acquire()])
-    await expect(guard.acquire()).rejects.toThrow(/budget of 3/)
+    await expect(guard.acquire()).rejects.toBeInstanceOf(BudgetExhaustedError)
     expect(guard.requestsUsed).toBe(3)
   })
 

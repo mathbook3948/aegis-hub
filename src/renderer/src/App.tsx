@@ -53,7 +53,7 @@ export default function App() {
     <main className="mx-auto max-w-2xl px-6 py-8">
       <h1 className="mb-6 text-3xl font-bold tracking-tight">Aegis Hub</h1>
 
-      <Targets targets={targets.targets} refresh={targets.refresh} />
+      <Targets targets={targets.targets} refresh={targets.refresh} loadError={targets.error} />
       <Scans targets={targets.targets} />
       <LlmSettingsCard />
 
