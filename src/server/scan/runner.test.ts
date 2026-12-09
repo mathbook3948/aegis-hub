@@ -1,0 +1,163 @@
+import { fauxAssistantMessage, fauxText, fauxToolCall, registerFauxProvider } from '@mariozechner/pi-ai'
+import type { ScanStatus } from '@shared/api'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { checklists } from '../checklists'
+import { openDatabase, type AegisDb } from '../db'
+import { createTarget } from '../targets'
+import { ScanRunner } from './runner'
+
+let db: AegisDb
+let faux: ReturnType<typeof registerFauxProvider>
+const requested: string[] = []
+const updates: ScanStatus[] = []
+
+const fakeFetch: typeof fetch = async (input) => {
+  requested.push(String(input))
+  return new Response('<html>admin</html>', { status: 200, headers: { server: 'demo/1.0' } })
+}
+
+function runner(maxTurns = 10): ScanRunner {
+  return new ScanRunner(db, {
+    resolveLlm: () => ({ model: faux.getModel(), apiKey: 'test' }),
+    onUpdate: (_id, status) => updates.push(status),
+    fetchImpl: fakeFetch,
+    maxTurns
+  })
+}
+
+function finishEach(): ReturnType<typeof fauxAssistantMessage>[] {
+  return checklists.map(() =>
+    fauxAssistantMessage([fauxToolCall('finish', { summary: 'nothing found' })], { stopReason: 'toolUse' })
+  )
+}
+
+beforeEach(() => {
+  db = openDatabase(':memory:')
+  faux = registerFauxProvider()
+  requested.length = 0
+  updates.length = 0
+})
+
+afterEach(() => {
+  faux.unregister()
+  db.close()
+})
+
+describe('ScanRunner', () => {
+  test('runs every checklist and records the graph', async () => {
+    const target = createTarget(db, { kind: 'url', value: 'https://app.example.com/', ownerConfirmed: true })
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('curl', { url: 'https://app.example.com/admin' })], { stopReason: 'toolUse' }),
+      fauxAssistantMessage(
+        [
+          fauxToolCall('record_finding', {
+            title: 'Admin panel without login',
+            severity: 'high',
+            category: 'A01',
+            evidence: 'GET /admin returned 200 with the admin page',
+            detail: 'Require authentication for /admin.'
+          })
+        ],
+        { stopReason: 'toolUse' }
+      ),
+      fauxAssistantMessage([fauxToolCall('finish', { summary: 'admin panel is open' })], { stopReason: 'toolUse' }),
+      ...finishEach().slice(1)
+    ])
+    const r = runner()
+    const scan = r.start(target)
+    await r.idle()
+
+    const detail = r.store.detail(scan.id)
+    expect(detail.scan.status).toBe('done')
+    expect(requested).toEqual(['https://app.example.com/admin'])
+    const kinds = detail.nodes.map((n) => n.kind)
+    expect(kinds.filter((k) => k === 'intent')).toHaveLength(checklists.length)
+    expect(detail.nodes.filter((n) => n.kind === 'intent').every((n) => n.state === 'done')).toBe(true)
+    const finding = detail.nodes.find((n) => n.kind === 'finding')
+    expect(finding).toMatchObject({
+      title: 'Admin panel without login',
+      payload: { severity: 'high', category: 'A01' }
+    })
+    expect(detail.edges.some((e) => e.rel === 'proves' && e.dstId === finding?.id)).toBe(true)
+    expect(r.store.countAttempts(scan.id)).toBe(1)
+    expect(updates.at(-1)).toBe('done')
+  })
+
+  test('refuses a second scan of the same target while one runs', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses(finishEach())
+    const r = runner()
+    r.start(target)
+    expect(() => r.start(target)).toThrow(/already running/)
+    await r.idle()
+  })
+
+  test('a request to another host fails the tool call, not the scan', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('curl', { url: 'https://evil.example.com/' })], { stopReason: 'toolUse' }),
+      ...finishEach()
+    ])
+    const r = runner()
+    const scan = r.start(target)
+    await r.idle()
+    expect(requested).toEqual([])
+    expect(r.store.detail(scan.id).scan.status).toBe('done')
+  })
+
+  test('marks an intent blocked when the worker runs out of turns', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall('add_fact', { title: 'one' })], { stopReason: 'toolUse' }),
+      fauxAssistantMessage([fauxToolCall('add_fact', { title: 'two' })], { stopReason: 'toolUse' }),
+      ...finishEach().slice(1)
+    ])
+    const r = runner(2)
+    const scan = r.start(target)
+    await r.idle()
+    const first = r.store.detail(scan.id).nodes.find((n) => n.kind === 'intent')
+    expect(first?.state).toBe('blocked')
+    expect(first?.detail).toMatch(/stopped after 2 turns/)
+  })
+
+  test('a model that answers without calling finish leaves the intent blocked', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses([fauxAssistantMessage([fauxText('I am done')]), ...finishEach().slice(1)])
+    const r = runner()
+    const scan = r.start(target)
+    await r.idle()
+    expect(r.store.detail(scan.id).nodes.find((n) => n.kind === 'intent')?.state).toBe('blocked')
+  })
+
+  test('cancelling stops the scan', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses(finishEach())
+    const r = runner()
+    const scan = r.start(target)
+    expect(r.cancel(scan.id)).toBe(true)
+    await r.idle()
+    expect(r.store.getScan(scan.id).status).toBe('cancelled')
+    expect(r.cancel(scan.id)).toBe(false)
+  })
+
+  test('fails scans left running by a previous process', () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    const store = runner().store
+    const id = store.createScan(target.id).id
+    store.markRunning(id)
+    runner()
+    expect(store.getScan(id)).toMatchObject({ status: 'failed', error: 'interrupted by an app restart' })
+  })
+
+  test('does not start without a usable model', () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    const r = new ScanRunner(db, {
+      resolveLlm: () => {
+        throw new Error('no API key for anthropic')
+      },
+      onUpdate: () => undefined
+    })
+    expect(() => r.start(target)).toThrow(/no API key/)
+    expect(r.store.listScans(target.id)).toEqual([])
+  })
+})

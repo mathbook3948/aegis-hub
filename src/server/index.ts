@@ -2,6 +2,8 @@ import { SERVER_FATAL_EXIT_CODE, type ControlMessage } from '@shared/protocol'
 import { openDatabase, type AegisDb } from './db'
 import { attachClient, broadcast } from './rpc'
 import { createHandlers } from './handlers'
+import { resolveLlm } from './llm'
+import { ScanRunner } from './scan/runner'
 
 const parentPort = process.parentPort
 if (!parentPort) {
@@ -9,7 +11,11 @@ if (!parentPort) {
 }
 
 const db = openOrExit(process.env.AEGIS_DB_PATH)
-const handlers = createHandlers(db)
+const runner = new ScanRunner(db, {
+  resolveLlm: () => resolveLlm(db),
+  onUpdate: (scanId, status) => broadcast('scan.updated', { scanId, status })
+})
+const handlers = createHandlers(db, runner)
 
 function openOrExit(path: string | undefined): AegisDb {
   try {

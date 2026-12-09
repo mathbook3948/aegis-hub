@@ -37,6 +37,56 @@ export interface CurlResult {
   durationMs: number
 }
 
+export type ScanStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+export type NodeKind = 'goal' | 'intent' | 'fact' | 'finding'
+export type EdgeRel = 'spawns' | 'yields' | 'proves'
+export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info'
+
+export interface Scan {
+  id: number
+  targetId: number
+  status: ScanStatus
+  error: string | null
+  createdAt: string
+  startedAt: string | null
+  finishedAt: string | null
+}
+
+export interface ScanNode {
+  id: number
+  kind: NodeKind
+  state: string
+  title: string
+  detail: string
+  payload: Record<string, unknown>
+  createdAt: string
+}
+
+export interface ScanEdge {
+  srcId: number
+  dstId: number
+  rel: EdgeRel
+}
+
+export interface ScanDetail {
+  scan: Scan
+  nodes: ScanNode[]
+  edges: ScanEdge[]
+}
+
+export interface LlmModelOption {
+  id: string
+  name: string
+}
+
+export interface LlmSettings {
+  provider: string
+  model: string
+  apiKeyFound: boolean
+  providers: string[]
+  models: LlmModelOption[]
+}
+
 export interface ServerMethods {
   'system.ping': { params: void; result: { pong: true; at: number } }
   'system.info': { params: void; result: SystemInfo }
@@ -45,10 +95,17 @@ export interface ServerMethods {
   'target.create': { params: NewTarget; result: Target }
   'target.remove': { params: { id: number }; result: { removed: boolean } }
   'target.test': { params: { id: number }; result: CurlResult }
+  'scan.start': { params: { targetId: number }; result: Scan }
+  'scan.cancel': { params: { scanId: number }; result: { cancelled: boolean } }
+  'scan.list': { params: { targetId: number }; result: Scan[] }
+  'scan.get': { params: { scanId: number }; result: ScanDetail }
+  'llm.get': { params: { provider?: string }; result: LlmSettings }
+  'llm.set': { params: { provider: string; model: string }; result: LlmSettings }
 }
 
 export interface ServerEvents {
   'system.heartbeat': { at: number }
+  'scan.updated': { scanId: number; status: ScanStatus }
 }
 
 export type MethodName = keyof ServerMethods

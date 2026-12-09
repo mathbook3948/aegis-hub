@@ -10,14 +10,9 @@ const PLACEHOLDER: Record<TargetKind, string> = {
   host: 'app.example.com'
 }
 
-export function Targets() {
+export function useTargets() {
   const [targets, setTargets] = useState<Target[]>([])
-  const [kind, setKind] = useState<TargetKind>('url')
-  const [value, setValue] = useState('')
-  const [owned, setOwned] = useState(false)
-  const [results, setResults] = useState<Record<number, CurlResult | string>>({})
   const [error, setError] = useState('')
-
   const refresh = useCallback(
     () =>
       server
@@ -26,10 +21,18 @@ export function Targets() {
         .catch((e: Error) => setError(e.message)),
     []
   )
-
   useEffect(() => {
     void refresh()
   }, [refresh])
+  return { targets, refresh, error }
+}
+
+export function Targets({ targets, refresh }: { targets: Target[]; refresh: () => Promise<void> }) {
+  const [kind, setKind] = useState<TargetKind>('url')
+  const [value, setValue] = useState('')
+  const [owned, setOwned] = useState(false)
+  const [results, setResults] = useState<Record<number, CurlResult | string>>({})
+  const [error, setError] = useState('')
 
   const add = async () => {
     setError('')

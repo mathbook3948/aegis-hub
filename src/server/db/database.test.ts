@@ -60,7 +60,7 @@ describe('openDatabase', () => {
   })
 
   test('creates the domain tables', () => {
-    expect(tables(open(dbPath()))).toEqual(['project', 'setting', 'target'])
+    expect(tables(open(dbPath()))).toEqual(['attempt', 'edge', 'node', 'project', 'scan', 'setting', 'target'])
   })
 
   test('skips applied migrations and keeps data when reopened', () => {

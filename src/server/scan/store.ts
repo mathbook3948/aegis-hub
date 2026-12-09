@@ -1,0 +1,175 @@
+import type { EdgeRel, NodeKind, Scan, ScanDetail, ScanEdge, ScanNode, ScanStatus } from '@shared/api'
+import type { AegisDb } from '../db'
+
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+
+interface ScanRow {
+  id: number
+  target_id: number
+  status: ScanStatus
+  error: string | null
+  created_at: string
+  started_at: string | null
+  finished_at: string | null
+}
+
+interface NodeRow {
+  id: number
+  kind: NodeKind
+  state: string
+  title: string
+  detail: string
+  payload_json: string
+  created_at: string
+}
+
+export class ScanNotFoundError extends Error {}
+
+export interface NewNode {
+  kind: NodeKind
+  state: string
+  title: string
+  detail?: string
+  payload?: Record<string, unknown>
+}
+
+export interface NewAttempt {
+  scanId: number
+  nodeId: number | null
+  tool: string
+  request: unknown
+  responseExcerpt: string
+  error: string | null
+  durationMs: number
+}
+
+export class ScanStore {
+  constructor(private readonly db: AegisDb) {}
+
+  createScan(targetId: number): Scan {
+    const id = Number(this.db.prepare('INSERT INTO scan (target_id) VALUES (?)').run(targetId).lastInsertRowid)
+    return this.getScan(id)
+  }
+
+  getScan(id: number): Scan {
+    const row = this.db.prepare('SELECT * FROM scan WHERE id = ?').get(id)
+    if (!row) throw new ScanNotFoundError(`scan ${id} does not exist`)
+    return toScan(row as unknown as ScanRow)
+  }
+
+  listScans(targetId: number): Scan[] {
+    const rows = this.db.prepare('SELECT * FROM scan WHERE target_id = ? ORDER BY id DESC').all(targetId)
+    return rows.map((row) => toScan(row as unknown as ScanRow))
+  }
+
+  markRunning(id: number): void {
+    this.db.prepare(`UPDATE scan SET status = 'running', started_at = ${NOW} WHERE id = ?`).run(id)
+  }
+
+  finish(id: number, status: Exclude<ScanStatus, 'queued' | 'running'>, error: string | null = null): void {
+    this.db.prepare(`UPDATE scan SET status = ?, error = ?, finished_at = ${NOW} WHERE id = ?`).run(status, error, id)
+  }
+
+  failInterrupted(): number {
+    const result = this.db
+      .prepare(
+        `UPDATE scan SET status = 'failed', error = 'interrupted by an app restart', finished_at = ${NOW} WHERE status IN ('queued', 'running')`
+      )
+      .run()
+    return Number(result.changes)
+  }
+
+  addNode(scanId: number, node: NewNode): number {
+    const result = this.db
+      .prepare('INSERT INTO node (scan_id, kind, state, title, detail, payload_json) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(scanId, node.kind, node.state, node.title, node.detail ?? '', JSON.stringify(node.payload ?? {}))
+    return Number(result.lastInsertRowid)
+  }
+
+  setNodeState(id: number, state: string, detail?: string): void {
+    if (detail === undefined) {
+      this.db.prepare(`UPDATE node SET state = ?, updated_at = ${NOW} WHERE id = ?`).run(state, id)
+    } else {
+      this.db.prepare(`UPDATE node SET state = ?, detail = ?, updated_at = ${NOW} WHERE id = ?`).run(state, detail, id)
+    }
+  }
+
+  link(srcId: number, rel: EdgeRel, dstId: number): void {
+    this.db.prepare('INSERT OR IGNORE INTO edge (src_id, rel, dst_id) VALUES (?, ?, ?)').run(srcId, rel, dstId)
+  }
+
+  openIntents(scanId: number): ScanNode[] {
+    const rows = this.db
+      .prepare("SELECT * FROM node WHERE scan_id = ? AND kind = 'intent' AND state = 'open' ORDER BY id")
+      .all(scanId)
+    return rows.map((row) => toNode(row as unknown as NodeRow))
+  }
+
+  nodesOf(scanId: number, kind: NodeKind): ScanNode[] {
+    const rows = this.db.prepare('SELECT * FROM node WHERE scan_id = ? AND kind = ? ORDER BY id').all(scanId, kind)
+    return rows.map((row) => toNode(row as unknown as NodeRow))
+  }
+
+  addAttempt(attempt: NewAttempt): void {
+    this.db
+      .prepare(
+        'INSERT INTO attempt (scan_id, node_id, tool, request_json, response_excerpt, error, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run(
+        attempt.scanId,
+        attempt.nodeId,
+        attempt.tool,
+        JSON.stringify(attempt.request),
+        attempt.responseExcerpt,
+        attempt.error,
+        attempt.durationMs
+      )
+  }
+
+  countAttempts(scanId: number): number {
+    const row = this.db.prepare('SELECT COUNT(*) AS n FROM attempt WHERE scan_id = ?').get(scanId) as { n: number }
+    return row.n
+  }
+
+  detail(scanId: number): ScanDetail {
+    const scan = this.getScan(scanId)
+    const nodes = this.db
+      .prepare('SELECT * FROM node WHERE scan_id = ? ORDER BY id')
+      .all(scanId)
+      .map((row) => toNode(row as unknown as NodeRow))
+    const edges = this.db
+      .prepare(
+        'SELECT e.src_id, e.dst_id, e.rel FROM edge e JOIN node n ON n.id = e.src_id WHERE n.scan_id = ? ORDER BY e.src_id, e.dst_id'
+      )
+      .all(scanId)
+      .map((row) => {
+        const r = row as { src_id: number; dst_id: number; rel: EdgeRel }
+        return { srcId: r.src_id, dstId: r.dst_id, rel: r.rel } satisfies ScanEdge
+      })
+    return { scan, nodes, edges }
+  }
+}
+
+function toScan(row: ScanRow): Scan {
+  return {
+    id: row.id,
+    targetId: row.target_id,
+    status: row.status,
+    error: row.error,
+    createdAt: row.created_at,
+    startedAt: row.started_at,
+    finishedAt: row.finished_at
+  }
+}
+
+function toNode(row: NodeRow): ScanNode {
+  return {
+    id: row.id,
+    kind: row.kind,
+    state: row.state,
+    title: row.title,
+    detail: row.detail,
+    payload: JSON.parse(row.payload_json) as Record<string, unknown>,
+    createdAt: row.created_at
+  }
+}
