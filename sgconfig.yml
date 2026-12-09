@@ -1,0 +1,8 @@
+ruleDirs:
+  - guards
+testConfigs:
+  - testDir: guard-tests
+languageGlobs:
+  bash:
+    - pre-commit
+    - pre-push

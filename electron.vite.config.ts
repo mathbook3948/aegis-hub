@@ -1,0 +1,34 @@
+import { resolve } from 'node:path'
+import { defineConfig } from 'electron-vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+
+const alias = {
+  '@shared': resolve('src/shared')
+}
+
+export default defineConfig({
+  main: {
+    resolve: { alias },
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve('src/main/index.ts'),
+          server: resolve('src/server/index.ts')
+        }
+      }
+    }
+  },
+  preload: {
+    resolve: { alias }
+  },
+  renderer: {
+    resolve: {
+      alias: {
+        ...alias,
+        '@renderer': resolve('src/renderer/src')
+      }
+    },
+    plugins: [react(), tailwindcss()]
+  }
+})

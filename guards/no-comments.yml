@@ -1,0 +1,76 @@
+id: no-comments-ts
+language: typescript
+severity: error
+message: Comments are not allowed. Make the code say it through names, types, or structure.
+note: A comment about an external constraint needs `// ast-grep-ignore` on the line above it.
+ignores:
+  - .claude/**
+  - node_modules/**
+  - out/**
+rule:
+  kind: comment
+  not:
+    any:
+      - regex: ^/// <reference
+      - regex: ast-grep-ignore
+---
+id: no-comments-tsx
+language: tsx
+severity: error
+message: Comments are not allowed. Make the code say it through names, types, or structure.
+note: A comment about an external constraint needs `// ast-grep-ignore` on the line above it.
+ignores:
+  - .claude/**
+  - node_modules/**
+  - out/**
+rule:
+  kind: comment
+  not:
+    regex: ast-grep-ignore
+---
+id: no-comments-css
+language: css
+severity: error
+message: Comments are not allowed.
+ignores:
+  - .claude/**
+  - node_modules/**
+  - out/**
+rule:
+  kind: comment
+---
+id: no-comments-html
+language: html
+severity: error
+message: Comments are not allowed.
+ignores:
+  - .claude/**
+  - node_modules/**
+  - out/**
+rule:
+  kind: comment
+---
+id: no-comments-shell
+language: bash
+severity: error
+message: Comments are not allowed. Make the script say it through names and structure.
+files:
+  - .githooks/*
+rule:
+  kind: comment
+  not:
+    any:
+      - regex: ^#!
+      - regex: ast-grep-ignore
+---
+id: no-comments-yaml
+language: yaml
+severity: error
+message: Comments are not allowed.
+ignores:
+  - .claude/**
+  - node_modules/**
+rule:
+  kind: comment
+  not:
+    regex: ast-grep-ignore

@@ -1,0 +1,39 @@
+[tools]
+node = "26.14.0"
+ast-grep = "0.51.3"
+
+[tasks.dev]
+description = "개발 모드 실행 (HMR)"
+run = "npm run dev"
+
+[tasks.build]
+description = "배포용 번들 생성 (out/)"
+run = "npm run build"
+
+[tasks.format]
+description = "코드 포맷 적용"
+run = "npm run format"
+
+[tasks.docs]
+description = "docs/README.md 목록 다시 만들기"
+run = "node scripts/guard.ts docs-write"
+
+[tasks.quick]
+description = "커밋 전 검사: 포맷, lint, 타입체크, 단위 테스트, 가드, ast-grep 규칙"
+run = [
+  "npm run format:check",
+  "npm run lint",
+  "npm run typecheck",
+  "npm test",
+  "npm run guard",
+  "ast-grep scan --no-ignore hidden",
+  "ast-grep test --skip-snapshot-tests",
+]
+
+[tasks.e2e]
+description = "빌드한 앱을 숨긴 창으로 띄워 e2e 테스트"
+run = ["npx electron-vite build", "npm run e2e"]
+
+[tasks.check]
+description = "푸시 전 검사: quick과 e2e"
+run = ["mise run quick", "mise run e2e"]

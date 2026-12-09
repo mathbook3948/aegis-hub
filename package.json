@@ -1,0 +1,50 @@
+{
+  "name": "aegis-hub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aegis Hub desktop app",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "npm run typecheck && electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
+    "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
+    "typecheck": "npm run typecheck:node && npm run typecheck:preload && npm run typecheck:web && npm run typecheck:scripts",
+    "dist": "npm run build && electron-builder",
+    "dist:mac": "npm run build && electron-builder --mac",
+    "dist:win": "npm run build && electron-builder --win",
+    "typecheck:preload": "tsc --noEmit -p tsconfig.preload.json",
+    "postinstall": "install-electron",
+    "lint": "oxlint --deny-warnings",
+    "format": "biome format --write",
+    "format:check": "biome format",
+    "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json",
+    "guard": "node scripts/guard.ts",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "app": "node scripts/app.ts",
+    "prepare": "git config core.hooksPath .githooks"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@playwright/test": "1.65.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "oxlint": "^1.97.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "5.1.2"
+  }
+}

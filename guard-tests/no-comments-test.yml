@@ -1,0 +1,23 @@
+id: no-comments-ts
+valid:
+  - const a = 1
+  - /// <reference types="vite/client" />
+  - "const url = 'http://example.com'"
+  - |
+    // ast-grep-ignore
+    const b = 2
+invalid:
+  - |
+    // explains a
+    const a = 1
+  - /** doc */ export const a = 1
+  - const a = 1 /* trailing */
+---
+id: no-comments-tsx
+valid:
+  - const el = <div>{'// not a comment'}</div>
+invalid:
+  - |
+    // explains el
+    const el = <div />
+  - const el = <div>{/* hidden */}</div>
