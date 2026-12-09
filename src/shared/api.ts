@@ -121,7 +121,8 @@ export type FindingStatus = 'open' | 'in_progress' | 'fixed' | 'accepted' | 'fal
 
 export const FINDING_STATUSES: FindingStatus[] = ['open', 'in_progress', 'fixed', 'accepted', 'false_positive']
 
-export type ExportFormat = 'md' | 'csv' | 'json'
+export const EXPORT_FORMATS = ['md', 'csv', 'json'] as const
+export type ExportFormat = (typeof EXPORT_FORMATS)[number]
 
 export interface FindingUpdate {
   findingId: number

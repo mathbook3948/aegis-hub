@@ -1,7 +1,9 @@
-import type { ExportFormat, Finding, FindingExport } from '@shared/api'
+import { EXPORT_FORMATS, type ExportFormat, type Finding, type FindingExport } from '@shared/api'
 import { en, type Messages } from '@shared/i18n/en'
 import { ko } from '@shared/i18n/ko'
-import type { Locale } from '@shared/i18n/locale'
+import { AppError } from '@shared/i18n/errors'
+import { isLocale, type Locale } from '@shared/i18n/locale'
+import { message } from '@shared/i18n/messages'
 import type { AegisDb } from './db'
 import { listFindings } from './findings'
 import { fence, inline } from './report'
@@ -22,6 +24,8 @@ export function exportFindings(
   locale: Locale = 'en',
   now = new Date()
 ): FindingExport {
+  if (!(EXPORT_FORMATS as readonly string[]).includes(format)) throw new AppError(message('finding.bad_format'))
+  const lang: Locale = isLocale(locale) ? locale : 'en'
   const findings = listFindings(db, targetId)
   const scope = targetId === undefined ? null : getTarget(db, targetId).host
   const stamp = now.toISOString().slice(0, 10)
@@ -30,8 +34,8 @@ export function exportFindings(
     format === 'json'
       ? `${JSON.stringify(findings.map(plain), null, 2)}\n`
       : format === 'csv'
-        ? toCsv(findings, UI[locale])
-        : toMarkdown(findings, UI[locale], scope, now)
+        ? toCsv(findings, UI[lang])
+        : toMarkdown(findings, UI[lang], scope, now)
   return { fileName, mime: MIME[format], content }
 }
 
@@ -88,7 +92,7 @@ function toCsv(findings: Finding[], ui: Messages): string {
 }
 
 export function csvCell(value: string): string {
-  const guarded = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+  const guarded = /^[\s"']*[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/.test(value) ? `'${value}` : value
   return /[",\r\n]/.test(guarded) || guarded !== value ? `"${guarded.replace(/"/g, '""')}"` : guarded
 }
 

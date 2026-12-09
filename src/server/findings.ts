@@ -72,7 +72,10 @@ export function updateFinding(db: AegisDb, input: FindingUpdate): Finding {
   if (input.severity !== undefined && input.severity !== null && !SEVERITIES.includes(input.severity)) {
     throw new AppError(message('finding.bad_severity'))
   }
-  if (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > MAX_NOTE)) {
+  if (input.note !== undefined && typeof input.note !== 'string') {
+    throw new AppError(message('finding.bad_note'))
+  }
+  if (input.note !== undefined && input.note.length > MAX_NOTE) {
     throw new AppError(message('finding.note_too_long', { max: MAX_NOTE }))
   }
   const status = input.status ?? current.status
@@ -85,16 +88,27 @@ export function updateFinding(db: AegisDb, input: FindingUpdate): Finding {
         ? null
         : input.severity
   const note = input.note === undefined ? current.note : input.note.trim()
+  db.exec('BEGIN')
+  try {
+    writeTriage(db, input.findingId, status, severity, note)
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+  return getFinding(db, input.findingId)
+}
+
+function writeTriage(db: AegisDb, id: number, status: FindingStatus, severity: Severity | null, note: string): void {
   db.prepare(
     `INSERT INTO finding_triage (node_id, status, severity, note) VALUES (?, ?, ?, ?)
      ON CONFLICT(node_id) DO UPDATE SET status = excluded.status, severity = excluded.severity, note = excluded.note,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`
-  ).run(input.findingId, status, severity, note)
+  ).run(id, status, severity, note)
   db.prepare("UPDATE node SET state = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(
     status === 'false_positive' ? 'dismissed' : 'confirmed',
-    input.findingId
+    id
   )
-  return getFinding(db, input.findingId)
 }
 
 const MAX_NOTE = 4000

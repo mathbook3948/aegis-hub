@@ -124,7 +124,7 @@ export class ScanStore {
     }
     const nodes = this.db
       .prepare(
-        `SELECT n.scan_id, n.kind, n.state, json_extract(n.payload_json, '$.severity') AS severity
+        `SELECT n.scan_id, n.kind, n.state, COALESCE((SELECT ft.severity FROM finding_triage ft WHERE ft.node_id = n.id), json_extract(n.payload_json, '$.severity')) AS severity
          FROM node n JOIN scan s ON s.id = n.scan_id
          WHERE s.target_id = ? AND n.kind IN ('intent', 'finding')`
       )

@@ -93,6 +93,7 @@ function findingLines(f: Finding, ui: Messages): string[] {
     '',
     `- ${r.category}: ${f.category ? inline(f.category) : '-'}`,
     `- ${r.finding}: #${f.id}`,
+    `- ${ui.findings.status}: ${ui.findings.statusValue[f.status]}`,
     ...(f.retest ? [`- ${r.lastRetest}: ${ui.findings.retestOutcome[f.retest.outcome]} (#${f.retest.scanId})`] : []),
     '',
     `${r.details}:`,

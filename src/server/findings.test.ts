@@ -137,6 +137,14 @@ describe('findings', () => {
     expect(csvCell('-1+2')).toBe('"\'-1+2"')
     expect(csvCell('@SUM(A1)')).toBe('"\'@SUM(A1)"')
     expect(csvCell('a,b')).toBe('"a,b"')
+    expect(csvCell(' =1+1')).toBe(`"' =1+1"`)
+    expect(csvCell('"=cmd"')).toBe(`"'""=cmd"""`)
+    expect(csvCell('＝SUM(A1)')).toBe(`"'＝SUM(A1)"`)
+  })
+
+  test('export rejects an unknown format and falls back to English', () => {
+    expect(() => exportFindings(db, 'xml' as never)).toThrow()
+    expect(exportFindings(db, 'md', undefined, 'fr' as never).content).toContain('Findings')
   })
 
   test('a retest that finds the issue again marks it still present', async () => {
