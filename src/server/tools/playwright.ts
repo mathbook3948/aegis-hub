@@ -2,6 +2,7 @@ import type { BrowseAction, BrowseResult } from '@shared/protocol'
 import { BudgetExhaustedError, GuardError, type Guard } from '../guard/guard'
 import type { Browse, Ticket } from '../browser'
 import { startHostProxy } from './host-proxy'
+import { message } from '@shared/i18n/messages'
 
 export interface PlaywrightInput {
   url: string
@@ -24,16 +25,16 @@ export async function playwright(
 ): Promise<BrowseResult & { budgetExhausted: boolean }> {
   const url = guard.check(input.url, 'GET')
   const actions = input.actions ?? []
-  if (actions.length > MAX_ACTIONS) throw new GuardError(`at most ${MAX_ACTIONS} actions per call`)
+  if (actions.length > MAX_ACTIONS) throw new GuardError(message('guard.too_many_actions', { max: MAX_ACTIONS }))
   for (const action of actions) {
-    if (action.type !== 'click' && action.type !== 'fill') throw new GuardError('actions are click or fill')
+    if (action.type !== 'click' && action.type !== 'fill') throw new GuardError(message('guard.bad_action'))
     if (!action.selector || action.selector.length > MAX_SELECTOR) {
-      throw new GuardError('the selector is empty or too long')
+      throw new GuardError(message('guard.bad_selector'))
     }
-    if (action.type === 'fill' && action.value.length > MAX_VALUE) throw new GuardError('the value is too long')
+    if (action.type === 'fill' && action.value.length > MAX_VALUE) throw new GuardError(message('guard.value_too_long'))
   }
   if (guard.requestsLeft === 0) {
-    throw new BudgetExhaustedError(`request budget of ${guard.policy.maxRequests} is used up`)
+    throw new BudgetExhaustedError(message('guard.budget_used', { max: guard.policy.maxRequests }))
   }
   const timeoutMs = Math.min(Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1000), MAX_TIMEOUT_MS)
   const deadline = Date.now() + timeoutMs

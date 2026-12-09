@@ -1,21 +1,26 @@
 import { useCallback, useState } from 'react'
-import { ArrowLeft, ArrowRight, Bug, Download, Lightbulb, ListTree, Play, Radar, Square } from 'lucide-react'
+import { ArrowLeft, Bug, Download, Lightbulb, ListTree, Play, Radar, Square } from 'lucide-react'
 import type { ScanDetail, ScanNode, ScanStatus, Severity } from '@shared/api'
 import {
+  EmptyRow,
   ErrorText,
   isActive,
+  LinkRow,
+  NodeStateBadge,
   PageHeader,
   Panel,
+  RowActions,
   ScanStatusBadge,
   SelectField,
   SEVERITIES,
   SeverityBadge,
-  StatCard
+  StatCard,
+  useNodeTitle
 } from '@renderer/components/page'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
-import { useI18n } from '@renderer/i18n'
+import { type Locale, useI18n } from '@renderer/i18n'
 import { loadScans, loadTargets } from '@renderer/lib/data'
 import { useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
@@ -33,21 +38,21 @@ function ScanList({ navigate }: { navigate: Navigate }) {
   const targets = useQuery(loadTargets)
   const [targetId, setTargetId] = useState<number | null>(null)
   const [status, setStatus] = useState<ScanStatus | 'all'>('all')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<unknown>(null)
   const current = targets.data?.find((target) => target.id === targetId) ?? targets.data?.[0]
 
   const start = async () => {
     if (!current) return
-    setError('')
+    setError(null)
     try {
       const scan = await server.call('scan.start', { targetId: current.id })
       navigate({ page: 'scans', scanId: scan.id })
     } catch (e) {
-      setError((e as Error).message)
+      setError(e)
     }
   }
 
-  const cancel = (id: number) => server.call('scan.cancel', { scanId: id }).catch((e: Error) => setError(e.message))
+  const cancel = (id: number) => server.call('scan.cancel', { scanId: id }).catch(setError)
 
   const all = scans.data ?? []
   const visible = status === 'all' ? all : all.filter((r) => r.scan.status === status)
@@ -75,7 +80,7 @@ function ScanList({ navigate }: { navigate: Navigate }) {
           )
         }
       />
-      <ErrorText>{error || scans.error || targets.error}</ErrorText>
+      <ErrorText error={error ?? scans.error ?? targets.error} />
       <Panel>
         <div className="flex items-center gap-3 border-b p-3">
           <SelectField
@@ -94,58 +99,52 @@ function ScanList({ navigate }: { navigate: Navigate }) {
           <TableHeader>
             <TableRow>
               <TableHead className="pl-4">{t.scans.id}</TableHead>
-              <TableHead>{t.scans.target}</TableHead>
+              <TableHead className="w-full">{t.scans.target}</TableHead>
               <TableHead>{t.scans.statusColumn}</TableHead>
               <TableHead>{t.scans.created}</TableHead>
-              <TableHead>{t.scans.finished}</TableHead>
+              <TableHead className="hidden lg:table-cell">{t.scans.finished}</TableHead>
               <TableHead className="pr-4 text-right">{t.common.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visible.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-                  {all.length === 0 ? t.scans.empty : t.scans.noMatch}
-                </TableCell>
-              </TableRow>
+              <EmptyRow colSpan={6} text={all.length === 0 ? t.scans.empty : t.scans.noMatch} />
             ) : (
               visible.map(({ scan, target }) => (
-                <TableRow key={scan.id}>
+                <LinkRow
+                  key={scan.id}
+                  open={() => navigate({ page: 'scans', scanId: scan.id })}
+                  label={t.scans.openLabel(scan.id)}
+                >
                   <TableCell className="pl-4">
                     <Badge variant="secondary" className="font-mono">
                       #{scan.id}
                     </Badge>
                   </TableCell>
-                  <TableCell className="font-medium">
+                  <TableCell className="max-w-0 truncate font-medium" title={target.value}>
                     {target.value}
                     {scan.retestOf !== null && (
-                      <span className="ml-2 text-xs text-muted-foreground">{t.scans.retestOf(scan.retestOf)}</span>
+                      <span className="ml-2 text-xs font-normal text-muted-foreground">
+                        {t.scans.retestOf(scan.retestOf)}
+                      </span>
                     )}
                   </TableCell>
                   <TableCell>
                     <ScanStatusBadge status={scan.status} />
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground tabular-nums">{time(scan.createdAt)}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground tabular-nums">{time(scan.finishedAt)}</TableCell>
-                  <TableCell className="pr-4">
-                    <div className="flex justify-end gap-1">
-                      {isActive(scan.status) && (
-                        <Button variant="outline" size="sm" onClick={() => cancel(scan.id)}>
-                          <Square />
-                          {t.scans.cancel}
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        onClick={() => navigate({ page: 'scans', scanId: scan.id })}
-                        aria-label={t.scans.openLabel(scan.id)}
-                      >
-                        {t.scans.open}
-                        <ArrowRight />
-                      </Button>
-                    </div>
+                  <TableCell className="hidden text-xs text-muted-foreground tabular-nums lg:table-cell">
+                    {time(scan.finishedAt)}
                   </TableCell>
-                </TableRow>
+                  <RowActions>
+                    {isActive(scan.status) && (
+                      <Button variant="outline" size="sm" onClick={() => cancel(scan.id)}>
+                        <Square />
+                        {t.scans.cancel}
+                      </Button>
+                    )}
+                  </RowActions>
+                </LinkRow>
               ))
             )}
           </TableBody>
@@ -159,7 +158,8 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
   const { t, time } = useI18n()
   const load = useCallback(() => server.call('scan.get', { scanId }), [scanId])
   const detail = useQuery(load, 'scan.updated')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<unknown>(null)
+  const { locale } = useI18n()
   const scan = detail.data?.scan
   const count = (kind: ScanNode['kind']) => detail.data?.nodes.filter((n) => n.kind === kind).length ?? 0
 
@@ -181,15 +181,12 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
           scan && (
             <>
               {isActive(scan.status) && (
-                <Button
-                  variant="outline"
-                  onClick={() => server.call('scan.cancel', { scanId }).catch((e: Error) => setError(e.message))}
-                >
+                <Button variant="outline" onClick={() => server.call('scan.cancel', { scanId }).catch(setError)}>
                   <Square />
                   {t.scans.cancelScan}
                 </Button>
               )}
-              <Button variant="outline" onClick={() => downloadReport(scanId).catch((e: Error) => setError(e.message))}>
+              <Button variant="outline" onClick={() => downloadReport(scanId, locale).catch(setError)}>
                 <Download />
                 {t.scans.report}
               </Button>
@@ -197,7 +194,7 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
           )
         }
       />
-      <ErrorText>{error || detail.error || scan?.error}</ErrorText>
+      <ErrorText error={error ?? detail.error ?? scan?.error} />
       {detail.data && (
         <>
           <div className="mb-6 grid grid-cols-4 gap-3">
@@ -224,6 +221,7 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
 
 function NodeTable({ detail }: { detail: ScanDetail }) {
   const { t } = useI18n()
+  const title = useNodeTitle()
   const rows = flatten(detail)
   return (
     <Panel title={t.scans.graph}>
@@ -231,17 +229,13 @@ function NodeTable({ detail }: { detail: ScanDetail }) {
         <TableHeader>
           <TableRow>
             <TableHead className="w-24 pl-4">{t.scans.kind}</TableHead>
-            <TableHead>{t.scans.nodeTitle}</TableHead>
+            <TableHead className="w-full">{t.scans.nodeTitle}</TableHead>
             <TableHead className="pr-4">{t.scans.state}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={3} className="h-24 text-center text-muted-foreground">
-                {t.scans.noNodes}
-              </TableCell>
-            </TableRow>
+            <EmptyRow colSpan={3} text={t.scans.noNodes} />
           ) : (
             rows.map(({ node, depth }) => (
               <TableRow key={node.id}>
@@ -249,7 +243,7 @@ function NodeTable({ detail }: { detail: ScanDetail }) {
                   <Badge variant="outline">{t.nodeKind[node.kind]}</Badge>
                 </TableCell>
                 <TableCell className="whitespace-normal" style={{ paddingLeft: `${depth * 1.25 + 0.5}rem` }}>
-                  <span className={node.kind === 'finding' ? 'font-medium' : ''}>{node.title}</span>
+                  <span className={node.kind === 'finding' ? 'font-medium' : ''}>{title(node)}</span>
                 </TableCell>
                 <TableCell className="pr-4">
                   <NodeState node={node} />
@@ -268,7 +262,7 @@ function NodeState({ node }: { node: ScanNode }) {
   if (node.kind === 'finding' && typeof severity === 'string' && isSeverity(severity)) {
     return <SeverityBadge severity={severity} />
   }
-  return <span className="text-xs text-muted-foreground">{node.state}</span>
+  return <NodeStateBadge node={node} />
 }
 
 const isSeverity = (s: string): s is Severity => (SEVERITIES as string[]).includes(s)
@@ -291,8 +285,8 @@ function flatten(detail: ScanDetail): { node: ScanNode; depth: number }[] {
   return out
 }
 
-async function downloadReport(scanId: number): Promise<void> {
-  const report = await server.call('scan.report', { scanId })
+async function downloadReport(scanId: number, locale: Locale): Promise<void> {
+  const report = await server.call('scan.report', { scanId, locale })
   const url = URL.createObjectURL(new Blob([report.markdown], { type: 'text/markdown' }))
   const link = document.createElement('a')
   link.href = url

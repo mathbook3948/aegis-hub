@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import type { ScanStatus, Severity } from '@shared/api'
+import type { AppMessage, NodeKind, RetestOutcome, ScanNode, ScanStatus, Severity } from '@shared/api'
+import { isAppMessage } from '@shared/i18n/messages'
 import { useI18n } from '@renderer/i18n'
 import { cn } from '@renderer/lib/utils'
 import { Badge } from './ui/badge'
+import { TableCell, TableRow } from './ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 
 export function PageHeader({
@@ -65,8 +67,61 @@ export function Panel({ title, actions, children }: { title?: string; actions?: 
   )
 }
 
-export function ErrorText({ children }: { children: ReactNode }) {
-  return children ? <p className="mb-4 text-sm text-destructive">{children}</p> : null
+export function ErrorText({ error }: { error: unknown }) {
+  const { sayError } = useI18n()
+  if (error === null || error === undefined || error === '') return null
+  return <p className="mb-4 text-sm text-destructive">{sayError(error)}</p>
+}
+
+export function LinkRow({
+  open,
+  label,
+  selected,
+  className,
+  children
+}: {
+  open: () => void
+  label: string
+  selected?: boolean
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <TableRow
+      tabIndex={0}
+      aria-label={label}
+      data-state={selected ? 'selected' : undefined}
+      className={cn('cursor-pointer focus-visible:bg-muted/50 focus-visible:outline-none', className)}
+      onClick={open}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          open()
+        }
+      }}
+    >
+      {children}
+    </TableRow>
+  )
+}
+
+export function RowActions({ children }: { children: ReactNode }) {
+  return (
+    <TableCell className="pr-4" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <div className="flex justify-end gap-1">{children}</div>
+    </TableCell>
+  )
+}
+
+export function EmptyRow({ colSpan, text }: { colSpan: number; text: string }) {
+  return (
+    <TableRow className="hover:bg-transparent">
+      <TableCell colSpan={colSpan} className="h-24 text-center text-muted-foreground">
+        {text}
+      </TableCell>
+    </TableRow>
+  )
 }
 
 export type Tone = 'danger' | 'warning' | 'info' | 'success' | 'muted'
@@ -112,11 +167,42 @@ export function SeverityBadge({ severity }: { severity: Severity }) {
 }
 
 const SCAN_TONE: Record<ScanStatus, Tone> = {
-  queued: 'muted',
+  queued: 'warning',
   running: 'info',
   done: 'success',
   failed: 'danger',
-  cancelled: 'warning'
+  cancelled: 'muted'
+}
+
+const NODE_TONE: { [K in NodeKind]: Record<string, Tone> } = {
+  goal: { open: 'info', met: 'success', abandoned: 'muted' },
+  intent: { open: 'muted', running: 'info', done: 'success', blocked: 'danger' },
+  fact: { confirmed: 'success', dismissed: 'muted' },
+  finding: { confirmed: 'danger', dismissed: 'muted' }
+}
+
+export function NodeStateBadge({ node }: { node: Pick<ScanNode, 'kind' | 'state'> }) {
+  const { t } = useI18n()
+  const labels = t.nodeState[node.kind] as Record<string, string>
+  return <ToneBadge tone={NODE_TONE[node.kind][node.state] ?? 'muted'}>{labels[node.state] ?? node.state}</ToneBadge>
+}
+
+export const RETEST_TONE: Record<RetestOutcome, Tone> = {
+  running: 'info',
+  'still-present': 'danger',
+  fixed: 'success',
+  inconclusive: 'muted'
+}
+
+export function useNodeTitle(): (node: ScanNode) => string {
+  const { t, say } = useI18n()
+  return (node) => {
+    const checklist = node.payload.checklist
+    if (typeof checklist === 'string' && t.checklist[checklist]) return t.checklist[checklist]
+    const label = node.payload.label
+    if (isAppMessage(label)) return say(label as AppMessage)
+    return node.title
+  }
 }
 
 export function ScanStatusBadge({ status }: { status: ScanStatus }) {

@@ -11,6 +11,9 @@ import type { Browse } from '../browser'
 import { runPlanner } from './planner'
 import { ScanStore } from './store'
 import { runWorker, type WorkerResult } from './worker'
+import type { AppMessage } from '@shared/api'
+import { AppError, englishText, toAppMessage } from '@shared/i18n/errors'
+import { message } from '@shared/i18n/messages'
 
 export interface ScanRunnerOptions {
   resolveLlm(): Promise<ResolvedLlm>
@@ -46,7 +49,8 @@ export class ScanRunner {
 
   start(target: Target): Promise<Scan> {
     return this.launch(target, {
-      goal: `Find vulnerabilities on ${target.host}`,
+      goal: englishText(message('scan.goal', { host: target.host })),
+      goalPayload: { label: message('scan.goal', { host: target.host }) },
       intents: checklists.map((c) => ({ title: c.title, detail: c.body, payload: { checklist: c.id } })),
       planner: true,
       retestOf: null
@@ -56,11 +60,12 @@ export class ScanRunner {
   retest(target: Target, finding: { id: number; title: string; detail: string; evidence: string }): Promise<Scan> {
     return this.launch(target, {
       goal: `Retest finding #${finding.id} on ${target.host}`,
+      goalPayload: { label: message('scan.retest_goal', { id: finding.id, host: target.host }) },
       intents: [
         {
-          title: `Retest: ${finding.title}`,
+          title: englishText(message('scan.retest_intent', { title: finding.title })),
           detail: retestDetail(finding),
-          payload: { retestOf: finding.id }
+          payload: { retestOf: finding.id, label: message('scan.retest_intent', { title: finding.title }) }
         }
       ],
       planner: false,
@@ -70,11 +75,19 @@ export class ScanRunner {
 
   private async launch(target: Target, plan: ScanPlan): Promise<Scan> {
     const llm = await this.options.resolveLlm()
-    if (!this.store.targetExists(target.id)) throw new Error(`${target.value} was removed`)
-    if (this.store.isActive(target.id)) throw new Error(`a scan of ${target.value} is already running`)
+    if (!this.store.targetExists(target.id))
+      throw new AppError(message('scan.target_removed', { target: target.value }))
+    if (this.store.isActive(target.id)) {
+      throw new AppError(message('scan.already_running', { target: target.value }))
+    }
     const { scan, goalId } = this.store.transaction(() => {
       const created = this.store.createScan(target.id, plan.retestOf)
-      const goal = this.store.addNode(created.id, { kind: 'goal', state: 'open', title: plan.goal })
+      const goal = this.store.addNode(created.id, {
+        kind: 'goal',
+        state: 'open',
+        title: plan.goal,
+        payload: plan.goalPayload
+      })
       for (const intent of plan.intents) {
         const intentId = this.store.addNode(created.id, { kind: 'intent', state: 'open', ...intent })
         this.store.link(goal, 'spawns', intentId)
@@ -90,7 +103,7 @@ export class ScanRunner {
   cancel(scanId: number): boolean {
     const controller = this.running.get(scanId)
     if (!controller) return false
-    controller.abort('cancelled by the user')
+    controller.abort(CANCELLED)
     return true
   }
 
@@ -107,10 +120,10 @@ export class ScanRunner {
     planner: boolean
   ): Promise<void> {
     const timer = setTimeout(
-      () => controller.abort('the scan time limit was reached'),
+      () => controller.abort(message('scan.time_limit')),
       this.options.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS
     )
-    const tally = { finished: 0, lastStop: null as string | null }
+    const tally = { finished: 0, lastStop: null as AppMessage | null }
     const active = new Set<Promise<void>>()
     let fatal: unknown = null
     try {
@@ -153,19 +166,19 @@ export class ScanRunner {
       }
     } catch (error) {
       fatal = error
-      controller.abort(error instanceof Error ? error.message : String(error))
+      controller.abort(toAppMessage(error))
     }
     await Promise.allSettled([...active])
     try {
       for (const left of this.store.nodesOf(scanId, 'intent').filter((n) => n.state === 'running')) {
         this.store.setNodeState(left.id, 'blocked')
       }
-      const [status, message] =
+      const [status, reason] =
         fatal === null
           ? outcomeOf(controller.signal, tally.finished, tally.lastStop)
-          : (['failed', fatal instanceof Error ? fatal.message : String(fatal)] as const)
+          : (['failed', toAppMessage(fatal)] as const)
       this.store.setNodeState(goalId, status === 'done' ? 'met' : 'abandoned')
-      this.store.finish(scanId, status, message)
+      this.store.finish(scanId, status, reason)
       this.options.onUpdate(scanId, status)
     } finally {
       clearTimeout(timer)
@@ -180,7 +193,7 @@ export class ScanRunner {
     llm: ResolvedLlm,
     guard: Guard,
     controller: AbortController,
-    tally: { finished: number; lastStop: string | null }
+    tally: { finished: number; lastStop: AppMessage | null }
   ): Promise<void> {
     let result: WorkerResult
     try {
@@ -199,18 +212,18 @@ export class ScanRunner {
           portProbe: this.options.portProbe,
           tlsProbe: this.options.tlsProbe,
           browse: this.options.browse,
-          onBudgetExhausted: () => controller.abort('the request budget is used up')
+          onBudgetExhausted: () => controller.abort(message('scan.budget_used'))
         }
       })
     } catch (error) {
-      result = { kind: 'stopped', reason: error instanceof Error ? error.message : String(error) }
+      result = { kind: 'stopped', reason: toAppMessage(error) }
     }
     if (result.kind === 'finished') {
       tally.finished += 1
-      this.store.setNodeState(intent.id, 'done', `${intent.detail}\n\nResult: ${result.summary}`)
+      this.store.setNodeState(intent.id, 'done', { outcome: result })
     } else {
       tally.lastStop = result.reason
-      this.store.setNodeState(intent.id, 'blocked', `${intent.detail}\n\nStopped: ${result.reason}`)
+      this.store.setNodeState(intent.id, 'blocked', { outcome: result })
     }
     this.options.onUpdate(scanId, 'running')
   }
@@ -218,6 +231,7 @@ export class ScanRunner {
 
 interface ScanPlan {
   goal: string
+  goalPayload: Record<string, unknown>
   intents: { title: string; detail: string; payload: Record<string, unknown> }[]
   planner: boolean
   retestOf: number | null
@@ -244,15 +258,18 @@ function retestDetail(finding: { title: string; detail: string; evidence: string
   ].join('\n')
 }
 
+const CANCELLED = message('scan.cancelled_by_user')
+
 function outcomeOf(
   signal: AbortSignal,
   finished: number,
-  lastStop: string | null
-): ['done' | 'cancelled' | 'failed', string | null] {
+  lastStop: AppMessage | null
+): ['done' | 'cancelled' | 'failed', AppMessage | null] {
   if (signal.aborted) {
-    const reason = String(signal.reason)
-    return [reason === 'cancelled by the user' ? 'cancelled' : 'failed', reason]
+    const reason = toAppMessage(signal.reason)
+    return [reason.code === CANCELLED.code ? 'cancelled' : 'failed', reason]
   }
-  if (finished === 0) return ['failed', `no checklist finished: ${lastStop ?? 'nothing ran'}`]
+  if (finished === 0)
+    return ['failed', message('scan.nothing_finished', { reason: lastStop ?? message('scan.nothing_ran') })]
   return ['done', null]
 }

@@ -89,7 +89,7 @@ describe('playwright', () => {
   test('refuses too many actions and empty selectors', async () => {
     const many = Array.from({ length: MAX_ACTIONS + 1 }, () => ({ type: 'click' as const, selector: 'a' }))
     await expect(playwright({ url: 'https://app.example.com/', actions: many }, guard(), fakePage(1))).rejects.toThrow(
-      /at most/
+      /at most/i
     )
     await expect(
       playwright({ url: 'https://app.example.com/', actions: [{ type: 'click', selector: '' }] }, guard(), fakePage(1))

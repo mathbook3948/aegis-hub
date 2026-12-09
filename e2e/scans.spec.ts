@@ -33,7 +33,7 @@ test('starting a scan without an API key explains what is missing', async ({ pag
   await goTo(page, 'Targets')
   await addTarget(page, 'https://app.example.com/')
   await page.getByRole('button', { name: 'Start scan for https://app.example.com/' }).click()
-  await expect(page.getByText(/no API key for cerebras/)).toBeVisible()
+  await expect(page.getByText(/no API key for cerebras/i)).toBeVisible()
 })
 
 test('an API key is saved encrypted, shown only by its last characters, and can be deleted', async ({ page }) => {

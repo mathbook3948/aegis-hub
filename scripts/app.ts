@@ -5,7 +5,8 @@ import { dirname, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { chromium, type Page } from '@playwright/test'
 
-declare const window: { bridge: { invoke(method: string, params?: unknown): Promise<unknown> } }
+type InvokeResult = { ok: true; result: unknown } | { ok: false; error: unknown }
+declare const window: { bridge: { invoke(method: string, params?: unknown): Promise<InvokeResult> } }
 
 interface State {
   pid: number
@@ -79,7 +80,10 @@ async function withPage<T>(inst: Instance, fn: (page: Page) => Promise<T>): Prom
 }
 
 function ping(page: Page): Promise<unknown> {
-  return page.evaluate(() => window.bridge.invoke('system.ping'))
+  return page.evaluate(async () => {
+    const reply = await window.bridge.invoke('system.ping')
+    return reply.ok ? reply.result : null
+  })
 }
 
 async function waitFor<T>(what: string, timeoutMs: number, probe: () => Promise<T | null | undefined>): Promise<T> {

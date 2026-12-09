@@ -30,7 +30,7 @@ export function ModelSettings() {
   const [settings, setSettings] = useState<LlmSettings | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [notice, setNotice] = useState<Notice>({ kind: 'idle' })
-  const [error, setError] = useState('')
+  const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const latest = useRef(0)
 
@@ -46,16 +46,16 @@ export function ModelSettings() {
         setSettings(next)
         setDraft(draftOf(next))
       })
-      .catch((e: Error) => setError(e.message))
+      .catch(setError)
   }, [])
 
   const run = async (work: () => Promise<void>) => {
-    setError('')
+    setError(null)
     setBusy(true)
     try {
       await work()
     } catch (e) {
-      setError((e as Error).message)
+      setError(e)
     } finally {
       setBusy(false)
     }
@@ -105,7 +105,7 @@ export function ModelSettings() {
     return (
       <div className="max-w-4xl">
         <PageHeader title={t.nav.model} description={t.model.description} />
-        <ErrorText>{error}</ErrorText>
+        <ErrorText error={error} />
       </div>
     )
   }
@@ -121,7 +121,7 @@ export function ModelSettings() {
   return (
     <div className="max-w-4xl">
       <PageHeader title={t.nav.model} description={t.model.description} />
-      <ErrorText>{error}</ErrorText>
+      <ErrorText error={error} />
       <FormSection
         title={t.model.section}
         footer={
@@ -232,6 +232,7 @@ function KeyStatus({ settings, t }: { settings: LlmSettings; t: Messages }) {
 }
 
 function NoticeText({ notice, t, label }: { notice: Notice; t: Messages; label: (id: string) => string }) {
+  const { say } = useI18n()
   const line = (icon: ReactNode, text: string, tone: string) => (
     <p role="status" className={cn('flex min-w-0 items-center gap-1.5 text-xs', tone)}>
       {icon}
@@ -248,7 +249,7 @@ function NoticeText({ notice, t, label }: { notice: Notice; t: Messages; label: 
     case 'check':
       return notice.result.ok
         ? line(<CheckCircle2 className="size-3.5" />, t.model.checkOk(notice.result.ms), 'text-success')
-        : line(<XCircle className="size-3.5" />, t.model.checkFailed(notice.result.error), 'text-destructive')
+        : line(<XCircle className="size-3.5" />, t.model.checkFailed(say(notice.result.error)), 'text-destructive')
     case 'saved':
       return line(
         <CheckCircle2 className="size-3.5" />,

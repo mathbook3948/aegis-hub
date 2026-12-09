@@ -1,15 +1,18 @@
 import { Fragment, useState } from 'react'
 import { AlertTriangle, Bug, ChevronRight, Info, RotateCcw, Search, ShieldAlert } from 'lucide-react'
-import type { Finding, RetestOutcome, Severity } from '@shared/api'
+import type { Finding, Severity } from '@shared/api'
 import {
+  EmptyRow,
   ErrorText,
+  LinkRow,
   PageHeader,
   Panel,
+  RETEST_TONE,
+  RowActions,
   SelectField,
   SEVERITIES,
   SeverityBadge,
   StatCard,
-  type Tone,
   ToneBadge
 } from '@renderer/components/page'
 import { Button } from '@renderer/components/ui/button'
@@ -22,13 +25,6 @@ import { useQuery } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
 import { cn } from '@renderer/lib/utils'
 
-const RETEST_TONE: Record<RetestOutcome, Tone> = {
-  running: 'info',
-  'still-present': 'danger',
-  fixed: 'success',
-  inconclusive: 'muted'
-}
-
 type StateFilter = Finding['state'] | 'all'
 
 export function Findings() {
@@ -39,16 +35,16 @@ export function Findings() {
   const [severity, setSeverity] = useState<Severity | 'all'>('all')
   const [state, setState] = useState<StateFilter>('confirmed')
   const [busy, setBusy] = useState<number | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<unknown>(null)
 
   const act = async (id: number, work: () => Promise<unknown>) => {
-    setError('')
+    setError(null)
     setBusy(id)
     try {
       await work()
       await findings.reload()
     } catch (e) {
-      setError((e as Error).message)
+      setError(e)
     } finally {
       setBusy(null)
     }
@@ -75,7 +71,7 @@ export function Findings() {
         <StatCard label={t.severity.medium} value={bySeverity('medium')} icon={AlertTriangle} tone="warning" />
         <StatCard label={t.severity.low} value={bySeverity('low')} icon={Info} tone="info" />
       </div>
-      <ErrorText>{error || findings.error}</ErrorText>
+      <ErrorText error={error ?? findings.error} />
       <Panel>
         <div className="flex flex-wrap items-center gap-3 border-b p-3">
           <div className="relative w-72">
@@ -122,20 +118,16 @@ export function Findings() {
             <TableRow>
               <TableHead className="w-8 pl-4" />
               <TableHead>{t.findings.severity}</TableHead>
-              <TableHead>{t.findings.finding}</TableHead>
-              <TableHead>{t.findings.target}</TableHead>
+              <TableHead className="w-full">{t.findings.finding}</TableHead>
+              <TableHead className="hidden lg:table-cell">{t.findings.target}</TableHead>
               <TableHead>{t.findings.statusColumn}</TableHead>
-              <TableHead>{t.findings.found}</TableHead>
+              <TableHead className="hidden xl:table-cell">{t.findings.found}</TableHead>
               <TableHead className="pr-4 text-right">{t.common.actions}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {visible.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
-                  {all.length === 0 ? t.findings.empty : t.findings.noMatch}
-                </TableCell>
-              </TableRow>
+              <EmptyRow colSpan={7} text={all.length === 0 ? t.findings.empty : t.findings.noMatch} />
             ) : (
               visible.map((f) => (
                 <FindingRow
@@ -188,58 +180,56 @@ function FindingRow({
   const toggleAction = dismissed ? t.findings.restore : t.findings.dismiss
   return (
     <Fragment>
-      <TableRow data-state={open ? 'selected' : undefined}>
+      <LinkRow open={toggle} selected={open} label={t.findings.detailsLabel(finding.title)}>
         <TableCell className="pl-4">
-          <Button variant="ghost" size="icon-xs" onClick={toggle} aria-label={t.findings.detailsLabel(finding.title)}>
-            <ChevronRight className={cn('transition-transform', open && 'rotate-90')} />
-          </Button>
+          <ChevronRight className={cn('size-4 text-muted-foreground transition-transform', open && 'rotate-90')} />
         </TableCell>
         <TableCell>
           <SeverityBadge severity={finding.severity} />
         </TableCell>
-        <TableCell className="max-w-96 whitespace-normal">
-          <Button variant="link" className="h-auto p-0 text-left whitespace-normal text-foreground" onClick={toggle}>
+        <TableCell className="max-w-0">
+          <div className="truncate font-medium" title={finding.title}>
             {finding.title}
-          </Button>
-          <div className="line-clamp-1 text-xs text-muted-foreground">
+          </div>
+          <div className="truncate text-xs text-muted-foreground">
             {finding.category && `${finding.category}, `}
             {finding.detail}
           </div>
         </TableCell>
-        <TableCell>
+        <TableCell className="hidden lg:table-cell">
           <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">{finding.target}</span>
         </TableCell>
         <TableCell>
           <FindingStatus finding={finding} />
         </TableCell>
-        <TableCell className="text-xs text-muted-foreground tabular-nums">{time(finding.createdAt)}</TableCell>
-        <TableCell className="pr-4">
-          <div className="flex justify-end gap-1">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy || finding.retest?.outcome === 'running'}
-              aria-label={t.findings.retestLabel(finding.title)}
-              onClick={retest}
-            >
-              <RotateCcw />
-              {t.findings.retest}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              aria-label={t.findings.actionLabel(toggleAction, finding.title)}
-              onClick={() => setState(dismissed ? 'confirmed' : 'dismissed')}
-            >
-              {toggleAction}
-            </Button>
-          </div>
+        <TableCell className="hidden text-xs text-muted-foreground tabular-nums xl:table-cell">
+          {time(finding.createdAt)}
         </TableCell>
-      </TableRow>
+        <RowActions>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy || finding.retest?.outcome === 'running'}
+            aria-label={t.findings.retestLabel(finding.title)}
+            onClick={retest}
+          >
+            <RotateCcw />
+            {t.findings.retest}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            aria-label={t.findings.actionLabel(toggleAction, finding.title)}
+            onClick={() => setState(dismissed ? 'confirmed' : 'dismissed')}
+          >
+            {toggleAction}
+          </Button>
+        </RowActions>
+      </LinkRow>
       {open && (
         <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={7} className="bg-muted/30 px-4 py-3 whitespace-pre-wrap text-xs">
+          <TableCell colSpan={7} className="bg-muted/30 px-4 py-3 text-xs whitespace-pre-wrap">
             <p className="mb-2">{finding.detail}</p>
             <pre className="max-h-64 overflow-auto rounded-md border bg-background p-2">{finding.evidence}</pre>
           </TableCell>

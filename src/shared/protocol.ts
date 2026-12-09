@@ -1,3 +1,5 @@
+import type { AppMessage } from './i18n/messages'
+
 export interface RpcRequest {
   kind: 'request'
   id: number
@@ -10,7 +12,7 @@ export interface RpcResponse {
   id: number
   ok: boolean
   result?: unknown
-  error?: { message: string; code?: string }
+  error?: AppMessage
 }
 
 export interface RpcEvent {
@@ -37,7 +39,7 @@ export type SecretRequest =
 
 export type SecretReply =
   | { type: 'secret'; id: number; ok: true; text: string; reencrypt?: boolean }
-  | { type: 'secret'; id: number; ok: false; error: string }
+  | { type: 'secret'; id: number; ok: false; error: string; unavailable?: boolean }
 
 export const SERVER_FATAL_EXIT_CODE = 78
 

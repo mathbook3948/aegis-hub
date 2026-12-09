@@ -1,6 +1,8 @@
 import type { TargetKind } from '@shared/api'
+import { AppError } from '@shared/i18n/errors'
+import { message } from '@shared/i18n/messages'
 
-export class InvalidTargetError extends Error {}
+export class InvalidTargetError extends AppError {}
 
 export interface NormalizedTarget {
   value: string
@@ -11,14 +13,15 @@ const WEB_PROTOCOLS = new Set(['http:', 'https:'])
 
 export function normalizeTarget(kind: TargetKind, raw: string): NormalizedTarget {
   const input = raw.trim()
-  if (!input) throw new InvalidTargetError('target value is empty')
+  if (!input) throw new InvalidTargetError(message('target.empty'))
   return kind === 'url' ? normalizeUrl(input) : normalizeHost(input)
 }
 
 function normalizeUrl(input: string): NormalizedTarget {
   const url = parse(input)
-  if (!url || !WEB_PROTOCOLS.has(url.protocol)) throw new InvalidTargetError(`not an http or https url: ${input}`)
-  if (url.username || url.password) throw new InvalidTargetError('a target url must not carry credentials')
+  if (!url || !WEB_PROTOCOLS.has(url.protocol))
+    throw new InvalidTargetError(message('target.bad_url', { value: input }))
+  if (url.username || url.password) throw new InvalidTargetError(message('target.url_credentials'))
   return { value: url.href, host: url.hostname }
 }
 
@@ -27,10 +30,10 @@ function normalizeHost(raw: string): NormalizedTarget {
   const url = parse(`http://${input}`)
   const bare = input.toLowerCase().replace(/\.$/, '')
   if (!url || url.port || url.username || url.pathname !== '/' || url.search || url.hash) {
-    throw new InvalidTargetError(`not a bare host name or IP address: ${input}`)
+    throw new InvalidTargetError(message('target.bad_host', { value: input }))
   }
   if (url.hostname !== bare) {
-    throw new InvalidTargetError(`not a bare host name or IP address: ${raw}`)
+    throw new InvalidTargetError(message('target.bad_host', { value: raw }))
   }
   return { value: url.hostname, host: url.hostname }
 }

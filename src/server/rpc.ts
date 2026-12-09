@@ -1,6 +1,8 @@
 import type { MessagePortMain } from 'electron'
 import type { MethodName, ParamsOf, ResultOf, EventName, ServerEvents } from '@shared/api'
 import type { ClientMessage, ServerMessage } from '@shared/protocol'
+import { toAppMessage } from '@shared/i18n/errors'
+import { message } from '@shared/i18n/messages'
 
 export type Handler<M extends MethodName> = (params: ParamsOf<M>) => Promise<ResultOf<M>> | ResultOf<M>
 export type HandlerMap = { [M in MethodName]: Handler<M> }
@@ -21,7 +23,7 @@ export function attachClient(clientId: number, port: MessagePortMain, handlers: 
         kind: 'response',
         id: msg.id,
         ok: false,
-        error: { message: `Unknown method: ${msg.method}`, code: 'NOT_FOUND' }
+        error: message('error.unknown_method', { method: msg.method })
       }
     } else {
       try {
@@ -32,7 +34,7 @@ export function attachClient(clientId: number, port: MessagePortMain, handlers: 
           kind: 'response',
           id: msg.id,
           ok: false,
-          error: { message: err instanceof Error ? err.message : String(err) }
+          error: toAppMessage(err)
         }
       }
     }

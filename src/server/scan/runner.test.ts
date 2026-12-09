@@ -125,7 +125,10 @@ describe('ScanRunner', () => {
     await r.idle()
     const first = r.store.detail(scan.id).nodes.find((n) => n.kind === 'intent')
     expect(first?.state).toBe('blocked')
-    expect(first?.detail).toMatch(/stopped after 2 turns/)
+    expect(first?.payload.outcome).toEqual({
+      kind: 'stopped',
+      reason: { code: 'scan.max_turns', params: { turns: 2 } }
+    })
   })
 
   test('a model that answers without calling finish leaves the intent blocked', async () => {
@@ -155,7 +158,7 @@ describe('ScanRunner', () => {
     const scan = await r.start(target)
     await r.idle()
     const detail = r.store.detail(scan.id)
-    expect(detail.scan).toMatchObject({ status: 'failed', error: expect.stringMatching(/^no checklist finished/) })
+    expect(detail.scan).toMatchObject({ status: 'failed', error: { code: 'scan.nothing_finished' } })
     expect(detail.nodes.find((n) => n.kind === 'goal')?.state).toBe('abandoned')
   })
 
@@ -274,7 +277,7 @@ describe('ScanRunner', () => {
     const id = store.createScan(target.id).id
     store.markRunning(id)
     runner()
-    expect(store.getScan(id)).toMatchObject({ status: 'failed', error: 'interrupted by an app restart' })
+    expect(store.getScan(id)).toMatchObject({ status: 'failed', error: { code: 'scan.interrupted', params: {} } })
   })
 
   test('does not start without a usable model', async () => {

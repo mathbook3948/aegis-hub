@@ -28,7 +28,19 @@ test('a target is added only after ownership is confirmed', async ({ page }) => 
 test('testing a target shows its HTTP status and removing it clears the list', async ({ page }) => {
   await addTarget(page, origin)
   await page.getByRole('button', { name: `Test ${origin}` }).click()
-  await expect(page.getByText(`HTTP 200 in`)).toBeVisible()
+  await expect(page.getByText('HTTP 200')).toBeVisible()
   await page.getByRole('button', { name: `Remove ${origin}` }).click()
   await expect(page.getByText(origin, { exact: true })).toHaveCount(0)
+})
+
+test('clicking a target row opens its detail with the last test and its scans', async ({ page }) => {
+  await addTarget(page, origin)
+  await page.getByRole('button', { name: `Test ${origin}` }).click()
+  await expect(page.getByText('HTTP 200')).toBeVisible()
+  await page.getByRole('row', { name: `Open ${origin}` }).click()
+  await expect(page.getByRole('heading', { level: 2, name: origin })).toBeVisible()
+  await expect(page.getByText('No scans of this target yet.')).toBeVisible()
+  await expect(page.getByText('HTTP 200')).toBeVisible()
+  await page.getByRole('button', { name: 'All targets' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Targets' })).toBeVisible()
 })

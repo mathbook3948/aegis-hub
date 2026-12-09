@@ -5,6 +5,8 @@ import { createTarget, getTarget, guardPolicy, listTargets, removeTarget } from 
 import { curl, type Fetch } from '../tools/curl'
 import type { HandlerMap } from '../rpc'
 import type { ScanStore } from '../scan/store'
+import { AppError } from '@shared/i18n/errors'
+import { message } from '@shared/i18n/messages'
 
 type TargetMethods = 'target.list' | 'target.create' | 'target.remove' | 'target.test'
 
@@ -13,7 +15,7 @@ export function targetHandlers(db: AegisDb, scans: ScanStore, fetchImpl?: Fetch)
     'target.list': async () => listTargets(db),
     'target.create': async (input) => createTarget(db, input),
     'target.remove': async ({ id }) => {
-      if (scans.isActive(id)) throw new Error('cancel the running scan of this target before removing it')
+      if (scans.isActive(id)) throw new AppError(message('target.scan_running'))
       return { removed: removeTarget(db, id) }
     },
     'target.test': async ({ id }) => testTarget(getTarget(db, id), fetchImpl)

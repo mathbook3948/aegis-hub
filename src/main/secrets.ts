@@ -15,7 +15,9 @@ export async function keyStorage(): Promise<KeyStorage> {
 export async function answerSecret(request: SecretRequest): Promise<SecretReply> {
   try {
     if (request.op === 'status') return { type: 'secret', id: request.id, ok: true, text: await keyStorage() }
-    if ((await keyStorage()) === 'unavailable') throw new Error('this system offers no way to encrypt secrets')
+    if ((await keyStorage()) === 'unavailable') {
+      return { type: 'secret', id: request.id, ok: false, error: 'no way to encrypt secrets', unavailable: true }
+    }
     if (request.op === 'encrypt') {
       const text = (await safeStorage.encryptStringAsync(request.text)).toString('base64')
       return { type: 'secret', id: request.id, ok: true, text }

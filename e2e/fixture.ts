@@ -42,11 +42,22 @@ export async function pick(page: Page, label: string, option: string) {
   await expect(page.getByRole('option')).toHaveCount(0)
 }
 
-export function serverPid(page: Page) {
-  return page.locator('div:has(> dt:text-is("PID")) > dd')
+type InvokeResult = { ok: true; result: unknown } | { ok: false; error: unknown }
+
+export async function invoke(page: Page, method: string, params?: unknown): Promise<InvokeResult> {
+  return page.evaluate(
+    ([m, p]) => {
+      const { bridge } = globalThis as unknown as {
+        bridge: { invoke: (method: string, params: unknown) => Promise<InvokeResult> }
+      }
+      return bridge.invoke(m as string, p)
+    },
+    [method, params] as const
+  )
 }
 
 export async function readServerPid(page: Page): Promise<number> {
-  await expect(serverPid(page)).toHaveText(/^\d+$/)
-  return Number(await serverPid(page).innerText())
+  const reply = await invoke(page, 'system.info')
+  if (!reply.ok) throw new Error('system.info failed')
+  return (reply.result as { pid: number }).pid
 }

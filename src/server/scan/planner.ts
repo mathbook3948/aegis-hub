@@ -1,8 +1,10 @@
 import { Agent, type AgentTool } from '@mariozechner/pi-agent-core'
-import type { ScanNode } from '@shared/api'
+import type { IntentOutcome, ScanNode } from '@shared/api'
 import { Type } from 'typebox'
 import type { ResolvedLlm } from '../llm'
 import type { ScanStore } from './store'
+import { AppError, englishText } from '@shared/i18n/errors'
+import { message } from '@shared/i18n/messages'
 
 export interface PlannerRun {
   llm: ResolvedLlm
@@ -39,7 +41,8 @@ export function plannerPrompt(host: string, maxNewIntents: number): string {
 }
 
 export function describeScan(store: ScanStore, scanId: number): string {
-  const short = (n: ScanNode) => `#${n.id} [${n.state}] ${n.title}\n${n.detail.slice(-DETAIL_CHARS)}`
+  const short = (n: ScanNode) =>
+    `#${n.id} [${n.state}] ${n.title}\n${`${n.detail}${outcomeText(n)}`.slice(-DETAIL_CHARS)}`
   const section = (title: string, nodes: ScanNode[]) =>
     `## ${title}\n${nodes.length ? nodes.map(short).join('\n\n') : '(none)'}`
   return [
@@ -58,7 +61,7 @@ export async function runPlanner(run: PlannerRun): Promise<number> {
     description: 'Add one follow-up check for a worker to run.',
     parameters: addIntentParams,
     execute: async (_id, params) => {
-      if (added >= run.maxNewIntents) throw new Error(`no more than ${run.maxNewIntents} checks can be added`)
+      if (added >= run.maxNewIntents) throw new AppError(message('planner.too_many_checks', { max: run.maxNewIntents }))
       const id = run.store.addNode(run.scanId, {
         kind: 'intent',
         state: 'open',
@@ -103,4 +106,10 @@ export async function runPlanner(run: PlannerRun): Promise<number> {
     console.error(`[server] planner stopped: ${agent.state.errorMessage}`)
   }
   return added
+}
+
+function outcomeText(node: ScanNode): string {
+  const outcome = node.payload.outcome as IntentOutcome | undefined
+  if (!outcome) return ''
+  return outcome.kind === 'finished' ? `\n\nResult: ${outcome.summary}` : `\n\nStopped: ${englishText(outcome.reason)}`
 }

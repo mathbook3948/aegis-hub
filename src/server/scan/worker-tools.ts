@@ -8,6 +8,8 @@ import { MAX_ACTIONS, playwright } from '../tools/playwright'
 import type { Browse } from '../browser'
 import { BudgetExhaustedError, type Guard } from '../guard/guard'
 import type { ScanStore } from './store'
+import { AppError, englishText } from '@shared/i18n/errors'
+import { isAppMessage, message } from '@shared/i18n/messages'
 
 export interface WorkerContext {
   store: ScanStore
@@ -113,7 +115,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         tool,
         request,
         responseExcerpt: '',
-        error: error instanceof Error ? error.message : String(error),
+        error: describeError(error),
         durationMs: Date.now() - started
       })
       if (error instanceof BudgetExhaustedError) ctx.onBudgetExhausted()
@@ -208,7 +210,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
       const browse = ctx.browse
-      if (!browse) throw new Error('the browser is not available')
+      if (!browse) throw new AppError(message('tool.browser_unavailable'))
       const result = await recorded(
         'playwright',
         params,
@@ -274,4 +276,9 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
   }
 
   return [curlTool, nmapTool, sslscanTool, playwrightTool, factTool, findingTool, finishTool] as AgentTool[]
+}
+
+function describeError(error: unknown): string {
+  if (error instanceof Error) return error.message
+  return isAppMessage(error) ? englishText(error) : String(error)
 }

@@ -10,13 +10,13 @@ export function useServerEvent<E extends EventName>(event: E): ServerEvents[E] |
 
 export interface Query<T> {
   data: T | null
-  error: string
+  error: unknown
   reload: () => Promise<void>
 }
 
 export function useQuery<T>(load: () => Promise<T>, refreshOn?: EventName): Query<T> {
   const [data, setData] = useState<T | null>(null)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<unknown>(null)
   const latest = useRef(0)
 
   const reload = useCallback(() => {
@@ -25,10 +25,10 @@ export function useQuery<T>(load: () => Promise<T>, refreshOn?: EventName): Quer
       .then((next) => {
         if (request !== latest.current) return
         setData(next)
-        setError('')
+        setError(null)
       })
-      .catch((e: Error) => {
-        if (request === latest.current) setError(e.message)
+      .catch((e: unknown) => {
+        if (request === latest.current) setError(e)
       })
   }, [load])
 

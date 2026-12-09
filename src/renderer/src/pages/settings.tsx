@@ -1,4 +1,3 @@
-import { Diagnostics } from '@renderer/components/diagnostics'
 import { FormRow, FormSection, PageHeader, SelectField } from '@renderer/components/page'
 import { LOCALE_LABELS, LOCALES, useI18n } from '@renderer/i18n'
 
@@ -11,7 +10,7 @@ export function Settings() {
       <PageHeader title={t.nav.settings} description={t.settings.description} />
       <div className="grid gap-6">
         <FormSection title={t.settings.general}>
-          <FormRow id="app-language" label={t.settings.language} hint={t.settings.languageHint}>
+          <FormRow id="app-language" label={t.settings.language}>
             <SelectField
               id="app-language"
               label={t.settings.language}
@@ -22,7 +21,6 @@ export function Settings() {
             />
           </FormRow>
         </FormSection>
-        <Diagnostics />
       </div>
     </div>
   )

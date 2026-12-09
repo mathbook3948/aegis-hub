@@ -9,6 +9,8 @@ import {
 import { CUSTOM_PROVIDER, type LlmCheck, type LlmCheckRequest, type LlmSettings } from '@shared/api'
 import type { AegisDb } from './db'
 import { SecretTimeoutError, type Secrets } from './secrets'
+import { AppError } from '@shared/i18n/errors'
+import { message } from '@shared/i18n/messages'
 
 const DEFAULT_PROVIDER = 'anthropic'
 const PREFERRED_MODELS: Record<string, string> = {
@@ -26,7 +28,7 @@ const KEYLESS = 'not-needed'
 const CUSTOM_CONTEXT_WINDOW = 128_000
 const CUSTOM_MAX_TOKENS = 8192
 
-export class LlmNotConfiguredError extends Error {}
+export class LlmNotConfiguredError extends AppError {}
 
 export interface ResolvedLlm {
   model: Model<string>
@@ -63,14 +65,14 @@ export async function writeLlmSettings(
 ): Promise<LlmSettings> {
   if (provider === CUSTOM_PROVIDER) {
     const url = parseBaseUrl(baseUrl ?? '')
-    const name = parseField(model, 'model name')
+    const name = parseField(model, 'model')
     writeSetting(db, 'llm.custom.baseUrl', url)
     writeSetting(db, 'llm.custom.model', name)
     writeSetting(db, 'llm.provider', provider)
     return readLlmSettings(db, secrets)
   }
   if (!modelsOf(provider).some((m) => m.id === model)) {
-    throw new LlmNotConfiguredError(`unknown model ${model} for provider ${provider}`)
+    throw new LlmNotConfiguredError(message('llm.unknown_model', { provider, model }))
   }
   writeSetting(db, 'llm.provider', provider)
   writeSetting(db, 'llm.model', model)
@@ -85,10 +87,10 @@ export async function storeApiKey(
 ): Promise<LlmSettings> {
   knownProvider(provider)
   const key = apiKey.trim()
-  if (!key) throw new LlmNotConfiguredError('the API key is empty')
-  if (key.length > MAX_KEY_LENGTH) throw new LlmNotConfiguredError('the API key is too long')
+  if (!key) throw new LlmNotConfiguredError(message('llm.key_empty'))
+  if (key.length > MAX_KEY_LENGTH) throw new LlmNotConfiguredError(message('llm.key_too_long'))
   if ((await secrets.status()) === 'unavailable') {
-    throw new LlmNotConfiguredError('this system cannot encrypt the key: set the environment variable instead')
+    throw new LlmNotConfiguredError(message('llm.cannot_encrypt'))
   }
   writeSetting(db, keySetting(provider), await secrets.encrypt(key))
   if (key.length >= MIN_HINT_KEY_LENGTH) writeSetting(db, hintSetting(provider), key.slice(-4))
@@ -106,7 +108,7 @@ export async function resolveLlm(db: AegisDb, secrets: Secrets): Promise<Resolve
   const provider = readSetting(db, 'llm.provider') ?? DEFAULT_PROVIDER
   if (provider === CUSTOM_PROVIDER) return resolveCustom(db, secrets)
   const model = pickModel(provider, modelsOf(provider), readSetting(db, 'llm.model'))
-  if (!model) throw new LlmNotConfiguredError(`no model is selected for provider ${provider}`)
+  if (!model) throw new LlmNotConfiguredError(message('llm.no_model', { provider }))
   return { model, apiKey: await apiKeyFor(db, secrets, provider) }
 }
 
@@ -120,23 +122,28 @@ export async function checkLlm(db: AegisDb, secrets: Secrets, request: LlmCheckR
       { apiKey, maxTokens: 16, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) }
     )
     if (reply.stopReason === 'error' || reply.stopReason === 'aborted') {
-      return { ok: false, error: reply.errorMessage ?? reply.stopReason }
+      return { ok: false, error: message('llm.check_failed', { detail: reply.errorMessage ?? reply.stopReason }) }
     }
     return { ok: true, ms: Date.now() - started }
   } catch (error) {
-    return { ok: false, error: (error as Error).message }
+    if (error instanceof AppError) return { ok: false, error: error.detail }
+    return {
+      ok: false,
+      error: message('llm.check_failed', { detail: error instanceof Error ? error.message : String(error) })
+    }
   }
 }
 
 async function draftLlm(db: AegisDb, secrets: Secrets, request: LlmCheckRequest): Promise<ResolvedLlm> {
   const typed = request.apiKey?.trim()
   if (request.provider === CUSTOM_PROVIDER) {
-    const model = customModel(parseBaseUrl(request.baseUrl ?? ''), parseField(request.model, 'model name'))
+    const model = customModel(parseBaseUrl(request.baseUrl ?? ''), parseField(request.model, 'model'))
     return { model, apiKey: typed || ((await storedKey(db, secrets, CUSTOM_PROVIDER)) ?? KEYLESS) }
   }
   knownProvider(request.provider)
   const model = modelsOf(request.provider).find((m) => m.id === request.model)
-  if (!model) throw new LlmNotConfiguredError(`unknown model ${request.model} for provider ${request.provider}`)
+  if (!model)
+    throw new LlmNotConfiguredError(message('llm.unknown_model', { provider: request.provider, model: request.model }))
   return { model, apiKey: typed || (await apiKeyFor(db, secrets, request.provider)) }
 }
 
@@ -144,9 +151,7 @@ async function resolveCustom(db: AegisDb, secrets: Secrets): Promise<ResolvedLlm
   const baseUrl = readSetting(db, 'llm.custom.baseUrl')
   const id = readSetting(db, 'llm.custom.model')
   if (!baseUrl || !id) {
-    throw new LlmNotConfiguredError(
-      'the OpenAI-compatible provider needs a base URL and a model name: enter them on the Model page'
-    )
+    throw new LlmNotConfiguredError(message('llm.custom_incomplete'))
   }
   return { model: customModel(baseUrl, id), apiKey: (await storedKey(db, secrets, CUSTOM_PROVIDER)) ?? KEYLESS }
 }
@@ -167,26 +172,26 @@ function customModel(baseUrl: string, id: string): Model<'openai-completions'> {
 }
 
 function parseBaseUrl(raw: string): string {
-  const text = parseField(raw, 'base URL')
+  const text = parseField(raw, 'base_url')
   let url: URL
   try {
     url = new URL(text)
   } catch {
-    throw new LlmNotConfiguredError(`the base URL ${text} is not a valid URL`)
+    throw new LlmNotConfiguredError(message('llm.bad_base_url', { value: text }))
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new LlmNotConfiguredError('the base URL must start with http:// or https://')
+    throw new LlmNotConfiguredError(message('llm.base_url_protocol'))
   }
   if (url.username || url.password) {
-    throw new LlmNotConfiguredError('the base URL must not contain a user name or password: put the key in API key')
+    throw new LlmNotConfiguredError(message('llm.base_url_credentials'))
   }
   return url.href.replace(/\/+$/, '')
 }
 
-function parseField(raw: string, what: string): string {
+function parseField(raw: string, what: 'model' | 'base_url'): string {
   const text = raw.trim()
-  if (!text) throw new LlmNotConfiguredError(`the ${what} is empty`)
-  if (text.length > MAX_FIELD_LENGTH) throw new LlmNotConfiguredError(`the ${what} is too long`)
+  if (!text) throw new LlmNotConfiguredError(message('llm.field_empty', { field: what }))
+  if (text.length > MAX_FIELD_LENGTH) throw new LlmNotConfiguredError(message('llm.field_too_long', { field: what }))
   return text
 }
 
@@ -195,7 +200,7 @@ async function apiKeyFor(db: AegisDb, secrets: Secrets, provider: string): Promi
   if (stored) return stored
   const fromEnv = getEnvApiKey(provider)
   if (fromEnv) return fromEnv
-  throw new LlmNotConfiguredError(`no API key for ${provider}: enter it on the Model page`)
+  throw new LlmNotConfiguredError(message('llm.no_key', { provider }))
 }
 
 async function storedKey(db: AegisDb, secrets: Secrets, provider: string): Promise<string | undefined> {
@@ -206,7 +211,7 @@ async function storedKey(db: AegisDb, secrets: Secrets, provider: string): Promi
       decrypted = await secrets.decrypt(stored)
     } catch (error) {
       if (error instanceof SecretTimeoutError) throw error
-      throw new LlmNotConfiguredError(`the saved API key for ${provider} cannot be decrypted: enter it again`)
+      throw new LlmNotConfiguredError(message('llm.key_unreadable', { provider }))
     }
     if (decrypted.reencrypt) writeSetting(db, keySetting(provider), await secrets.encrypt(decrypted.text))
     return decrypted.text
@@ -231,7 +236,7 @@ function allProviders(): string[] {
 }
 
 function knownProvider(provider: string): void {
-  if (!allProviders().includes(provider)) throw new LlmNotConfiguredError(`unknown provider ${provider}`)
+  if (!allProviders().includes(provider)) throw new LlmNotConfiguredError(message('llm.unknown_provider', { provider }))
 }
 
 function modelsOf(provider: string): Model<string>[] {

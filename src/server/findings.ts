@@ -1,5 +1,7 @@
 import type { Finding, FindingState, RetestOutcome, ScanStatus, Severity } from '@shared/api'
 import type { AegisDb } from './db'
+import { AppError } from '@shared/i18n/errors'
+import { message } from '@shared/i18n/messages'
 
 const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low', 'info']
 
@@ -32,7 +34,7 @@ const SELECT = `
   LEFT JOIN scan r ON r.id = (SELECT MAX(id) FROM scan WHERE retest_of = n.id)
   WHERE n.kind = 'finding' AND s.retest_of IS NULL`
 
-export class FindingNotFoundError extends Error {}
+export class FindingNotFoundError extends AppError {}
 
 export function listFindings(db: AegisDb, targetId?: number): Finding[] {
   const rows = (targetId === undefined
@@ -43,7 +45,7 @@ export function listFindings(db: AegisDb, targetId?: number): Finding[] {
 
 export function getFinding(db: AegisDb, id: number): Finding {
   const row = db.prepare(`${SELECT} AND n.id = ?`).get(id) as unknown as FindingRow | undefined
-  if (!row) throw new FindingNotFoundError(`finding ${id} does not exist`)
+  if (!row) throw new FindingNotFoundError(message('finding.not_found', { id }))
   return toFinding(row)
 }
 

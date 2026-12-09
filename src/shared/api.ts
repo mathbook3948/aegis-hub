@@ -1,4 +1,8 @@
+import type { AppMessage } from './i18n/messages'
+import type { Locale } from './i18n/locale'
 import type { KeyStorage } from './protocol'
+
+export type { AppMessage } from './i18n/messages'
 
 export interface SystemInfo {
   pid: number
@@ -48,12 +52,14 @@ export interface Scan {
   id: number
   targetId: number
   status: ScanStatus
-  error: string | null
+  error: AppMessage | null
   createdAt: string
   startedAt: string | null
   finishedAt: string | null
   retestOf: number | null
 }
+
+export type IntentOutcome = { kind: 'finished'; summary: string } | { kind: 'stopped'; reason: AppMessage }
 
 export type FindingState = 'confirmed' | 'dismissed'
 
@@ -127,7 +133,7 @@ export interface LlmCheckRequest {
   apiKey?: string
 }
 
-export type LlmCheck = { ok: true; ms: number } | { ok: false; error: string }
+export type LlmCheck = { ok: true; ms: number } | { ok: false; error: AppMessage }
 
 export interface ServerMethods {
   'system.ping': { params: void; result: { pong: true; at: number } }
@@ -141,7 +147,7 @@ export interface ServerMethods {
   'scan.cancel': { params: { scanId: number }; result: { cancelled: boolean } }
   'scan.list': { params: { targetId: number }; result: Scan[] }
   'scan.get': { params: { scanId: number }; result: ScanDetail }
-  'scan.report': { params: { scanId: number }; result: ScanReport }
+  'scan.report': { params: { scanId: number; locale?: Locale }; result: ScanReport }
   'finding.list': { params: { targetId?: number }; result: Finding[] }
   'finding.setState': { params: { findingId: number; state: FindingState }; result: Finding }
   'finding.retest': { params: { findingId: number }; result: Scan }

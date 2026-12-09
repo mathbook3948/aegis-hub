@@ -1,12 +1,23 @@
-import type { Finding, ScanNode, ScanReport, Severity } from '@shared/api'
+import type { AppMessage, Finding, IntentOutcome, ScanNode, ScanReport, Severity } from '@shared/api'
+import { codesEn } from '@shared/i18n/codes-en'
+import { codesKo } from '@shared/i18n/codes-ko'
+import { en, type Messages } from '@shared/i18n/en'
+import { ko } from '@shared/i18n/ko'
+import type { Locale } from '@shared/i18n/locale'
+import { type MessageCatalog, isAppMessage, renderMessage } from '@shared/i18n/messages'
 import type { AegisDb } from './db'
 import { listFindings } from './findings'
 import type { ScanStore } from './scan/store'
 import { getTarget } from './targets'
 
 const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low', 'info']
+const UI: Record<Locale, Messages> = { en, ko }
+const CODES: Record<Locale, MessageCatalog> = { en: codesEn, ko: codesKo }
 
-export function buildReport(db: AegisDb, store: ScanStore, scanId: number): ScanReport {
+export function buildReport(db: AegisDb, store: ScanStore, scanId: number, locale: Locale = 'en'): ScanReport {
+  const ui = UI[locale]
+  const r = ui.report
+  const say = (m: AppMessage) => renderMessage(CODES[locale], m)
   const { scan, nodes } = store.detail(scanId)
   const target = getTarget(db, scan.targetId)
   const findings = listFindings(db, scan.targetId).filter((f) => f.scanId === scanId)
@@ -14,50 +25,60 @@ export function buildReport(db: AegisDb, store: ScanStore, scanId: number): Scan
   const intents = nodes.filter((n) => n.kind === 'intent')
   const facts = nodes.filter((n) => n.kind === 'fact' && !n.title.startsWith('Evidence: '))
   const lines: string[] = [
-    `# Aegis Hub scan report: ${inline(target.value)}`,
+    `# ${r.title(inline(target.value))}`,
     '',
-    `- Target: ${inline(target.value)}`,
-    `- Scan: #${scan.id}${scan.retestOf === null ? '' : ` (retest of finding #${scan.retestOf})`}`,
-    `- Status: ${scan.status}${scan.error ? ` (${inline(scan.error)})` : ''}`,
-    `- Started: ${scan.startedAt ?? '-'}`,
-    `- Finished: ${scan.finishedAt ?? '-'}`,
-    `- Tool calls: ${store.countAttempts(scan.id)}`,
+    `- ${r.target}: ${inline(target.value)}`,
+    `- ${r.scan}: #${scan.id}${scan.retestOf === null ? '' : ` (${r.retestOf(scan.retestOf)})`}`,
+    `- ${r.status}: ${ui.scanStatus[scan.status]}${scan.error ? ` (${inline(say(scan.error))})` : ''}`,
+    `- ${r.started}: ${scan.startedAt ?? '-'}`,
+    `- ${r.finished}: ${scan.finishedAt ?? '-'}`,
+    `- ${r.toolCalls}: ${store.countAttempts(scan.id)}`,
     '',
-    '## Summary',
+    `## ${r.summary}`,
     ''
   ]
   const active = scan.retestOf === null ? findings.filter((f) => f.state === 'confirmed') : []
   const counted = scan.retestOf === null ? active.map((f) => f.severity) : retestFindings.map(severityOf)
   lines.push(
     counted.length === 0
-      ? 'No findings.'
-      : SEVERITIES.map((s) => `${s}: ${counted.filter((c) => c === s).length}`).join(', '),
+      ? r.noFindings
+      : SEVERITIES.map((s) => `${ui.severity[s]}: ${counted.filter((c) => c === s).length}`).join(', '),
     ''
   )
 
-  lines.push('## Findings', '')
+  lines.push(`## ${r.findings}`, '')
   if (scan.retestOf === null) {
-    if (active.length === 0) lines.push('None.', '')
-    for (const f of active) lines.push(...findingLines(f))
+    if (active.length === 0) lines.push(r.none, '')
+    for (const f of active) lines.push(...findingLines(f, ui))
     const dismissed = findings.filter((f) => f.state === 'dismissed')
     if (dismissed.length > 0) {
-      lines.push('## Dismissed findings', '')
-      for (const f of dismissed) lines.push(...findingLines(f))
+      lines.push(`## ${r.dismissed}`, '')
+      for (const f of dismissed) lines.push(...findingLines(f, ui))
     }
   } else if (retestFindings.length === 0) {
-    lines.push('The retest did not record the issue again.', '')
+    lines.push(r.notAgain, '')
   } else {
     for (const n of retestFindings)
-      lines.push(`### [${severityOf(n).toUpperCase()}] ${inline(n.title)}`, '', fence(n.detail), '')
+      lines.push(`### [${ui.severity[severityOf(n)]}] ${inline(n.title)}`, '', fence(n.detail), '')
   }
 
-  lines.push('## Checks', '')
-  for (const intent of intents) lines.push(`- ${inline(intent.title)}: ${intent.state}${outcomeLine(intent)}`)
-  lines.push('', '## Observations', '')
-  if (facts.length === 0) lines.push('None.')
+  lines.push(`## ${r.checks}`, '')
+  for (const intent of intents) {
+    const state = (ui.nodeState.intent as Record<string, string>)[intent.state] ?? intent.state
+    lines.push(`- ${inline(intentTitle(intent, ui, say))}: ${state}${outcomeLine(intent, say)}`)
+  }
+  lines.push('', `## ${r.observations}`, '')
+  if (facts.length === 0) lines.push(r.none)
   for (const fact of facts) lines.push(`- ${inline(fact.title)}`)
 
   return { fileName: `aegis-scan-${scan.id}-${slug(target.host)}.md`, markdown: `${lines.join('\n')}\n` }
+}
+
+function intentTitle(intent: ScanNode, ui: Messages, say: (m: AppMessage) => string): string {
+  const checklist = intent.payload.checklist
+  if (typeof checklist === 'string' && ui.checklist[checklist]) return ui.checklist[checklist]
+  if (isAppMessage(intent.payload.label)) return say(intent.payload.label)
+  return intent.title
 }
 
 function severityOf(node: ScanNode): Severity {
@@ -65,30 +86,33 @@ function severityOf(node: ScanNode): Severity {
   return SEVERITIES.includes(severity as Severity) ? (severity as Severity) : 'info'
 }
 
-function findingLines(f: Finding): string[] {
+function findingLines(f: Finding, ui: Messages): string[] {
+  const r = ui.report
   return [
-    `### [${f.severity.toUpperCase()}] ${inline(f.title)}`,
+    `### [${ui.severity[f.severity]}] ${inline(f.title)}`,
     '',
-    `- Category: ${f.category ? inline(f.category) : '-'}`,
-    `- Finding: #${f.id}`,
-    ...(f.retest ? [`- Last retest: ${f.retest.outcome} (scan #${f.retest.scanId})`] : []),
+    `- ${r.category}: ${f.category ? inline(f.category) : '-'}`,
+    `- ${r.finding}: #${f.id}`,
+    ...(f.retest ? [`- ${r.lastRetest}: ${ui.findings.retestOutcome[f.retest.outcome]} (#${f.retest.scanId})`] : []),
     '',
-    'Details:',
+    `${r.details}:`,
     '',
     fence(f.detail),
     '',
-    'Evidence:',
+    `${r.evidence}:`,
     '',
     fence(f.evidence),
     ''
   ]
 }
 
-function outcomeLine(intent: ScanNode): string {
-  const at = Math.max(intent.detail.lastIndexOf('\n\nResult: '), intent.detail.lastIndexOf('\n\nStopped: '))
-  if (at < 0) return ''
-  const text = intent.detail.slice(at).replace(/^\n\n(Result|Stopped): /, '')
-  return ` (${inline(text)})`
+function outcomeLine(intent: ScanNode, say: (m: AppMessage) => string): string {
+  const outcome = intent.payload.outcome as IntentOutcome | undefined
+  if (!outcome) {
+    const legacy = /\n\n(?:Result|Stopped): ([^\n]*)$/.exec(intent.detail)
+    return legacy ? ` (${inline(legacy[1])})` : ''
+  }
+  return ` (${inline(outcome.kind === 'finished' ? outcome.summary : say(outcome.reason))})`
 }
 
 function inline(text: string): string {
