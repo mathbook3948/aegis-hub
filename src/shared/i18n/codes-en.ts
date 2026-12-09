@@ -20,6 +20,7 @@ export const codesEn: MessageCatalog = {
   'scan.target_removed': ({ target }) => `${target} was removed.`,
   'scan.already_running': ({ target }) => `A scan of ${target} is already running.`,
   'scan.cancelled_by_user': () => 'Cancelled by the user.',
+  'scan.intent_cancelled': () => 'This check was cancelled by the user.',
   'scan.budget_used': () => 'The request budget is used up.',
   'scan.interrupted': () => 'Interrupted by an app restart.',
   'scan.nothing_finished': ({ reason }, render) => `No check finished: ${render(reason)}`,

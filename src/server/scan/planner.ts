@@ -1,4 +1,5 @@
 import { Agent, type AgentTool } from '@mariozechner/pi-agent-core'
+import { recordTranscript } from './transcript'
 import type { IntentOutcome, ScanNode } from '@shared/api'
 import { Type } from 'typebox'
 import { type ResolvedLlm, streamWith } from '../llm'
@@ -22,7 +23,12 @@ const MAX_TURNS = 8
 const addIntentParams = Type.Object({
   title: Type.String({ description: 'One line naming the follow-up check.' }),
   detail: Type.String({ description: 'What to test and why, as a short checklist for a worker.' }),
-  from: Type.Optional(Type.Integer({ description: 'Id of the intent whose facts led to this check.' }))
+  from: Type.Optional(Type.Integer({ description: 'Id of the intent whose facts led to this check.' })),
+  priority: Type.Optional(
+    Type.Union([Type.Literal('high'), Type.Literal('normal'), Type.Literal('low')], {
+      description: 'high when a fact points at a likely vulnerability, low for nice-to-have checks.'
+    })
+  )
 })
 
 const doneParams = Type.Object({
@@ -67,7 +73,7 @@ export async function runPlanner(run: PlannerRun): Promise<number> {
         state: 'open',
         title: params.title,
         detail: params.detail,
-        payload: { plannedFrom: params.from ?? null }
+        payload: { plannedFrom: params.from ?? null, priority: params.priority ?? 'normal' }
       })
       run.store.link(params.from !== undefined && intents.has(params.from) ? params.from : run.goalId, 'spawns', id)
       added += 1
@@ -92,6 +98,7 @@ export async function runPlanner(run: PlannerRun): Promise<number> {
     toolExecution: 'sequential'
   })
   let turns = 0
+  agent.subscribe(recordTranscript(run.store, run.scanId, null, 'planner'))
   agent.subscribe((event) => {
     if (event.type === 'turn_end' && ++turns >= MAX_TURNS) agent.abort()
   })

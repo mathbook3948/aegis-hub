@@ -1,9 +1,11 @@
-import { type ReactNode, useCallback } from 'react'
-import type { AppMessage, EdgeRel, ScanAttempt, ScanDetail, ScanNode } from '@shared/api'
+import { type ReactNode, useCallback, useState } from 'react'
+import { RotateCcw, Square } from 'lucide-react'
+import type { AgentMessage, AppMessage, EdgeRel, ScanAttempt, ScanDetail, ScanNode } from '@shared/api'
 import { isAppMessage } from '@shared/i18n/messages'
-import { ErrorText, useNodeTitle } from '@renderer/components/page'
+import { ErrorText, ToneBadge, useNodeTitle } from '@renderer/components/page'
 import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-graph'
 import { Badge } from '@renderer/components/ui/badge'
+import { Button } from '@renderer/components/ui/button'
 import { Separator } from '@renderer/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@renderer/components/ui/sheet'
 import { useI18n } from '@renderer/i18n'
@@ -62,6 +64,13 @@ function NodeBody({
           {t.nodeKind[node.kind]}
           <span className="tabular-nums">{t.scans.nodeId(node.id)}</span>
           <NodeBadge node={node} />
+          {node.kind === 'intent' &&
+            typeof node.payload.priority === 'string' &&
+            node.payload.priority !== 'normal' && (
+              <ToneBadge tone={node.payload.priority === 'high' ? 'warning' : 'muted'}>
+                {t.scans.priority} {t.scans.priorityValue[node.payload.priority] ?? node.payload.priority}
+              </ToneBadge>
+            )}
         </div>
         <SheetTitle className="pr-6 text-base leading-snug">{title(node)}</SheetTitle>
         <SheetDescription>
@@ -69,6 +78,7 @@ function NodeBody({
         </SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-5 px-4 pb-6">
+        {node.kind === 'intent' && active && <IntentControls scanId={detail.scan.id} node={node} />}
         {node.detail.trim() !== '' && (
           <Section title={t.scans.nodeDescription}>
             <p className="whitespace-pre-wrap break-words text-sm">{node.detail}</p>
@@ -85,11 +95,125 @@ function NodeBody({
           <>
             <Separator />
             <Attempts scanId={detail.scan.id} nodeId={node.id} active={active && node.state === 'running'} />
+            <Transcript
+              title={t.scans.transcript}
+              scanId={detail.scan.id}
+              nodeId={node.id}
+              active={active && node.state === 'running'}
+            />
+          </>
+        )}
+        {node.kind === 'goal' && (
+          <>
+            <Separator />
+            <Transcript title={t.scans.plannerTranscript} scanId={detail.scan.id} nodeId={null} active={active} />
           </>
         )}
       </div>
     </>
   )
+}
+
+function IntentControls({ scanId, node }: { scanId: number; node: ScanNode }) {
+  const { t } = useI18n()
+  const [error, setError] = useState<unknown>(null)
+  const call = (work: Promise<unknown>) => {
+    setError(null)
+    work.catch(setError)
+  }
+  const cancellable = node.state === 'open' || node.state === 'running'
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex gap-2">
+        {cancellable ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => call(server.call('scan.cancelIntent', { scanId, nodeId: node.id }))}
+          >
+            <Square />
+            {t.scans.cancelIntent}
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => call(server.call('scan.rerunIntent', { scanId, nodeId: node.id }))}
+          >
+            <RotateCcw />
+            {t.scans.rerunIntent}
+          </Button>
+        )}
+      </div>
+      <ErrorText error={error} />
+    </div>
+  )
+}
+
+function Transcript({
+  title,
+  scanId,
+  nodeId,
+  active
+}: {
+  title: string
+  scanId: number
+  nodeId: number | null
+  active: boolean
+}) {
+  const { t } = useI18n()
+  const load = useCallback(() => server.call('scan.messages', { scanId, nodeId }), [scanId, nodeId])
+  const messages = useQuery(load, 'scan.updated')
+  usePolling(messages.reload, active, ATTEMPT_POLL_MS)
+  const list = messages.data ?? []
+  return (
+    <Section title={`${title} (${list.length})`}>
+      <ErrorText error={messages.error} />
+      {messages.data && list.length === 0 && <p className="text-muted-foreground text-sm">{t.scans.noMessages}</p>}
+      <ol className="flex flex-col gap-2">
+        {list.map((m) => (
+          <MessageItem key={m.id} message={m} />
+        ))}
+      </ol>
+    </Section>
+  )
+}
+
+function MessageItem({ message }: { message: AgentMessage }) {
+  const { t, time, locale } = useI18n()
+  const number = (n: number) => n.toLocaleString(locale)
+  const names = message.toolCalls.map((c) => c.name).join(', ')
+  return (
+    <li className="rounded-md border">
+      <details>
+        <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm">
+          <span className="min-w-0 flex-1 truncate text-xs">
+            {message.text.trim() !== '' ? message.text : names ? t.scans.calls(names) : message.stopReason}
+          </span>
+          <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
+            {t.scans.tokenSplit(number(message.inputTokens + message.cacheReadTokens), number(message.outputTokens))}
+          </span>
+        </summary>
+        <div className="flex flex-col gap-2 border-t px-3 py-2">
+          <span className="text-muted-foreground text-xs">
+            {time(message.createdAt)} {message.model}
+          </span>
+          {message.text.trim() !== '' && <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
+          {message.toolCalls.map((call, i) => (
+            <Code key={`${call.name}-${i}`} label={call.name} text={pretty(call.args)} />
+          ))}
+        </div>
+      </details>
+    </li>
+  )
+}
+
+function pretty(args: string): string {
+  try {
+    return JSON.stringify(JSON.parse(args), null, 2)
+  } catch {
+    return args
+  }
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

@@ -38,6 +38,9 @@ const DEFAULT_TIME_LIMIT_MS = 60 * 60 * 1000
 export class ScanRunner {
   readonly store: ScanStore
   private readonly running = new Map<number, AbortController>()
+  private readonly intentRuns = new Map<number, Map<number, AbortController>>()
+  private readonly closing = new Set<number>()
+  private readonly wakers = new Map<number, { promise: Promise<void>; resolve: () => void }>()
 
   constructor(
     db: AegisDb,
@@ -107,6 +110,69 @@ export class ScanRunner {
     return true
   }
 
+  pause(scanId: number): boolean {
+    if (!this.running.has(scanId) || !this.store.setPaused(scanId, true)) return false
+    this.options.onUpdate(scanId, 'running')
+    return true
+  }
+
+  resume(scanId: number): boolean {
+    if (!this.running.has(scanId) || !this.store.setPaused(scanId, false)) return false
+    this.wake(scanId)
+    this.options.onUpdate(scanId, 'running')
+    return true
+  }
+
+  cancelIntent(scanId: number, nodeId: number): boolean {
+    const own = this.intentRuns.get(scanId)?.get(nodeId)
+    if (own) {
+      if (own.signal.aborted) return false
+      own.abort(INTENT_CANCELLED)
+      return true
+    }
+    const intent = this.store.intentOf(scanId, nodeId)
+    if (!this.running.has(scanId) || intent?.state !== 'open') return false
+    this.store.setNodeState(nodeId, 'blocked', { outcome: { kind: 'stopped', reason: INTENT_CANCELLED } })
+    this.options.onUpdate(scanId, 'running')
+    return true
+  }
+
+  rerunIntent(scanId: number, nodeId: number): boolean {
+    const intent = this.store.intentOf(scanId, nodeId)
+    const controller = this.running.get(scanId)
+    if (
+      !controller ||
+      controller.signal.aborted ||
+      this.closing.has(scanId) ||
+      (intent?.state !== 'done' && intent?.state !== 'blocked')
+    )
+      return false
+    this.store.reopenIntent(nodeId)
+    this.wake(scanId)
+    this.options.onUpdate(scanId, 'running')
+    return true
+  }
+
+  private nextWake(scanId: number): Promise<void> {
+    let waker = this.wakers.get(scanId)
+    if (!waker) {
+      let resolve = () => undefined as void
+      const promise = new Promise<void>((done) => {
+        resolve = done
+      })
+      waker = { promise, resolve }
+      this.wakers.set(scanId, waker)
+    }
+    return waker.promise
+  }
+
+  private wake(scanId: number): void {
+    const waker = this.wakers.get(scanId)
+    if (!waker) return
+    this.wakers.delete(scanId)
+    waker.resolve()
+  }
+
   async idle(): Promise<void> {
     while (this.running.size > 0) await new Promise((resolve) => setTimeout(resolve, 10))
   }
@@ -123,6 +189,7 @@ export class ScanRunner {
       () => controller.abort(message('scan.time_limit')),
       this.options.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS
     )
+    controller.signal.addEventListener('abort', () => this.wake(scanId), { once: true })
     const tally = { finished: 0, lastStop: null as AppMessage | null }
     const active = new Set<Promise<void>>()
     let fatal: unknown = null
@@ -133,8 +200,9 @@ export class ScanRunner {
       const concurrency = Math.max(1, this.options.concurrency ?? DEFAULT_CONCURRENCY)
       const maxIntents = this.options.maxIntents ?? DEFAULT_MAX_INTENTS
       let plannerRounds = 0
+      let plannerSettled = false
       for (;;) {
-        while (!controller.signal.aborted && active.size < concurrency) {
+        while (!controller.signal.aborted && !this.store.isPaused(scanId) && active.size < concurrency) {
           const intent = this.store.openIntents(scanId)[0]
           if (!intent) break
           this.store.setNodeState(intent.id, 'running')
@@ -144,11 +212,17 @@ export class ScanRunner {
           )
           active.add(job)
         }
+        const wake = this.nextWake(scanId)
         if (active.size > 0) {
-          await Promise.race(active)
+          await Promise.race([...active, wake])
           continue
         }
-        if (!planner || controller.signal.aborted || plannerRounds >= MAX_PLANNER_ROUNDS) break
+        if (controller.signal.aborted) break
+        if (this.store.isPaused(scanId)) {
+          await wake
+          continue
+        }
+        if (!planner || plannerSettled || controller.signal.aborted || plannerRounds >= MAX_PLANNER_ROUNDS) break
         const room = maxIntents - this.store.nodesOf(scanId, 'intent').length
         if (room <= 0) break
         plannerRounds += 1
@@ -161,17 +235,25 @@ export class ScanRunner {
           maxNewIntents: Math.min(room, PLANNED_PER_ROUND),
           signal: controller.signal
         })
-        if (added === 0) break
+        if (added === 0) {
+          plannerSettled = true
+          if (this.store.openIntents(scanId).length === 0 && !this.store.isPaused(scanId)) break
+        }
         this.options.onUpdate(scanId, 'running')
       }
     } catch (error) {
       fatal = error
       controller.abort(toAppMessage(error))
     }
+    this.closing.add(scanId)
     await Promise.allSettled([...active])
     try {
-      for (const left of this.store.nodesOf(scanId, 'intent').filter((n) => n.state === 'running')) {
-        this.store.setNodeState(left.id, 'blocked')
+      const stopped = controller.signal.aborted
+        ? { kind: 'stopped', reason: toAppMessage(controller.signal.reason) }
+        : null
+      for (const left of this.store.nodesOf(scanId, 'intent')) {
+        if (left.state === 'running') this.store.setNodeState(left.id, 'blocked')
+        else if (left.state === 'open' && stopped) this.store.setNodeState(left.id, 'blocked', { outcome: stopped })
       }
       const [status, reason] =
         fatal === null
@@ -183,6 +265,9 @@ export class ScanRunner {
     } finally {
       clearTimeout(timer)
       this.running.delete(scanId)
+      this.intentRuns.delete(scanId)
+      this.closing.delete(scanId)
+      this.wakers.delete(scanId)
     }
   }
 
@@ -196,13 +281,20 @@ export class ScanRunner {
     tally: { finished: number; lastStop: AppMessage | null }
   ): Promise<void> {
     let result: WorkerResult
+    const own = new AbortController()
+    let runs = this.intentRuns.get(scanId)
+    if (!runs) {
+      runs = new Map()
+      this.intentRuns.set(scanId, runs)
+    }
+    runs.set(intent.id, own)
     try {
       result = await runWorker({
         llm: llm.worker,
         host: target.host,
         intent,
         maxTurns: this.options.maxTurns ?? DEFAULT_MAX_TURNS,
-        signal: controller.signal,
+        signal: AbortSignal.any([controller.signal, own.signal]),
         context: {
           store: this.store,
           guard,
@@ -217,6 +309,8 @@ export class ScanRunner {
       })
     } catch (error) {
       result = { kind: 'stopped', reason: toAppMessage(error) }
+    } finally {
+      runs.delete(intent.id)
     }
     if (result.kind === 'finished') {
       tally.finished += 1
@@ -259,6 +353,7 @@ function retestDetail(finding: { title: string; detail: string; evidence: string
 }
 
 const CANCELLED = message('scan.cancelled_by_user')
+const INTENT_CANCELLED = message('scan.intent_cancelled')
 
 function outcomeOf(
   signal: AbortSignal,

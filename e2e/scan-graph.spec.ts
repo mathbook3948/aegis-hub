@@ -43,6 +43,9 @@ function seed(file: string) {
   db.prepare(
     "INSERT INTO attempt (scan_id, node_id, tool, request_json, response_excerpt, duration_ms) VALUES (?, ?, 'curl', ?, 'HTTP 200', 12)"
   ).run(scan, recon, JSON.stringify({ method: 'GET', url: 'https://app.example.com/' }))
+  db.prepare(
+    "INSERT INTO agent_message (scan_id, node_id, agent, model, text, tool_calls_json, stop_reason, input_tokens, output_tokens) VALUES (?, ?, 'worker', 'demo-model', 'Fetching the home page first.', ?, 'toolUse', 1200, 80)"
+  ).run(scan, recon, JSON.stringify([{ name: 'curl', args: '{"url":"https://app.example.com/"}' }]))
   db.close()
 }
 
@@ -62,6 +65,7 @@ test('a scan shows its nodes as a graph and a node opens its details and tool ca
       const graph = page.getByTestId('scan-graph')
       await expect(graph.locator('.react-flow__node')).toHaveCount(3)
       await expect(graph.locator('.react-flow__edge')).toHaveCount(2)
+      await expect(page.getByText('1,200 in, 80 out')).toBeVisible()
 
       await graph.getByRole('button', { name: 'Intent: Recon' }).click()
       const sheet = page.getByRole('dialog')
@@ -70,6 +74,10 @@ test('a scan shows its nodes as a graph and a node opens its details and tool ca
       await expect(sheet.getByText('Tool calls (1)')).toBeVisible()
       await sheet.getByText('GET https://app.example.com/').click()
       await expect(sheet.getByText('HTTP 200')).toBeVisible()
+      await expect(sheet.getByText('Agent messages (1)')).toBeVisible()
+      await sheet.getByText('Fetching the home page first.').first().click()
+      await expect(sheet.getByText('"url": "https://app.example.com/"')).toHaveCount(2)
+      await expect(sheet.getByRole('button', { name: 'Run again' })).toHaveCount(0)
 
       await sheet.getByRole('button', { name: /Server header reveals nginx/ }).click()
       await expect(sheet.getByRole('heading', { name: 'Server header reveals nginx' })).toBeVisible()
