@@ -14,5 +14,15 @@
       }
     ]
   },
-  "ignorePatterns": ["out", "dist", "node_modules"]
+  "ignorePatterns": ["out", "dist", "node_modules"],
+  "overrides": [
+    {
+      "files": ["src/renderer/src/components/ui/**", "src/renderer/src/hooks/**"],
+      "rules": {
+        "react/purity": "off",
+        "react/set-state-in-effect": "off",
+        "eslint/no-shadow": "off"
+      }
+    }
+  ]
 }

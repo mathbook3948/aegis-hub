@@ -9,7 +9,7 @@ Echo lets a user type a message and see the background server answer with it, wh
 
 ## How to get to it (user POV)
 
-- Type into the `message` input in the Echo card and choose `Send`.
+- Open `Server` in the sidebar, type into the `message` input in the Echo panel, and choose `Send`.
 - Type into the `message` input and press Enter.
 
 ## Driving it with scripts/app.ts
@@ -17,7 +17,7 @@ Echo lets a user type a message and see the background server answer with it, wh
 Preconditions:
 
 - `node scripts/app.ts doctor` passes.
-- The Echo card shows no reply yet on a fresh launch.
+- The Server page is open. The Echo panel shows no reply yet on a fresh launch.
 
 - **Button entry.** Run `node scripts/app.ts fill '[placeholder="message"]' 'hello echo'` and `node scripts/app.ts click 'role=button[name="Send"]'`. Run `node scripts/app.ts wait 'text=server says: hello echo'`, then `node scripts/app.ts text`. Output contains `server says: hello echo`.
 - **Enter entry.** Run `node scripts/app.ts fill '[placeholder="message"]' 'via enter'` and `node scripts/app.ts press '[placeholder="message"]' Enter`. Output of `text` contains `server says: via enter` and no longer the earlier reply.

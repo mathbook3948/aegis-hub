@@ -1,102 +1,48 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import type { SystemInfo } from '@shared/api'
-import { Button } from './components/ui/button'
-import { Section } from './components/section'
-import { Findings } from './components/findings'
-import { LlmSettingsCard } from './components/llm-settings'
-import { Scans } from './components/scans'
-import { Targets, useTargets } from './components/targets'
-import { Input } from './components/ui/input'
-import { server } from './lib/server'
-import { useServerEvent } from './lib/hooks'
+import { useState } from 'react'
+import { AppSidebar, PAGES } from './components/app-sidebar'
+import { Separator } from './components/ui/separator'
+import { SidebarInset, SidebarProvider, SidebarTrigger } from './components/ui/sidebar'
+import type { Route } from './lib/route'
+import { Dashboard } from './pages/dashboard'
+import { Findings } from './pages/findings'
+import { ModelSettings } from './pages/model'
+import { Scans } from './pages/scans'
+import { ServerStatus } from './pages/server'
+import { Targets } from './pages/targets'
 
 export default function App() {
-  const [info, setInfo] = useState<SystemInfo | null>(null)
-  const [text, setText] = useState('')
-  const [reply, setReply] = useState('')
-  const [error, setError] = useState('')
-  const heartbeat = useServerEvent('system.heartbeat')
-  const targets = useTargets()
-
-  const refresh = useCallback(
-    () =>
-      server
-        .call('system.info')
-        .then(setInfo)
-        .catch((e: Error) => setError(e.message)),
-    []
-  )
-
-  useEffect(() => {
-    void refresh()
-  }, [refresh])
-
-  const send = async () => {
-    try {
-      const res = await server.call('echo.say', { text })
-      setReply(res.text)
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
-
-  const rows: [string, ReactNode][] = info
-    ? [
-        ['PID', info.pid],
-        ['Platform', info.platform],
-        ['Node', info.nodeVersion],
-        ['Uptime', `${info.uptimeSec}s`],
-        ['Memory', `${info.memoryMB} MB`]
-      ]
-    : []
+  const [route, setRoute] = useState<Route>({ page: 'dashboard' })
 
   return (
-    <main className="mx-auto max-w-2xl px-6 py-8">
-      <h1 className="mb-6 text-3xl font-bold tracking-tight">Aegis Hub</h1>
-
-      <Targets targets={targets.targets} refresh={targets.refresh} loadError={targets.error} />
-      <Scans targets={targets.targets} />
-      <Findings />
-      <LlmSettingsCard />
-
-      <Section title="Background server">
-        {info ? (
-          <dl className="mb-3 grid grid-cols-[100px_1fr] gap-x-3 gap-y-1 text-sm">
-            {rows.map(([k, v]) => (
-              <div key={k} className="contents">
-                <dt className="text-muted-foreground">{k}</dt>
-                <dd className="tabular-nums">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <p className="mb-3 text-sm text-muted-foreground">connecting…</p>
-        )}
-        <Button variant="outline" size="sm" onClick={refresh}>
-          Refresh
-        </Button>
-        <p className="mt-3 text-xs text-muted-foreground">
-          heartbeat: {heartbeat ? new Date(heartbeat.at).toLocaleTimeString() : '-'}
-        </p>
-      </Section>
-
-      <Section title="Echo">
-        <div className="flex gap-2">
-          <Input
-            className="flex-1"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && send()}
-            placeholder="message"
-          />
-          <Button variant="outline" onClick={send}>
-            Send
-          </Button>
-        </div>
-        {reply && <p className="mt-3 text-sm">{reply}</p>}
-      </Section>
-
-      {error && <p className="text-sm text-destructive">{error}</p>}
-    </main>
+    <SidebarProvider>
+      <AppSidebar current={route.page} navigate={setRoute} />
+      <SidebarInset>
+        <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 rounded-t-xl border-b bg-background px-4">
+          <SidebarTrigger className="-ml-1" />
+          <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+          <span className="text-sm text-muted-foreground">{PAGES[route.page].title}</span>
+        </header>
+        <main className="flex-1 overflow-auto p-6">
+          <PageView route={route} navigate={setRoute} />
+        </main>
+      </SidebarInset>
+    </SidebarProvider>
   )
+}
+
+function PageView({ route, navigate }: { route: Route; navigate: (route: Route) => void }) {
+  switch (route.page) {
+    case 'dashboard':
+      return <Dashboard navigate={navigate} />
+    case 'targets':
+      return <Targets navigate={navigate} />
+    case 'scans':
+      return <Scans key={route.scanId} scanId={route.scanId} navigate={navigate} />
+    case 'findings':
+      return <Findings />
+    case 'model':
+      return <ModelSettings />
+    case 'server':
+      return <ServerStatus />
+  }
 }

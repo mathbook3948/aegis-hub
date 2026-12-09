@@ -46,7 +46,7 @@ node scripts/app.ts call echo.say '{"text":"hi"}'
 node scripts/app.ts eval 'document.title'     # a JS expression, awaited
 ```
 
-Stable handles are the placeholder `message`, the buttons `Send` and `Refresh`, and the status card rows `PID`, `Platform`, `Node`, `Uptime`, `Memory`. Per-feature recipes are in [features/README.md](features/README.md). Read the matching feature file before driving.
+Stable handles are the placeholder `message`, the buttons `Send` and `Refresh`, and the Server page status rows `PID`, `Platform`, `Node`, `Uptime`, `Memory`. Per-feature recipes are in [features/README.md](features/README.md). Read the matching feature file before driving.
 
 ## Evidence
 
@@ -76,4 +76,4 @@ Sends SIGTERM to the recorded pid, SIGKILL after 5 seconds if still alive, then 
 
 - `scripts/app.ts` is the CLI above. Run `node scripts/app.ts` with no command to list usage.
 - `mise run e2e` builds and runs the Playwright specs in `e2e/`. Each test launches its own app on a temp profile with `--hidden-window` and removes it afterward. Use it for regression coverage, and this skill for exploratory proof.
-- Kill the server process on purpose by reading its pid from the status card, then `kill -9 <pid>`. Main restarts it after about 1 second.
+- Kill the server process on purpose by reading its pid from the Server page, then `kill -9 <pid>`. Main restarts it after about 1 second.
