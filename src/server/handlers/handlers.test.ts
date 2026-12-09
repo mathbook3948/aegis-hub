@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest'
 import { openDatabase, type AegisDb } from '../db'
+import { ScanRunner } from '../scan/runner'
 import { createHandlers } from './index'
 
 const dbs: AegisDb[] = []
@@ -7,7 +8,13 @@ const dbs: AegisDb[] = []
 function handlers(fetchImpl?: typeof fetch) {
   const db = openDatabase(':memory:')
   dbs.push(db)
-  return createHandlers(db, fetchImpl)
+  const runner = new ScanRunner(db, {
+    resolveLlm: () => {
+      throw new Error('no llm in this test')
+    },
+    onUpdate: () => undefined
+  })
+  return createHandlers(db, runner, fetchImpl)
 }
 
 afterEach(() => {
@@ -43,6 +50,22 @@ describe('targets', () => {
     expect(await h['target.list']()).toEqual([])
   })
 
+  test('refuses to remove a target while its scan runs', async () => {
+    const db = openDatabase(':memory:')
+    dbs.push(db)
+    const runner = new ScanRunner(db, {
+      resolveLlm: () => {
+        throw new Error('no llm in this test')
+      },
+      onUpdate: () => undefined
+    })
+    const h = createHandlers(db, runner)
+    const target = await h['target.create']({ kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    runner.store.markRunning(runner.store.createScan(target.id).id)
+    await expect(h['target.remove']({ id: target.id })).rejects.toThrow(/cancel the running scan/)
+    expect(await h['target.list']()).toHaveLength(1)
+  })
+
   test('refuses a target whose ownership is not confirmed', async () => {
     await expect(
       handlers()['target.create']({ kind: 'url', value: 'https://example.com', ownerConfirmed: false })
@@ -76,5 +99,21 @@ describe('targets', () => {
 
   test('reports an unknown target id', async () => {
     await expect(handlers()['target.test']({ id: 42 })).rejects.toThrow(/does not exist/)
+  })
+})
+
+describe('llm settings', () => {
+  test('defaults to an anthropic model and stores a choice', async () => {
+    const h = handlers()
+    const initial = await h['llm.get']({})
+    expect(initial.provider).toBe('anthropic')
+    expect(initial.models.some((m) => m.id === initial.model)).toBe(true)
+    const other = (await h['llm.get']({ provider: 'openai' })).models[0].id
+    expect(await h['llm.set']({ provider: 'openai', model: other })).toMatchObject({ provider: 'openai', model: other })
+    expect(await h['llm.get']({})).toMatchObject({ provider: 'openai', model: other })
+  })
+
+  test('refuses an unknown model', async () => {
+    await expect(handlers()['llm.set']({ provider: 'anthropic', model: 'nope' })).rejects.toThrow(/unknown model/)
   })
 })

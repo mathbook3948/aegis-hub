@@ -18,6 +18,13 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - 동시에 도는 worker 수는 설정값으로 제한한다.
 - 스캔에는 총 intent 수, worker당 최대 턴 수, 전체 제한 시간을 둔다.
 - 에이전트는 server 프로세스에서 돈다.
+- LLM API 키는 pi가 읽는 환경 변수에서만 가져오고 DB에 저장하지 않는다.
+- DB에는 고른 provider와 model 이름만 저장한다.
+- pi 패키지가 ESM 전용이라 main과 server 번들은 ESM(.mjs)으로 낸다.
+- 앱이 다시 켜질 때 running 상태로 남은 스캔은 failed로 닫는다.
+- 끝낸 체크리스트가 하나도 없는 스캔은 failed로 닫는다.
+- 스캔을 취소하면 대기 중이거나 진행 중인 요청도 바로 중단한다.
+- 스캔이 돌고 있는 target은 지울 수 없다.
 
 ## 미정
 

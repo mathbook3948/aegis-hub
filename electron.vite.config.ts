@@ -15,7 +15,8 @@ export default defineConfig({
         input: {
           index: resolve('src/main/index.ts'),
           server: resolve('src/server/index.ts')
-        }
+        },
+        output: { format: 'es' }
       }
     }
   },

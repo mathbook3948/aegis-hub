@@ -19,7 +19,7 @@ test('a target is added only after ownership is confirmed', async ({ page }) => 
   await expect(add).toBeDisabled()
   await page.getByLabel('I own this host or am authorized to test it').check()
   await add.click()
-  await expect(page.getByText(origin, { exact: true })).toBeVisible()
+  await expect(page.getByRole('listitem').getByText(origin, { exact: true })).toBeVisible()
 })
 
 test('testing a target shows its HTTP status and removing it clears the list', async ({ page }) => {

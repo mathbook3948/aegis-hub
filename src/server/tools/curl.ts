@@ -18,7 +18,12 @@ const DEFAULT_TIMEOUT_MS = 15_000
 const MAX_TIMEOUT_MS = 60_000
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 
-export async function curl(input: CurlInput, guard: Guard, fetchImpl: Fetch = fetch): Promise<CurlResult> {
+export async function curl(
+  input: CurlInput,
+  guard: Guard,
+  fetchImpl: Fetch = fetch,
+  signal?: AbortSignal
+): Promise<CurlResult> {
   const started = Date.now()
   const timeoutMs = Math.min(Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1), MAX_TIMEOUT_MS)
   const redirects: string[] = []
@@ -27,13 +32,13 @@ export async function curl(input: CurlInput, guard: Guard, fetchImpl: Fetch = fe
   let url = guard.check(input.url, method)
 
   for (;;) {
-    await guard.acquire()
+    await guard.acquire(signal)
     const response = await fetchImpl(url, {
       method,
       headers: input.headers,
       body: method === 'GET' || method === 'HEAD' ? undefined : body,
       redirect: 'manual',
-      signal: AbortSignal.timeout(timeoutMs)
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs)
     })
     const location = response.headers.get('location')
     const follow = input.followRedirects !== false && REDIRECT_STATUSES.has(response.status) && location

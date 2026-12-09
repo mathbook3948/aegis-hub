@@ -1,5 +1,7 @@
 export class GuardError extends Error {}
 
+export class BudgetExhaustedError extends GuardError {}
+
 export interface GuardPolicy {
   host: string
   ratePerMin: number
@@ -9,12 +11,23 @@ export interface GuardPolicy {
 
 export interface Clock {
   now(): number
-  sleep(ms: number): Promise<void>
+  sleep(ms: number, signal?: AbortSignal): Promise<void>
 }
 
 const realClock: Clock = {
   now: () => Date.now(),
-  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  sleep: (ms, signal) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, ms)
+      signal?.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(timer)
+          reject(signal.reason)
+        },
+        { once: true }
+      )
+    })
 }
 
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'POST'])
@@ -56,18 +69,20 @@ export class Guard {
     return url
   }
 
-  acquire(): Promise<void> {
-    const turn = this.queue.then(() => this.take())
+  acquire(signal?: AbortSignal): Promise<void> {
+    const turn = this.queue.then(() => this.take(signal))
     this.queue = turn.catch(() => undefined)
     return turn
   }
 
-  private async take(): Promise<void> {
+  private async take(signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted()
     if (this.used >= this.policy.maxRequests) {
-      throw new GuardError(`request budget of ${this.policy.maxRequests} is used up`)
+      throw new BudgetExhaustedError(`request budget of ${this.policy.maxRequests} is used up`)
     }
     const wait = this.nextAt - this.clock.now()
-    if (wait > 0) await this.clock.sleep(wait)
+    if (wait > 0) await this.clock.sleep(wait, signal)
+    signal?.throwIfAborted()
     this.used += 1
     this.nextAt = this.clock.now() + Math.ceil(60_000 / this.policy.ratePerMin)
   }

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { SystemInfo } from '@shared/api'
 import { Button } from './components/ui/button'
 import { Section } from './components/section'
-import { Targets } from './components/targets'
+import { LlmSettingsCard } from './components/llm-settings'
+import { Scans } from './components/scans'
+import { Targets, useTargets } from './components/targets'
 import { Input } from './components/ui/input'
 import { server } from './lib/server'
 import { useServerEvent } from './lib/hooks'
@@ -13,6 +15,7 @@ export default function App() {
   const [reply, setReply] = useState('')
   const [error, setError] = useState('')
   const heartbeat = useServerEvent('system.heartbeat')
+  const targets = useTargets()
 
   const refresh = useCallback(
     () =>
@@ -50,7 +53,9 @@ export default function App() {
     <main className="mx-auto max-w-2xl px-6 py-8">
       <h1 className="mb-6 text-3xl font-bold tracking-tight">Aegis Hub</h1>
 
-      <Targets />
+      <Targets targets={targets.targets} refresh={targets.refresh} loadError={targets.error} />
+      <Scans targets={targets.targets} />
+      <LlmSettingsCard />
 
       <Section title="Background server">
         {info ? (

@@ -10,26 +10,40 @@ const PLACEHOLDER: Record<TargetKind, string> = {
   host: 'app.example.com'
 }
 
-export function Targets() {
+export function useTargets() {
   const [targets, setTargets] = useState<Target[]>([])
+  const [error, setError] = useState('')
+  const refresh = useCallback(
+    () =>
+      server
+        .call('target.list')
+        .then((list) => {
+          setTargets(list)
+          setError('')
+        })
+        .catch((e: Error) => setError(e.message)),
+    []
+  )
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+  return { targets, refresh, error }
+}
+
+export function Targets({
+  targets,
+  refresh,
+  loadError
+}: {
+  targets: Target[]
+  refresh: () => Promise<void>
+  loadError: string
+}) {
   const [kind, setKind] = useState<TargetKind>('url')
   const [value, setValue] = useState('')
   const [owned, setOwned] = useState(false)
   const [results, setResults] = useState<Record<number, CurlResult | string>>({})
   const [error, setError] = useState('')
-
-  const refresh = useCallback(
-    () =>
-      server
-        .call('target.list')
-        .then(setTargets)
-        .catch((e: Error) => setError(e.message)),
-    []
-  )
-
-  useEffect(() => {
-    void refresh()
-  }, [refresh])
 
   const add = async () => {
     setError('')
@@ -91,7 +105,7 @@ export function Targets() {
         <input type="checkbox" checked={owned} onChange={(e) => setOwned(e.target.checked)} />I own this host or am
         authorized to test it
       </label>
-      {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+      {(error || loadError) && <p className="mt-2 text-sm text-destructive">{error || loadError}</p>}
       <ul className="mt-4 divide-y">
         {targets.map((t) => (
           <li key={t.id} className="py-2">

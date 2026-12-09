@@ -1,0 +1,20 @@
+import { expect, test } from './fixture.ts'
+
+test('the model card lists providers and their models', async ({ page }) => {
+  await expect(page.getByLabel('Provider')).toHaveValue('anthropic')
+  await page.getByLabel('Provider').selectOption('openai')
+  await expect(page.getByLabel('Model').locator('option').first()).toBeAttached()
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText(/^Using openai /)).toBeVisible()
+})
+
+test('starting a scan without an API key explains what is missing', async ({ page }) => {
+  await page.getByLabel('Provider').selectOption('cerebras')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('No API key for cerebras.', { exact: false })).toBeVisible()
+  await page.getByLabel('Target', { exact: true }).fill('https://app.example.com/')
+  await page.getByLabel('I own this host or am authorized to test it').check()
+  await page.getByRole('button', { name: 'Add' }).click()
+  await page.getByRole('button', { name: 'Start scan' }).click()
+  await expect(page.getByText(/no API key for cerebras/)).toBeVisible()
+})

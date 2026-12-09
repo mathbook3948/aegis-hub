@@ -11,7 +11,7 @@ export class ServerHost {
 
   start(): void {
     this.stopping = false
-    const child = utilityProcess.fork(join(__dirname, 'server.js'), [], {
+    const child = utilityProcess.fork(join(__dirname, 'server.mjs'), [], {
       serviceName: 'aegis-hub-server',
       stdio: 'inherit',
       env: { ...process.env, AEGIS_DB_PATH: join(app.getPath('userData'), 'aegis.db') }
