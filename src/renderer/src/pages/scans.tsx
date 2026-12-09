@@ -1,23 +1,23 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, Bug, Download, Lightbulb, ListTree, Play, Radar, Square } from 'lucide-react'
-import type { ScanDetail, ScanNode, ScanStatus, Severity } from '@shared/api'
+import type { ScanDetail, ScanNode, ScanStatus } from '@shared/api'
 import {
   EmptyRow,
   ErrorText,
   isActive,
   LinkRow,
-  NodeStateBadge,
   PageHeader,
   Panel,
   RowActions,
   ScanStatusBadge,
   SelectField,
-  SEVERITIES,
-  SeverityBadge,
   StatCard,
   useNodeTitle
 } from '@renderer/components/page'
+import { NodeSheet } from '@renderer/components/node-sheet'
+import { NodeBadge, ScanGraph } from '@renderer/components/scan-graph'
 import { Badge } from '@renderer/components/ui/badge'
+import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
 import { Button } from '@renderer/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
 import { type Locale, useI18n } from '@renderer/i18n'
@@ -25,6 +25,8 @@ import { loadScans, loadTargets } from '@renderer/lib/data'
 import { useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
+
+const POLL_MS = 2000
 
 const STATUSES: ScanStatus[] = ['running', 'queued', 'done', 'failed', 'cancelled']
 
@@ -159,8 +161,17 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
   const load = useCallback(() => server.call('scan.get', { scanId }), [scanId])
   const detail = useQuery(load, 'scan.updated')
   const [error, setError] = useState<unknown>(null)
+  const [selected, setSelected] = useState<number | null>(null)
+  const [view, setView] = useState<'graph' | 'list'>('graph')
   const { locale } = useI18n()
   const scan = detail.data?.scan
+  const active = scan !== undefined && isActive(scan.status)
+  const { reload } = detail
+  useEffect(() => {
+    if (!active) return
+    const timer = setInterval(() => void reload(), POLL_MS)
+    return () => clearInterval(timer)
+  }, [active, reload])
   const count = (kind: ScanNode['kind']) => detail.data?.nodes.filter((n) => n.kind === kind).length ?? 0
 
   return (
@@ -212,60 +223,71 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
               tone={count('finding') ? 'danger' : undefined}
             />
           </div>
-          <NodeTable detail={detail.data} />
+          <Panel
+            title={t.scans.graph}
+            actions={
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                size="sm"
+                value={view}
+                onValueChange={(v) => v && setView(v as 'graph' | 'list')}
+                aria-label={t.scans.viewMode}
+              >
+                <ToggleGroupItem value="graph">{t.scans.graphView}</ToggleGroupItem>
+                <ToggleGroupItem value="list">{t.scans.listView}</ToggleGroupItem>
+              </ToggleGroup>
+            }
+          >
+            {detail.data.nodes.length === 0 ? (
+              <p className="p-6 text-center text-muted-foreground text-sm">{t.scans.noNodes}</p>
+            ) : view === 'graph' ? (
+              <ScanGraph detail={detail.data} selectedId={selected} onSelect={setSelected} />
+            ) : (
+              <NodeTable detail={detail.data} onSelect={setSelected} />
+            )}
+          </Panel>
+          <NodeSheet detail={detail.data} nodeId={selected} onSelect={setSelected} onClose={() => setSelected(null)} />
         </>
       )}
     </>
   )
 }
 
-function NodeTable({ detail }: { detail: ScanDetail }) {
+function NodeTable({ detail, onSelect }: { detail: ScanDetail; onSelect: (id: number) => void }) {
   const { t } = useI18n()
   const title = useNodeTitle()
-  const rows = flatten(detail)
   return (
-    <Panel title={t.scans.graph}>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-24 pl-4">{t.scans.kind}</TableHead>
-            <TableHead className="w-full">{t.scans.nodeTitle}</TableHead>
-            <TableHead className="pr-4">{t.scans.state}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.length === 0 ? (
-            <EmptyRow colSpan={3} text={t.scans.noNodes} />
-          ) : (
-            rows.map(({ node, depth }) => (
-              <TableRow key={node.id}>
-                <TableCell className="pl-4">
-                  <Badge variant="outline">{t.nodeKind[node.kind]}</Badge>
-                </TableCell>
-                <TableCell className="whitespace-normal" style={{ paddingLeft: `${depth * 1.25 + 0.5}rem` }}>
-                  <span className={node.kind === 'finding' ? 'font-medium' : ''}>{title(node)}</span>
-                </TableCell>
-                <TableCell className="pr-4">
-                  <NodeState node={node} />
-                </TableCell>
-              </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
-    </Panel>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="w-28 pl-4">{t.scans.kind}</TableHead>
+          <TableHead className="w-full">{t.scans.nodeTitle}</TableHead>
+          <TableHead className="pr-4">{t.scans.state}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {flatten(detail).map(({ node, depth }) => (
+          <LinkRow
+            key={node.id}
+            open={() => onSelect(node.id)}
+            label={t.scans.nodeLabel(t.nodeKind[node.kind], title(node))}
+          >
+            <TableCell className="pl-4">
+              <Badge variant="outline">{t.nodeKind[node.kind]}</Badge>
+            </TableCell>
+            <TableCell className="whitespace-normal" style={{ paddingLeft: `${depth * 1.25 + 0.5}rem` }}>
+              <span className={node.kind === 'finding' ? 'font-medium' : ''}>{title(node)}</span>
+            </TableCell>
+            <TableCell className="pr-4">
+              <NodeBadge node={node} />
+            </TableCell>
+          </LinkRow>
+        ))}
+      </TableBody>
+    </Table>
   )
 }
-
-function NodeState({ node }: { node: ScanNode }) {
-  const severity = node.payload.severity
-  if (node.kind === 'finding' && typeof severity === 'string' && isSeverity(severity)) {
-    return <SeverityBadge severity={severity} />
-  }
-  return <NodeStateBadge node={node} />
-}
-
-const isSeverity = (s: string): s is Severity => (SEVERITIES as string[]).includes(s)
 
 function flatten(detail: ScanDetail): { node: ScanNode; depth: number }[] {
   const byId = new Map(detail.nodes.map((n) => [n.id, n]))

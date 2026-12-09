@@ -1,4 +1,4 @@
-import type { FindingState, NodeKind, RetestOutcome, ScanStatus, Severity, TargetKind } from '@shared/api'
+import type { EdgeRel, FindingState, NodeKind, RetestOutcome, ScanStatus, Severity, TargetKind } from '@shared/api'
 
 export const en = {
   nav: {
@@ -164,7 +164,27 @@ export const en = {
     kind: 'Kind',
     nodeTitle: 'Title',
     state: 'State',
-    noNodes: 'No nodes yet.'
+    noNodes: 'No nodes yet.',
+    graphView: 'Graph',
+    listView: 'List',
+    viewMode: 'View',
+    legend: 'Legend',
+    rel: { spawns: 'Spawns', yields: 'Yields', proves: 'Proves' } satisfies Record<EdgeRel, string>,
+    nodeLabel: (kind: string, title: string) => `${kind}: ${title}`,
+    nodeDetail: 'Node details',
+    nodeId: (id: number) => `#${id}`,
+    nodeDescription: 'Description',
+    outcome: 'Result',
+    from: 'Comes from',
+    leadsTo: 'Leads to',
+    attempts: 'Tool calls',
+    noAttempts: 'No tool calls recorded.',
+    tool: 'Tool',
+    request: 'Request',
+    response: 'Response',
+    duration: (ms: number) => `${ms} ms`,
+    error: 'Error',
+    severity: 'Severity'
   },
   findings: {
     description: 'Vulnerabilities found across every scan',

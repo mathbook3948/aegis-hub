@@ -101,6 +101,16 @@ export interface ScanEdge {
   rel: EdgeRel
 }
 
+export interface ScanAttempt {
+  id: number
+  tool: string
+  request: unknown
+  responseExcerpt: string
+  error: string | null
+  durationMs: number
+  createdAt: string
+}
+
 export interface ScanDetail {
   scan: Scan
   nodes: ScanNode[]
@@ -147,6 +157,7 @@ export interface ServerMethods {
   'scan.cancel': { params: { scanId: number }; result: { cancelled: boolean } }
   'scan.list': { params: { targetId: number }; result: Scan[] }
   'scan.get': { params: { scanId: number }; result: ScanDetail }
+  'scan.attempts': { params: { scanId: number; nodeId: number }; result: ScanAttempt[] }
   'scan.report': { params: { scanId: number; locale?: Locale }; result: ScanReport }
   'finding.list': { params: { targetId?: number }; result: Finding[] }
   'finding.setState': { params: { findingId: number; state: FindingState }; result: Finding }

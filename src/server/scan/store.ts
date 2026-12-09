@@ -1,4 +1,14 @@
-import type { AppMessage, EdgeRel, NodeKind, Scan, ScanDetail, ScanEdge, ScanNode, ScanStatus } from '@shared/api'
+import type {
+  AppMessage,
+  EdgeRel,
+  NodeKind,
+  Scan,
+  ScanAttempt,
+  ScanDetail,
+  ScanEdge,
+  ScanNode,
+  ScanStatus
+} from '@shared/api'
 import type { AegisDb } from '../db'
 import { AppError } from '@shared/i18n/errors'
 import { isAppMessage, message } from '@shared/i18n/messages'
@@ -157,6 +167,25 @@ export class ScanStore {
       )
   }
 
+  attemptsOf(scanId: number, nodeId: number): ScanAttempt[] {
+    this.getScan(scanId)
+    return this.db
+      .prepare('SELECT * FROM attempt WHERE scan_id = ? AND node_id = ? ORDER BY id')
+      .all(scanId, nodeId)
+      .map((row) => {
+        const r = row as unknown as AttemptRow
+        return {
+          id: r.id,
+          tool: r.tool,
+          request: JSON.parse(r.request_json) as unknown,
+          responseExcerpt: r.response_excerpt,
+          error: r.error,
+          durationMs: r.duration_ms,
+          createdAt: r.created_at
+        }
+      })
+  }
+
   countAttempts(scanId: number): number {
     const row = this.db.prepare('SELECT COUNT(*) AS n FROM attempt WHERE scan_id = ?').get(scanId) as { n: number }
     return row.n
@@ -179,6 +208,16 @@ export class ScanStore {
       })
     return { scan, nodes, edges }
   }
+}
+
+interface AttemptRow {
+  id: number
+  tool: string
+  request_json: string
+  response_excerpt: string
+  error: string | null
+  duration_ms: number
+  created_at: string
 }
 
 function toScan(row: ScanRow): Scan {
