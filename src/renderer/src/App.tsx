@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { SystemInfo } from '@shared/api'
 import { Button } from './components/ui/button'
 import { Section } from './components/section'
+import { Findings } from './components/findings'
 import { LlmSettingsCard } from './components/llm-settings'
 import { Scans } from './components/scans'
 import { Targets, useTargets } from './components/targets'
@@ -55,6 +56,7 @@ export default function App() {
 
       <Targets targets={targets.targets} refresh={targets.refresh} loadError={targets.error} />
       <Scans targets={targets.targets} />
+      <Findings />
       <LlmSettingsCard />
 
       <Section title="Background server">

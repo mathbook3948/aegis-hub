@@ -11,6 +11,7 @@ interface ScanRow {
   created_at: string
   started_at: string | null
   finished_at: string | null
+  retest_of: number | null
 }
 
 interface NodeRow {
@@ -66,8 +67,10 @@ export class ScanStore {
     return this.listScans(targetId).some((s) => s.status === 'queued' || s.status === 'running')
   }
 
-  createScan(targetId: number): Scan {
-    const id = Number(this.db.prepare('INSERT INTO scan (target_id) VALUES (?)').run(targetId).lastInsertRowid)
+  createScan(targetId: number, retestOf: number | null = null): Scan {
+    const id = Number(
+      this.db.prepare('INSERT INTO scan (target_id, retest_of) VALUES (?, ?)').run(targetId, retestOf).lastInsertRowid
+    )
     return this.getScan(id)
   }
 
@@ -178,7 +181,8 @@ function toScan(row: ScanRow): Scan {
     error: row.error,
     createdAt: row.created_at,
     startedAt: row.started_at,
-    finishedAt: row.finished_at
+    finishedAt: row.finished_at,
+    retestOf: row.retest_of
   }
 }
 

@@ -104,9 +104,30 @@ export function Scans({ targets }: { targets: Target[] }) {
           ))}
         </ul>
       )}
+      {detail && (
+        <div className="mt-3 flex justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => downloadReport(detail.scan.id).catch((e: Error) => setError(e.message))}
+          >
+            Download report
+          </Button>
+        </div>
+      )}
       {detail && <ScanTree detail={detail} />}
     </Section>
   )
+}
+
+async function downloadReport(scanId: number): Promise<void> {
+  const report = await server.call('scan.report', { scanId })
+  const url = URL.createObjectURL(new Blob([report.markdown], { type: 'text/markdown' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = report.fileName
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 async function fetchScans(
