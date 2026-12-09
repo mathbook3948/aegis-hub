@@ -6,8 +6,7 @@ CREATE TABLE setting (
 CREATE TABLE project (
   id         INTEGER PRIMARY KEY,
   name       TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 ) STRICT;
 
 CREATE TABLE target (
@@ -16,26 +15,28 @@ CREATE TABLE target (
   kind       TEXT NOT NULL CHECK (kind IN ('url','host','cidr')),
   value      TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  UNIQUE (project_id, kind, value)
+  UNIQUE (project_id, kind, value),
+  UNIQUE (id, project_id)
 ) STRICT;
 
 CREATE TABLE scan (
   id            INTEGER PRIMARY KEY,
   project_id    INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
-  target_id     INTEGER NOT NULL REFERENCES target(id) ON DELETE CASCADE,
+  target_id     INTEGER NOT NULL,
   profile       TEXT NOT NULL,
   status        TEXT NOT NULL DEFAULT 'queued'
                 CHECK (status IN ('queued','running','done','failed','canceled')),
   started_at    TEXT,
   finished_at   TEXT,
   error_message TEXT,
-  created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  FOREIGN KEY (target_id, project_id) REFERENCES target(id, project_id) ON DELETE CASCADE
 ) STRICT;
 
 CREATE TABLE finding (
   id            INTEGER PRIMARY KEY,
   project_id    INTEGER NOT NULL REFERENCES project(id) ON DELETE CASCADE,
-  target_id     INTEGER NOT NULL REFERENCES target(id) ON DELETE CASCADE,
+  target_id     INTEGER NOT NULL,
   rule_id       TEXT NOT NULL,
   fingerprint   TEXT NOT NULL,
   severity      INTEGER NOT NULL CHECK (severity BETWEEN 0 AND 4),
@@ -45,7 +46,8 @@ CREATE TABLE finding (
   location      TEXT,
   first_seen_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   last_seen_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  UNIQUE (project_id, fingerprint)
+  UNIQUE (project_id, fingerprint),
+  FOREIGN KEY (target_id, project_id) REFERENCES target(id, project_id) ON DELETE CASCADE
 ) STRICT;
 
 CREATE TABLE finding_occurrence (

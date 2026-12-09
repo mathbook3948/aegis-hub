@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { MessageChannelMain, app, utilityProcess, type UtilityProcess, type WebContents } from 'electron'
 import { IpcChannel } from '@shared/ipc'
-import type { ControlMessage } from '@shared/protocol'
+import { SERVER_FATAL_EXIT_CODE, type ControlMessage } from '@shared/protocol'
 
 export class ServerHost {
   private child: UtilityProcess | null = null
@@ -14,13 +14,17 @@ export class ServerHost {
     const child = utilityProcess.fork(join(__dirname, 'server.js'), [], {
       serviceName: 'aegis-hub-server',
       stdio: 'inherit',
-      env: childEnv()
+      env: { ...process.env, AEGIS_DB_PATH: join(app.getPath('userData'), 'aegis.db') }
     })
     this.child = child
 
     child.on('exit', (code) => {
       this.child = null
       if (this.stopping) return
+      if (code === SERVER_FATAL_EXIT_CODE) {
+        console.error('[main] server failed to start, not restarting')
+        return
+      }
       console.error(`[main] server exited (code ${code}), restarting...`)
       setTimeout(() => {
         this.start()
@@ -50,13 +54,4 @@ export class ServerHost {
     const child = this.child
     setTimeout(() => child.kill(), 2000)
   }
-}
-
-function childEnv(): Record<string, string> {
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined) env[key] = value
-  }
-  env.AEGIS_DB_PATH = join(app.getPath('userData'), 'aegis.db')
-  return env
 }

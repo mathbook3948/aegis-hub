@@ -19,6 +19,10 @@ export function currentVersion(db: AegisDb): number {
 
 export function migrate(db: AegisDb): void {
   const from = currentVersion(db)
+  const latest = migrations.at(-1)?.version ?? 0
+  if (from > latest) {
+    throw new Error(`database version ${from} is newer than this app supports (${latest})`)
+  }
   for (const migration of migrations) {
     if (migration.version <= from) continue
     db.exec('BEGIN')

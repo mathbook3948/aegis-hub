@@ -8,11 +8,11 @@
 
 ## 내용
 
-- 지식 피드는 CVE와 룰 정의를 담고 사용자 데이터와 별도 파일로 둔다.
-- 증거는 HTTP 요청/응답과 스크린샷을 파일로 두고 DB에는 참조만 남긴다.
-- finding은 대상과 룰로 식별되는 지속 개체이고 triage 상태를 가진다.
+- 지식 피드는 CVE와 룰 정의를 담는 참조 데이터다.
+- finding은 프로젝트 안에서 fingerprint로 식별되는 지속 개체이고 triage 상태를 가진다.
+- fingerprint는 대상, 룰, 위치로 만든다.
 - finding_occurrence는 스캔 한 번에서 본 기록이다.
-- target 종류는 url, host, cidr다.
+- 증거는 occurrence에 달린 HTTP 요청/응답, 스크린샷, 파일이다.
 
 ## 미정
 

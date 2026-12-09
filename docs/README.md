@@ -4,7 +4,7 @@
 
 ## architecture
 
-- [이름 규칙](architecture/naming.md): DB 테이블과 컬럼, 마이그레이션 파일의 이름 규칙을 정한다.
+- [DB 이름 규칙](architecture/db-naming.md): DB 테이블, 컬럼, 인덱스의 이름 규칙을 정한다.
 - [프로세스 구조](architecture/processes.md): aegis-hub를 어떤 프로세스로 나눠 실행하고, 프로세스끼리 어떻게 말하는지 정한다.
 - [로컬 저장](architecture/storage.md): 로컬 데이터를 수명주기에 따라 어떤 저장소로 나누는지 정한다.
 

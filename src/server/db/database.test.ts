@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, test } from 'vitest'
 import { currentVersion, openDatabase, type AegisDb } from './index'
 import { migrations } from './migrations'
@@ -53,6 +54,15 @@ function seedFinding(db: AegisDb, projectId: number, targetId: number, fingerpri
   )
 }
 
+describe('migrations', () => {
+  test('are numbered NNN_snake_case.sql from 001 without gaps', () => {
+    migrations.forEach((migration, index) => {
+      expect(migration.name).toMatch(/^\d{3}_[a-z0-9]+(_[a-z0-9]+)*\.sql$/)
+      expect(migration.version, migration.name).toBe(index + 1)
+    })
+  })
+})
+
 describe('openDatabase', () => {
   test('applies every migration and records the latest version', () => {
     const db = open(dbPath())
@@ -79,6 +89,14 @@ describe('openDatabase', () => {
     expect(second.prepare('SELECT COUNT(*) AS n FROM project').get()).toMatchObject({ n: 1 })
   })
 
+  test('refuses a database written by a newer app version', () => {
+    const path = dbPath()
+    const raw = new DatabaseSync(path)
+    raw.exec(`PRAGMA user_version = ${latest + 1}`)
+    raw.close()
+    expect(() => open(path)).toThrow(/newer than this app supports/)
+  })
+
   test('enforces foreign keys', () => {
     const db = open(dbPath())
     const insert = db.prepare('INSERT INTO target (project_id, kind, value) VALUES (?, ?, ?)')
@@ -101,6 +119,15 @@ describe('openDatabase', () => {
     )
     expect(() => insert.run(projectId, targetId, 'r', 'fp-sev', 9, 'open', 't')).toThrow()
     expect(() => insert.run(projectId, targetId, 'r', 'fp-status', 2, 'maybe', 't')).toThrow()
+  })
+
+  test('rejects a finding or scan whose target belongs to another project', () => {
+    const db = open(dbPath())
+    const targetId = seedTarget(db, seedProject(db))
+    const otherProjectId = seedProject(db)
+    expect(() => seedFinding(db, otherProjectId, targetId)).toThrow()
+    const insertScan = db.prepare('INSERT INTO scan (project_id, target_id, profile) VALUES (?, ?, ?)')
+    expect(() => insertScan.run(otherProjectId, targetId, 'web')).toThrow()
   })
 
   test('keeps one finding per fingerprint inside a project', () => {
