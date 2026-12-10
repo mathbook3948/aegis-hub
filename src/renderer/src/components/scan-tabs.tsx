@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useState } from 'react'
-import { Bot, Flag, Play, RotateCcw, Wrench } from 'lucide-react'
+import { Bot, Flag, Lightbulb, Play, RotateCcw, Wrench } from 'lucide-react'
 import type { ScanDetail, ScanNode, Severity, TimelineEvent } from '@shared/api'
 import {
   EmptyRow,
@@ -114,6 +114,18 @@ export function Timeline({
           </span>
         ),
         node
+      }
+    }
+    if (event.kind === 'hint') {
+      return {
+        icon: <Lightbulb className="size-4 text-amber-500" />,
+        text: (
+          <span className="flex min-w-0 items-center gap-2">
+            <Badge variant="outline">{t.scans.hint}</Badge>
+            <span className="truncate text-xs">{event.text}</span>
+          </span>
+        ),
+        node: undefined
       }
     }
     if (event.kind === 'attempt') {

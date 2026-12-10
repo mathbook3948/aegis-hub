@@ -302,6 +302,15 @@ export const en = {
     tokenCount: (n: string) => `${n} tokens`,
     noTimeline: 'Nothing has happened yet.',
     noScanFindings: 'This scan recorded no findings.',
+    hint: 'Hint',
+    hints: 'Hints you sent',
+    sendHint: 'Send hint',
+    send: 'Send',
+    hintDescription:
+      'Leave a note for the agents running this scan, such as a path to look at. A hint cannot widen the scope or lift any limit.',
+    hintPlaceholder: 'Also check the /api/v2 endpoints, the login form is at /account/signin.',
+    hintPending: 'Waiting',
+    hintRead: 'Read by planner',
     openNode: (title: string) => `Open ${title}`
   },
   findings: {

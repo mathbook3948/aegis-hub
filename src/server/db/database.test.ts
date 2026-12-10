@@ -74,6 +74,7 @@ describe('openDatabase', () => {
       'node',
       'project',
       'scan',
+      'scan_hint',
       'setting',
       'target'
     ])

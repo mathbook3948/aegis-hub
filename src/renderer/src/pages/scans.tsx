@@ -25,6 +25,7 @@ import {
   useSort
 } from '@renderer/components/page'
 import { NodeSheet } from '@renderer/components/node-sheet'
+import { HintButton, HintList } from '@renderer/components/scan-hints'
 import { ChecksTable, ReportView, ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import { NodeBadge, ScanGraph } from '@renderer/components/scan-graph'
@@ -275,6 +276,9 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
                     {t.scans.resume}
                   </Button>
                 ))}
+              {isActive(scan.status) && scan.retestOf === null && (
+                <HintButton scanId={scanId} onSent={() => void detail.reload()} />
+              )}
               {isActive(scan.status) && (
                 <Button variant="outline" onClick={() => server.call('scan.cancel', { scanId }).catch(setError)}>
                   <Square />
@@ -339,7 +343,12 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
               <TabsTrigger value="findings">{t.scans.tabFindings}</TabsTrigger>
               <TabsTrigger value="report">{t.scans.tabReport}</TabsTrigger>
             </TabsList>
-            <TabsContent value="overview" className="mt-2">
+            <TabsContent value="overview" className="mt-2 flex flex-col gap-4">
+              {detail.data.hints.length > 0 && (
+                <Panel title={t.scans.hints}>
+                  <HintList hints={detail.data.hints} />
+                </Panel>
+              )}
               <Panel title={t.scans.checks}>
                 <ChecksTable detail={detail.data} onSelect={setSelected} />
               </Panel>

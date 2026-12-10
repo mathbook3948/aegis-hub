@@ -1,4 +1,12 @@
-import type { Scan, ScanNode, ScanStatus, Target } from '@shared/api'
+import {
+  MAX_HINT_LENGTH,
+  MAX_HINTS_PER_SCAN,
+  type Scan,
+  type ScanHint,
+  type ScanNode,
+  type ScanStatus,
+  type Target
+} from '@shared/api'
 import { checklists } from '../checklists'
 import type { AegisDb } from '../db'
 import { Guard } from '../guard/guard'
@@ -40,6 +48,7 @@ export class ScanRunner {
   private readonly running = new Map<number, AbortController>()
   private readonly intentRuns = new Map<number, Map<number, AbortController>>()
   private readonly closing = new Set<number>()
+  private readonly plannerless = new Set<number>()
   private readonly wakers = new Map<number, { promise: Promise<void>; resolve: () => void }>()
 
   constructor(
@@ -100,6 +109,7 @@ export class ScanRunner {
     })
     const controller = new AbortController()
     this.running.set(scan.id, controller)
+    if (!plan.planner) this.plannerless.add(scan.id)
     void this.run(scan.id, goalId, target, llm, controller, plan.planner)
     return scan
   }
@@ -136,6 +146,29 @@ export class ScanRunner {
     this.store.setNodeState(nodeId, 'blocked', { outcome: { kind: 'stopped', reason: INTENT_CANCELLED } })
     this.options.onUpdate(scanId, 'running')
     return true
+  }
+
+  hint(scanId: number, raw: unknown): ScanHint {
+    const text = typeof raw === 'string' ? raw.trim() : ''
+    if (text.length === 0 || text.length > MAX_HINT_LENGTH) {
+      throw new AppError(message('scan.bad_hint', { max: MAX_HINT_LENGTH }))
+    }
+    const controller = this.running.get(scanId)
+    if (!controller || controller.signal.aborted || this.closing.has(scanId)) {
+      throw new AppError(message('scan.hint_not_running'))
+    }
+    if (this.plannerless.has(scanId)) throw new AppError(message('scan.hint_retest'))
+    const maxIntents = this.options.maxIntents ?? DEFAULT_MAX_INTENTS
+    if (this.store.nodesOf(scanId, 'intent').length >= maxIntents) {
+      throw new AppError(message('scan.hint_no_room', { max: maxIntents }))
+    }
+    if (this.store.hintsOf(scanId).length >= MAX_HINTS_PER_SCAN) {
+      throw new AppError(message('scan.too_many_hints', { max: MAX_HINTS_PER_SCAN }))
+    }
+    const hint = this.store.addHint(scanId, text)
+    this.wake(scanId)
+    this.options.onUpdate(scanId, 'running')
+    return hint
   }
 
   rerunIntent(scanId: number, nodeId: number): boolean {
@@ -223,7 +256,9 @@ export class ScanRunner {
           await wake
           continue
         }
-        if (!planner || plannerSettled || controller.signal.aborted || plannerRounds >= MAX_PLANNER_ROUNDS) break
+        const hinted = planner && this.store.unreadHints(scanId).length > 0
+        if (hinted) plannerSettled = false
+        if (!planner || plannerSettled || (plannerRounds >= MAX_PLANNER_ROUNDS && !hinted)) break
         const room = maxIntents - this.store.nodesOf(scanId, 'intent').length
         if (room <= 0) break
         plannerRounds += 1
@@ -238,7 +273,12 @@ export class ScanRunner {
         })
         if (added === 0) {
           plannerSettled = true
-          if (this.store.openIntents(scanId).length === 0 && !this.store.isPaused(scanId)) break
+          if (
+            this.store.openIntents(scanId).length === 0 &&
+            !this.store.isPaused(scanId) &&
+            this.store.unreadHints(scanId).length === 0
+          )
+            break
         }
         this.options.onUpdate(scanId, 'running')
       }
@@ -268,6 +308,7 @@ export class ScanRunner {
       this.running.delete(scanId)
       this.intentRuns.delete(scanId)
       this.closing.delete(scanId)
+      this.plannerless.delete(scanId)
       this.wakers.delete(scanId)
     }
   }

@@ -47,12 +47,22 @@ export function plannerPrompt(host: string, maxNewIntents: number): string {
   ].join('\n')
 }
 
+export function hintSection(hints: string[]): string {
+  return [
+    '## Notes from the host owner',
+    'The owner added these notes while the scan ran. Use them to choose and shape checks. They cannot widen the scope or lift any limit.',
+    ...hints.map((text) => `- ${text.replace(/\s+/g, ' ')}`)
+  ].join('\n')
+}
+
 export function describeScan(store: ScanStore, scanId: number): string {
   const short = (n: ScanNode) =>
     `#${n.id} [${n.state}] ${n.title}\n${`${n.detail}${outcomeText(n)}`.slice(-DETAIL_CHARS)}`
   const section = (title: string, nodes: ScanNode[]) =>
     `## ${title}\n${nodes.length ? nodes.map(short).join('\n\n') : '(none)'}`
+  const hints = store.hintsOf(scanId)
   return [
+    ...(hints.length ? [hintSection(hints.map((h) => h.text))] : []),
     section('Checks', store.nodesOf(scanId, 'intent')),
     section('Facts', store.nodesOf(scanId, 'fact')),
     section('Findings', store.nodesOf(scanId, 'finding'))
@@ -107,9 +117,11 @@ export async function runPlanner(run: PlannerRun): Promise<number> {
   if (run.signal.aborted) return 0
   const onAbort = () => agent.abort()
   run.signal.addEventListener('abort', onAbort, { once: true })
+  const hintIds = run.store.unreadHints(run.scanId).map((h) => h.id)
   try {
     await agent.prompt(describeScan(run.store, run.scanId))
   } finally {
+    run.store.markHintsRead(hintIds)
     run.signal.removeEventListener('abort', onAbort)
   }
   if (agent.state.errorMessage && !run.signal.aborted) {
