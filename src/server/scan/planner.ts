@@ -18,11 +18,13 @@ export interface PlannerRun {
   maxNewIntents: number
   signal: AbortSignal
   seen?: ReadonlySet<string>
+  onAdd?: () => void
 }
 
 export interface PlannerResult {
   added: number[]
   seen: Set<string>
+  failed: boolean
 }
 
 const DETAIL_CHARS = 600
@@ -84,7 +86,7 @@ export function hintSection(hints: string[]): string {
 }
 
 export function nodeKey(node: ScanNode): string {
-  return `${node.id}:${node.state}`
+  return `${node.id}:${node.state}:${JSON.stringify(node.payload.outcome ?? null)}`
 }
 
 export function describeScan(store: ScanStore, scanId: number, seen?: ReadonlySet<string>): string {
@@ -141,6 +143,7 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
       run.store.link(params.from !== undefined && intents.has(params.from) ? params.from : run.goalId, 'spawns', id)
       if (item) usedChecklists.add(item.id)
       added.push(id)
+      run.onAdd?.()
       return { content: [{ type: 'text', text: `check ${id} added` }], details: { id } }
     }
   }
@@ -168,21 +171,20 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
     if (event.type === 'turn_end' && ++turns >= MAX_TURNS) agent.abort()
   })
   const seen = snapshot(run.store, run.scanId)
-  if (run.signal.aborted) return { added, seen }
+  if (run.signal.aborted) return { added, seen, failed: false }
   const onAbort = () => agent.abort()
   run.signal.addEventListener('abort', onAbort, { once: true })
   const hintIds = run.store.unreadHints(run.scanId).map((h) => h.id)
   try {
     await agent.prompt(describeScan(run.store, run.scanId, run.seen))
   } finally {
-    run.store.markHintsRead(hintIds)
     run.signal.removeEventListener('abort', onAbort)
   }
-  if (agent.state.errorMessage && !run.signal.aborted) {
-    console.error(`[server] planner stopped: ${agent.state.errorMessage}`)
-  }
-  for (const id of added) seen.add(`${id}:open`)
-  return { added, seen }
+  const failed = Boolean(agent.state.errorMessage) && !run.signal.aborted && added.length === 0
+  if (failed) console.error(`[server] planner stopped: ${agent.state.errorMessage}`)
+  else run.store.markHintsRead(hintIds)
+  for (const node of run.store.nodesOf(run.scanId, 'intent')) if (added.includes(node.id)) seen.add(nodeKey(node))
+  return { added, seen, failed }
 }
 
 export function snapshot(store: ScanStore, scanId: number): Set<string> {

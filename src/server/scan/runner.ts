@@ -40,7 +40,8 @@ export interface ScanRunnerOptions {
 const DEFAULT_MAX_TURNS = 40
 const DEFAULT_CONCURRENCY = 3
 const DEFAULT_MAX_INTENTS = 20
-const MAX_PLANNER_ROUNDS = 12
+const MAX_PLANNER_ROUNDS = 20
+const MAX_PLANNER_FAILURES = 3
 const DEFAULT_PLANNER_DELAY_MS = 1500
 const PLANNED_PER_ROUND = 5
 const DEFAULT_TIME_LIMIT_MS = 60 * 60 * 1000
@@ -240,9 +241,8 @@ export class ScanRunner {
       let plannerRounds = 0
       let plannedAt = 0
       let seen = snapshot(this.store, scanId)
-      let plannerError: unknown = null
+      let failures = 0
       for (;;) {
-        if (plannerError !== null) throw plannerError
         while (!controller.signal.aborted && !this.store.isPaused(scanId) && active.size < concurrency) {
           const intent = this.store.openIntents(scanId)[0]
           if (!intent) break
@@ -258,6 +258,7 @@ export class ScanRunner {
         if (
           planner &&
           planning === null &&
+          failures < MAX_PLANNER_FAILURES &&
           !controller.signal.aborted &&
           !this.store.isPaused(scanId) &&
           room > 0 &&
@@ -265,9 +266,15 @@ export class ScanRunner {
           (plannerRounds < MAX_PLANNER_ROUNDS || hinted)
         ) {
           plannerRounds += 1
+          const before = plannedAt
           plannedAt = tally.settled
           const round: Promise<void> = (async () => {
             await pause(delayMs, controller.signal)
+            if (this.store.isPaused(scanId) || controller.signal.aborted) {
+              plannerRounds -= 1
+              plannedAt = before
+              return
+            }
             plannedAt = tally.settled
             const result = await runPlanner({
               llm: llm.planner,
@@ -277,13 +284,20 @@ export class ScanRunner {
               goalId,
               maxNewIntents: Math.min(maxIntents - this.store.nodesOf(scanId, 'intent').length, PLANNED_PER_ROUND),
               signal: controller.signal,
-              seen
+              seen,
+              onAdd: () => this.wake(scanId)
             })
+            if (result.failed) throw new Error('planner round failed')
+            failures = 0
             seen = result.seen
             if (result.added.length > 0) this.options.onUpdate(scanId, 'running')
           })()
             .catch((error: unknown) => {
-              plannerError = error
+              console.error(`[server] planner round failed: ${String(error)}`)
+              failures += 1
+              plannedAt = before
+              if (failures >= MAX_PLANNER_FAILURES)
+                this.store.markHintsRead(this.store.unreadHints(scanId).map((h) => h.id))
             })
             .finally(() => {
               planning = null

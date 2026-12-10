@@ -386,6 +386,45 @@ describe('ScanRunner', () => {
     expect(r.store.getScan(scan.id).status).toBe('done')
   })
 
+  test('a planner round that fails is tried again with the same changes', async () => {
+    const target = fastTarget()
+    const prompts: string[] = []
+    const menu = planMenu()
+    let calls = 0
+    const planner: FauxResponseFactory = (context, options, state, model) => {
+      if (lastRole(context) === 'user') prompts.push(userText(context))
+      calls += 1
+      if (calls === 1) return fauxAssistantMessage([], { stopReason: 'error', errorMessage: 'rate limited' })
+      return menu(context, options, state, model)
+    }
+    faux.setResponses(Array.from({ length: 60 }, () => scripted(planner)))
+    const r = runner(10, 3)
+    const scan = await r.start(target)
+    await r.idle()
+    expect(prompts[1]).toBe(prompts[0])
+    expect(intentStates(r, scan.id)).toEqual(checklists.map(() => 'done'))
+  })
+
+  test('a planner round waiting out its delay is skipped when the scan is paused', async () => {
+    const target = fastTarget()
+    faux.setResponses(respond())
+    const r = new ScanRunner(db, {
+      concurrency: 1,
+      plannerDelayMs: 80,
+      resolveLlm: async () => fauxModels(),
+      onUpdate: () => undefined,
+      fetchImpl: fakeFetch
+    })
+    const scan = await r.start(target)
+    await until(() => intentStates(r, scan.id)[0] === 'done')
+    expect(r.pause(scan.id)).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(r.store.messagesOf(scan.id, null)).toEqual([])
+    expect(r.resume(scan.id)).toBe(true)
+    await r.idle()
+    expect(intentStates(r, scan.id)).toEqual(checklists.map(() => 'done'))
+  })
+
   test('a hint sent during the scan reaches the planner and the workers', async () => {
     const target = fastTarget()
     const workerPrompts: string[] = []
