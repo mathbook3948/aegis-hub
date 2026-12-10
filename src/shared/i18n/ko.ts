@@ -292,6 +292,15 @@ export const ko: Messages = {
     tokenCount: (n: string) => `토큰 ${n}`,
     noTimeline: '아직 아무 일도 없었습니다.',
     noScanFindings: '이 스캔에서 기록한 취약점이 없습니다.',
+    hint: '힌트',
+    hints: '보낸 힌트',
+    sendHint: '힌트 보내기',
+    send: '보내기',
+    hintDescription:
+      '이 스캔을 실행하는 에이전트에게 메모를 남깁니다. 살펴볼 경로 같은 것을 적어 주세요. 힌트로 점검 범위가 넓어지거나 제한이 풀리지는 않습니다.',
+    hintPlaceholder: '/api/v2 엔드포인트도 확인해 주세요. 로그인 폼은 /account/signin에 있습니다.',
+    hintPending: '대기 중',
+    hintRead: '계획에 반영됨',
     openNode: (title: string) => `${title} 열기`
   },
   findings: {

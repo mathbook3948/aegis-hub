@@ -1,4 +1,5 @@
 import type {
+  ScanHint,
   AgentMessage,
   AgentName,
   AgentToolCall,
@@ -367,6 +368,31 @@ export class ScanStore {
     }
   }
 
+  addHint(scanId: number, text: string): ScanHint {
+    const id = Number(
+      this.db.prepare('INSERT INTO scan_hint (scan_id, text) VALUES (?, ?)').run(scanId, text).lastInsertRowid
+    )
+    const hint = this.hintsOf(scanId).find((h) => h.id === id)
+    if (!hint) throw new Error('hint was not saved')
+    return hint
+  }
+
+  hintsOf(scanId: number): ScanHint[] {
+    const rows = this.db
+      .prepare('SELECT id, scan_id, text, created_at, read_at FROM scan_hint WHERE scan_id = ? ORDER BY id')
+      .all(scanId) as { id: number; scan_id: number; text: string; created_at: string; read_at: string | null }[]
+    return rows.map((r) => ({ id: r.id, scanId: r.scan_id, text: r.text, createdAt: r.created_at, readAt: r.read_at }))
+  }
+
+  unreadHints(scanId: number): ScanHint[] {
+    return this.hintsOf(scanId).filter((h) => h.readAt === null)
+  }
+
+  markHintsRead(ids: number[]): void {
+    const mark = this.db.prepare(`UPDATE scan_hint SET read_at = ${NOW} WHERE id = ? AND read_at IS NULL`)
+    for (const id of ids) mark.run(id)
+  }
+
   timeline(scanId: number): TimelineEvent[] {
     const scan = this.getScan(scanId)
     const events: TimelineEvent[] = [{ kind: 'scan', at: scan.createdAt, phase: 'created' }]
@@ -405,6 +431,7 @@ export class ScanStore {
       created_at: string
     }[]
     for (const n of nodes) events.push({ kind: 'node', at: n.created_at, nodeId: n.id })
+    for (const h of this.hintsOf(scanId)) events.push({ kind: 'hint', at: h.createdAt, id: h.id, text: h.text })
     if (scan.finishedAt) events.push({ kind: 'scan', at: scan.finishedAt, phase: 'finished' })
     return events
       .map((event, order) => ({ event, order }))
@@ -452,7 +479,7 @@ export class ScanStore {
         const r = row as { src_id: number; dst_id: number; rel: EdgeRel }
         return { srcId: r.src_id, dstId: r.dst_id, rel: r.rel } satisfies ScanEdge
       })
-    return { scan, nodes, edges, usage: this.usageOf(scanId) }
+    return { scan, nodes, edges, usage: this.usageOf(scanId), hints: this.hintsOf(scanId) }
   }
 }
 

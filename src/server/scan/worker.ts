@@ -2,6 +2,7 @@ import { Agent } from '@mariozechner/pi-agent-core'
 import type { ScanNode } from '@shared/api'
 import type { ResolvedLlm } from '../llm'
 import { llmChain } from '../llm-chain'
+import { hintSection } from './planner'
 import { recordTranscript } from './transcript'
 import { workerTools, type WorkerContext, type WorkerOutcome } from './worker-tools'
 import type { AppMessage, IntentOutcome } from '@shared/api'
@@ -66,7 +67,10 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
   if (run.signal.aborted) return { kind: 'stopped', reason: toAppMessage(run.signal.reason) }
   run.signal.addEventListener('abort', onAbort, { once: true })
   try {
-    await agent.prompt(`${run.intent.title}\n\n${run.intent.detail}`)
+    const hints = run.context.store.hintsOf(run.context.scanId).map((h) => h.text)
+    await agent.prompt(
+      [`${run.intent.title}\n\n${run.intent.detail}`, ...(hints.length ? [hintSection(hints)] : [])].join('\n\n')
+    )
   } finally {
     run.signal.removeEventListener('abort', onAbort)
   }

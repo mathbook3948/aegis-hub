@@ -19,6 +19,9 @@ export interface MessageParams {
   'scan.intent_cancelled': Record<string, never>
   'scan.budget_used': Record<string, never>
   'scan.interrupted': Record<string, never>
+  'scan.bad_hint': { max: number }
+  'scan.hint_not_running': Record<string, never>
+  'scan.too_many_hints': { max: number }
   'scan.nothing_finished': { reason: AppMessage }
   'scan.nothing_ran': Record<string, never>
   'scan.goal': { host: string }

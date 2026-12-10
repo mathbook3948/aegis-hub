@@ -1,4 +1,12 @@
-import type { Scan, ScanNode, ScanStatus, Target } from '@shared/api'
+import {
+  MAX_HINT_LENGTH,
+  MAX_HINTS_PER_SCAN,
+  type Scan,
+  type ScanHint,
+  type ScanNode,
+  type ScanStatus,
+  type Target
+} from '@shared/api'
 import { checklists } from '../checklists'
 import type { AegisDb } from '../db'
 import { Guard } from '../guard/guard'
@@ -138,6 +146,24 @@ export class ScanRunner {
     return true
   }
 
+  hint(scanId: number, raw: unknown): ScanHint {
+    const text = typeof raw === 'string' ? raw.trim() : ''
+    if (text.length === 0 || text.length > MAX_HINT_LENGTH) {
+      throw new AppError(message('scan.bad_hint', { max: MAX_HINT_LENGTH }))
+    }
+    const controller = this.running.get(scanId)
+    if (!controller || controller.signal.aborted || this.closing.has(scanId)) {
+      throw new AppError(message('scan.hint_not_running'))
+    }
+    if (this.store.hintsOf(scanId).length >= MAX_HINTS_PER_SCAN) {
+      throw new AppError(message('scan.too_many_hints', { max: MAX_HINTS_PER_SCAN }))
+    }
+    const hint = this.store.addHint(scanId, text)
+    this.wake(scanId)
+    this.options.onUpdate(scanId, 'running')
+    return hint
+  }
+
   rerunIntent(scanId: number, nodeId: number): boolean {
     const intent = this.store.intentOf(scanId, nodeId)
     const controller = this.running.get(scanId)
@@ -223,9 +249,14 @@ export class ScanRunner {
           await wake
           continue
         }
-        if (!planner || plannerSettled || controller.signal.aborted || plannerRounds >= MAX_PLANNER_ROUNDS) break
+        const hinted = planner && this.store.unreadHints(scanId).length > 0
+        if (hinted) plannerSettled = false
+        if (!planner || plannerSettled || (plannerRounds >= MAX_PLANNER_ROUNDS && !hinted)) break
         const room = maxIntents - this.store.nodesOf(scanId, 'intent').length
-        if (room <= 0) break
+        if (room <= 0) {
+          this.store.markHintsRead(this.store.unreadHints(scanId).map((h) => h.id))
+          break
+        }
         plannerRounds += 1
         const added = await runPlanner({
           llm: llm.planner,

@@ -285,6 +285,56 @@ describe('ScanRunner', () => {
     expect(detail.edges).toContainEqual({ srcId: goal?.id, dstId: added?.id, rel: 'spawns' })
   })
 
+  test('a hint sent during the scan reaches the planner and the workers', async () => {
+    const target = fastTarget()
+    const workerPrompts: string[] = []
+    let hintedPlan = false
+    const text = (context: Context) => {
+      const last = context.messages.at(-1)
+      return last?.role === 'user'
+        ? typeof last.content === 'string'
+          ? last.content
+          : JSON.stringify(last.content)
+        : ''
+    }
+    const planner: FauxResponseFactory = (context) => {
+      if (lastRole(context) === 'user' && text(context).includes('check /api/v2') && !hintedPlan) {
+        hintedPlan = true
+        return fauxAssistantMessage(
+          [fauxToolCall('add_intent', { title: 'Check /api/v2', detail: 'The owner asked for it.' })],
+          { stopReason: 'toolUse' }
+        )
+      }
+      return fauxAssistantMessage([fauxToolCall('done', { reason: 'enough' })], { stopReason: 'toolUse' })
+    }
+    const step = scripted(planner)
+    faux.setResponses(
+      Array.from(
+        { length: 60 },
+        () =>
+          ((context, options, state, model) => {
+            if (!context.systemPrompt?.startsWith('You plan') && lastRole(context) === 'user')
+              workerPrompts.push(text(context))
+            return step(context, options, state, model)
+          }) as FauxResponseFactory
+      )
+    )
+    const r = runner(10, 1)
+    const scan = await r.start(target)
+    expect(r.pause(scan.id)).toBe(true)
+    expect(() => r.hint(scan.id, '   ')).toThrow(/1 to 1000/)
+    const hint = r.hint(scan.id, 'Please check /api/v2 too.')
+    expect(hint).toMatchObject({ text: 'Please check /api/v2 too.', readAt: null })
+    expect(r.resume(scan.id)).toBe(true)
+    await r.idle()
+    expect(hintedPlan).toBe(true)
+    expect(r.store.nodesOf(scan.id, 'intent').map((n) => n.title)).toContain('Check /api/v2')
+    expect(r.store.hintsOf(scan.id)[0]?.readAt).not.toBeNull()
+    expect(workerPrompts.some((p) => p.includes('Please check /api/v2 too.'))).toBe(true)
+    expect(r.store.timeline(scan.id).some((e) => e.kind === 'hint')).toBe(true)
+    expect(() => r.hint(scan.id, 'too late')).toThrow(/only be sent while/)
+  })
+
   test('a paused scan starts no new checks until it is resumed', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     faux.setResponses(finishEach())

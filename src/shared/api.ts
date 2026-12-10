@@ -221,6 +221,7 @@ export interface ToolCallPage {
 export type TimelineEvent =
   | { kind: 'scan'; at: string; phase: 'created' | 'started' | 'finished' }
   | { kind: 'node'; at: string; nodeId: number }
+  | { kind: 'hint'; at: string; id: number; text: string }
   | {
       kind: 'attempt'
       at: string
@@ -298,11 +299,23 @@ export interface TokenUsage {
   messages: number
 }
 
+export const MAX_HINT_LENGTH = 1000
+export const MAX_HINTS_PER_SCAN = 20
+
+export interface ScanHint {
+  id: number
+  scanId: number
+  text: string
+  createdAt: string
+  readAt: string | null
+}
+
 export interface ScanDetail {
   scan: Scan
   nodes: ScanNode[]
   edges: ScanEdge[]
   usage: TokenUsage
+  hints: ScanHint[]
 }
 
 export const CUSTOM_PROVIDER = 'openai-compatible'
@@ -392,6 +405,7 @@ export interface ServerMethods {
   'scan.resume': { params: { scanId: number }; result: { resumed: boolean } }
   'scan.cancelIntent': { params: { scanId: number; nodeId: number }; result: { cancelled: boolean } }
   'scan.rerunIntent': { params: { scanId: number; nodeId: number }; result: { queued: boolean } }
+  'scan.hint': { params: { scanId: number; text: string }; result: ScanHint }
   'scan.report': { params: { scanId: number; locale?: Locale }; result: ScanReport }
   'finding.list': { params: { targetId?: number }; result: Finding[] }
   'finding.get': { params: { findingId: number }; result: Finding }
