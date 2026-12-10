@@ -13,6 +13,7 @@ export interface MessageParams {
   'target.scan_running': Record<string, never>
   'target.settings_locked': Record<string, never>
   'scan.not_found': { id: number }
+  'scan.call_not_found': { id: number }
   'scan.target_removed': { target: string }
   'scan.already_running': { target: string }
   'scan.cancelled_by_user': Record<string, never>

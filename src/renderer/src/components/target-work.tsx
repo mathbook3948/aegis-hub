@@ -104,8 +104,8 @@ export function NodeTable({ detail, onSelect }: { detail: ScanDetail; onSelect: 
       head={
         <TableRow>
           <TableHead className="w-28 pl-4">{t.scans.kind}</TableHead>
-          <TableHead className="w-full">{t.scans.nodeTitle}</TableHead>
-          <TableHead className="pr-4">{t.scans.state}</TableHead>
+          <TableHead>{t.scans.nodeTitle}</TableHead>
+          <TableHead className="w-36 pr-4">{t.scans.state}</TableHead>
         </TableRow>
       }
       renderRow={({ node, depth }, measure) => (

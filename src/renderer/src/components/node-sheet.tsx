@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useState } from 'react'
-import { RotateCcw, Square } from 'lucide-react'
+import { RotateCcw, Square, Wrench } from 'lucide-react'
 import type { AgentMessage, AppMessage, EdgeRel, PageParams, ScanAttempt, ScanDetail, ScanNode } from '@shared/api'
 import { isAppMessage } from '@shared/i18n/messages'
 import { ErrorText, ToneBadge, useNodeTitle } from '@renderer/components/page'
@@ -11,7 +11,7 @@ import { Separator } from '@renderer/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@renderer/components/ui/sheet'
 import { type RowMeasure, VirtualList } from '@renderer/components/virtual-list'
 import { useI18n } from '@renderer/i18n'
-import { useCursorList, usePolling } from '@renderer/lib/hooks'
+import { useCursorList, usePolling, useQuery } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
 
 const ATTEMPT_POLL_MS = 2000
@@ -239,6 +239,99 @@ function pretty(args: string): string {
   } catch {
     return args
   }
+}
+
+export function ToolCallSheet({
+  detail,
+  callId,
+  onSelect,
+  onClose
+}: {
+  detail: ScanDetail
+  callId: number | null
+  onSelect: (id: number) => void
+  onClose: () => void
+}) {
+  return (
+    <Sheet open={callId !== null} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+        {callId !== null && <ToolCallBody key={callId} detail={detail} callId={callId} onSelect={onSelect} />}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function ToolCallBody({
+  detail,
+  callId,
+  onSelect
+}: {
+  detail: ScanDetail
+  callId: number
+  onSelect: (id: number) => void
+}) {
+  const { t, time } = useI18n()
+  const title = useNodeTitle()
+  const scanId = detail.scan.id
+  const load = useCallback(() => server.call('scan.toolCall', { scanId, callId }), [scanId, callId])
+  const { data: call, error } = useQuery(load)
+  const node = call?.nodeId == null ? undefined : detail.nodes.find((n) => n.id === call.nodeId)
+  return (
+    <>
+      <SheetHeader className="border-b">
+        <div className="flex items-center gap-2 text-muted-foreground text-xs">
+          <Wrench className="size-4" />
+          {t.scans.attempts}
+          {call && <CallResult failed={call.error !== null} />}
+        </div>
+        <SheetTitle className="break-all pr-6 font-mono text-base leading-snug">
+          {call ? summarize(call.request) : ''}
+        </SheetTitle>
+        <SheetDescription>
+          {call && (
+            <>
+              <Badge variant="secondary" className="mr-2 font-mono">
+                {call.tool}
+              </Badge>
+              {time(call.createdAt)}, {t.scans.duration(call.durationMs)}
+            </>
+          )}
+        </SheetDescription>
+      </SheetHeader>
+      <div className="flex flex-col gap-5 px-4 pb-6">
+        <ErrorText error={error} />
+        {call && (
+          <>
+            <Code label={t.scans.request} text={JSON.stringify(call.request, null, 2)} />
+            {call.error !== null && <Code label={t.scans.error} text={call.error} tone="danger" />}
+            {call.responseExcerpt !== '' && <Code label={t.scans.response} text={call.responseExcerpt} />}
+          </>
+        )}
+        {node && (
+          <Section title={t.scans.check}>
+            <button
+              type="button"
+              onClick={() => onSelect(node.id)}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+            >
+              <Badge variant="outline">{t.nodeKind[node.kind]}</Badge>
+              <span className="min-w-0 flex-1 truncate">{title(node)}</span>
+              <NodeBadge node={node} />
+            </button>
+          </Section>
+        )}
+      </div>
+    </>
+  )
+}
+
+export function CallResult({ failed }: { failed: boolean }) {
+  const { t } = useI18n()
+  return failed ? (
+    <ToneBadge tone="danger">{t.scans.toolFailed}</ToneBadge>
+  ) : (
+    <ToneBadge tone="success">{t.scans.callOk}</ToneBadge>
+  )
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

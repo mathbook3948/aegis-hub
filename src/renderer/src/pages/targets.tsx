@@ -140,7 +140,6 @@ function TargetList({ navigate }: { navigate: Navigate }) {
           colSpan={4}
           empty={needle ? t.targets.noMatch : t.targets.empty}
           getKey={(row) => row.target.id}
-          fixed
           head={
             <TableRow>
               <TableHead className="pl-4">{t.targets.target}</TableHead>
@@ -483,9 +482,9 @@ function TargetAssetsView({ targetId }: { targetId: number }) {
             maxHeight="12rem"
             head={
               <TableRow>
-                <TableHead className="pl-4">{t.targets.port}</TableHead>
-                <TableHead className="w-full">{t.targets.banner}</TableHead>
-                <TableHead className="pr-4">{t.targets.lastSeen}</TableHead>
+                <TableHead className="w-20 pl-4">{t.targets.port}</TableHead>
+                <TableHead>{t.targets.banner}</TableHead>
+                <TableHead className="w-36 pr-4">{t.targets.lastSeen}</TableHead>
               </TableRow>
             }
             renderRow={(asset, measure) =>
@@ -512,17 +511,17 @@ function TargetAssetsView({ targetId }: { targetId: number }) {
             maxHeight="12rem"
             head={
               <TableRow>
-                <TableHead className="pl-4">{t.targets.port}</TableHead>
-                <TableHead>{t.targets.protocol}</TableHead>
-                <TableHead className="w-full">{t.targets.certificate}</TableHead>
-                <TableHead className="pr-4">{t.targets.expires}</TableHead>
+                <TableHead className="w-20 pl-4">{t.targets.port}</TableHead>
+                <TableHead className="w-24">{t.targets.protocol}</TableHead>
+                <TableHead>{t.targets.certificate}</TableHead>
+                <TableHead className="w-28 pr-4">{t.targets.expires}</TableHead>
               </TableRow>
             }
             renderRow={(asset, measure) =>
               asset.kind === 'tls' && (
                 <TableRow key={asset.id} {...measure}>
                   <TableCell className="pl-4 font-mono">{asset.detail.port}</TableCell>
-                  <TableCell className="text-xs whitespace-nowrap">
+                  <TableCell className="truncate text-xs">
                     {asset.detail.protocol ?? asset.detail.versions.join(', ')}
                   </TableCell>
                   <TableCell className="max-w-0">
@@ -553,11 +552,11 @@ function TargetAssetsView({ targetId }: { targetId: number }) {
           getKey={(asset) => asset.id}
           head={
             <TableRow>
-              <TableHead className="pl-4">{t.targets.method}</TableHead>
-              <TableHead className="w-full">{t.targets.url}</TableHead>
-              <TableHead>{t.targets.httpStatus}</TableHead>
-              <TableHead>{t.targets.seenBy}</TableHead>
-              <TableHead className="pr-4">{t.targets.lastSeen}</TableHead>
+              <TableHead className="w-24 pl-4">{t.targets.method}</TableHead>
+              <TableHead>{t.targets.url}</TableHead>
+              <TableHead className="w-24">{t.targets.httpStatus}</TableHead>
+              <TableHead className="w-28">{t.targets.seenBy}</TableHead>
+              <TableHead className="w-36 pr-4">{t.targets.lastSeen}</TableHead>
             </TableRow>
           }
           renderRow={(asset, measure) =>
@@ -578,7 +577,9 @@ function TargetAssetsView({ targetId }: { targetId: number }) {
                     <ToneBadge tone={statusTone(asset.detail.status)}>{asset.detail.status}</ToneBadge>
                   )}
                 </TableCell>
-                <TableCell className="font-mono text-xs">{asset.detail.tool}</TableCell>
+                <TableCell className="truncate font-mono text-xs" title={asset.detail.tool}>
+                  {asset.detail.tool}
+                </TableCell>
                 <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">
                   {time(asset.lastSeenAt)}
                 </TableCell>
