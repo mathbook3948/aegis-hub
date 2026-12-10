@@ -230,6 +230,29 @@ describe('openDatabase', () => {
     expect(() => db.prepare("INSERT INTO edge (src_id, rel, dst_id) VALUES (4, 'informs', 6)").run()).toThrow()
   })
 
+  test.each([
+    ['both', ['016_retest_status.sql', '016_drop_scan_request_cap.sql']],
+    ['only the retest one', ['016_retest_status.sql']],
+    ['only the request cap one', ['016_drop_scan_request_cap.sql']]
+  ])('a database that ran %s of the two old 016 migrations ends up with both', (_label, ran) => {
+    const path = dbPath()
+    const raw = new DatabaseSync(path)
+    for (const migration of migrations.filter((m) => m.version < 16)) raw.exec(migration.sql)
+    const sql = {
+      '016_retest_status.sql': migrations.find((m) => m.name === '016_retest_status.sql')?.sql ?? '',
+      '016_drop_scan_request_cap.sql': migrations.find((m) => m.name === '017_drop_scan_request_cap.sql')?.sql ?? ''
+    }
+    for (const name of ran) raw.exec(sql[name as keyof typeof sql])
+    raw.exec('PRAGMA user_version = 16')
+    raw.close()
+    const db = open(path)
+    expect(currentVersion(db)).toBe(migrations.at(-1)?.version)
+    const columns = (table: string) =>
+      (db.prepare('SELECT name FROM pragma_table_info(?)').all(table) as { name: string }[]).map((c) => c.name)
+    expect(columns('finding_triage')).toContain('retest_id')
+    expect(columns('target')).not.toContain('max_requests_per_scan')
+  })
+
   test('refuses a database written by a newer app version', () => {
     const path = dbPath()
     const raw = new DatabaseSync(path)
