@@ -20,7 +20,8 @@ const runner = new ScanRunner(db, {
   resolveLlm: () => resolveScanModels(db, secrets),
   browse: browser.browse,
   onUpdate: (scanId, status) => broadcast('scan.updated', { scanId, status }),
-  onActivity: (scanId, agents) => pushActivity(scanId, agents)
+  onActivity: (scanId, agents) => pushActivity(scanId, agents),
+  onMessage: (scanId) => broadcast('scan.message', { scanId })
 })
 
 const ACTIVITY_MS = 50

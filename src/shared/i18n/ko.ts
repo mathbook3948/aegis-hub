@@ -195,8 +195,7 @@ export const ko: Messages = {
     allowWriteHint: 'POST, PUT, DELETE 등을 허용합니다. 운영 호스트는 끄세요.',
     otherSection: '기타',
     noteHint: '담당자, 점검 가능 시간 등',
-    saved: '저장됨',
-    reset: '되돌리기'
+    saved: '저장됨'
   },
   scans: {
     checksSummary: (running, open, done) => `진행 ${running}, 대기 ${open}, 완료 ${done}`,
@@ -289,6 +288,7 @@ export const ko: Messages = {
     loadingOlder: '이전 메시지 불러오는 중',
     agentNow: '지금',
     thinkingNow: '생각 중',
+    thoughts: '생각 과정',
     agentName: { planner: '플래너', worker: '작업자' },
     tokenCount: (n: string) => `토큰 ${n}`,
     noTimeline: '아직 아무 일도 없었습니다.',
@@ -311,7 +311,8 @@ export const ko: Messages = {
     noAgents: '돌고 있는 에이전트가 없습니다.',
     plannerIdle: '점검이 끝날 때와 10분마다 다음 점검을 계획합니다.',
     openAgent: (title) => `${title} 열기`,
-    openNode: (title: string) => `${title} 열기`
+    callOk: '성공',
+    openCall: (summary: string) => `${summary} 열기`
   },
   findings: {
     open: '미해결 취약점',
@@ -344,8 +345,6 @@ export const ko: Messages = {
     severityHint: (original: string) => `에이전트가 매긴 심각도는 ${original}입니다.`,
     noteField: '메모',
     noteHint: '조치 담당자, 티켓, 위험 수용 이유',
-    saved: '저장됨',
-    reset: '되돌리기',
     description2: '설명',
     evidence: '근거',
     info: '정보',

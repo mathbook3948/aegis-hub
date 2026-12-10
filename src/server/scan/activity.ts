@@ -1,7 +1,7 @@
 import type { AgentEvent } from '@mariozechner/pi-agent-core'
 import type { AgentActivity, AgentName, AgentPhase } from '@shared/api'
 
-const TEXT_CHARS = 600
+const LIVE_CHARS = 20_000
 const DETAIL_CHARS = 160
 
 export class ActivityBoard {
@@ -9,7 +9,8 @@ export class ActivityBoard {
 
   constructor(
     private readonly now: () => Date = () => new Date(),
-    private readonly changed: (scanId: number) => void = () => undefined
+    private readonly changed: (scanId: number) => void = () => undefined,
+    private readonly saved: (scanId: number) => void = () => undefined
   ) {}
 
   start(scanId: number, agent: AgentName, nodeId: number | null, title: string): string {
@@ -23,6 +24,7 @@ export class ActivityBoard {
       phase: 'thinking',
       tool: null,
       detail: null,
+      thinking: '',
       text: '',
       turns: 0,
       startedAt: at,
@@ -49,16 +51,18 @@ export class ActivityBoard {
         case 'message_update': {
           const msg = event.message
           if (!('role' in msg) || msg.role !== 'assistant') return
-          const text = msg.content
-            .map((part) => (part.type === 'text' ? part.text : part.type === 'thinking' ? part.thinking : ''))
-            .filter(Boolean)
-            .join('\n')
-            .trim()
-          if (text) entry.text = text.slice(-TEXT_CHARS)
+          entry.thinking = live(msg.content.map((part) => (part.type === 'thinking' ? part.thinking : '')))
+          entry.text = live(msg.content.map((part) => (part.type === 'text' ? part.text : '')))
           if (entry.phase !== 'thinking') this.setPhase(scanId, key, 'thinking')
           this.changed(scanId)
           break
         }
+        case 'message_end':
+          entry.thinking = ''
+          entry.text = ''
+          this.saved(scanId)
+          this.changed(scanId)
+          break
         case 'tool_execution_start':
           entry.tool = event.toolName
           entry.detail = argsSummary(event.args)
@@ -104,6 +108,11 @@ export class ActivityBoard {
     }
     return entries
   }
+}
+
+function live(parts: string[]): string {
+  const text = parts.filter(Boolean).join('\n').trim()
+  return text.length > LIVE_CHARS ? `...${text.slice(-LIVE_CHARS)}` : text
 }
 
 export function argsSummary(args: unknown): string | null {

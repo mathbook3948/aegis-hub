@@ -130,7 +130,6 @@ function TargetList({ navigate }: { navigate: Navigate }) {
           colSpan={4}
           empty={needle ? t.targets.noMatch : t.targets.empty}
           getKey={(row) => row.target.id}
-          fixed
           head={
             <TableRow>
               <TableHead className="pl-4">{t.targets.target}</TableHead>
@@ -378,7 +377,11 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
             </TabsContent>
             <TabsContent value="calls" className="mt-2 flex min-h-0 flex-col">
               <Panel fill title={t.scans.attempts}>
-                {work ? <ToolCalls detail={work} active={active} onSelect={setSelected} /> : notStarted}
+                {work ? (
+                  <ToolCalls key={work.scan.id} detail={work} active={active} onSelect={setSelected} />
+                ) : (
+                  notStarted
+                )}
               </Panel>
             </TabsContent>
             <TabsContent value="findings" className="mt-2 flex min-h-0 flex-col">
@@ -477,7 +480,7 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
 
   return (
     <form
-      className="grid max-w-4xl gap-4"
+      className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault()
         void save()
@@ -501,21 +504,7 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
           />
         </FormRow>
       </FormSection>
-      <FormSection
-        title={t.targets.otherSection}
-        footer={
-          <>
-            <Button type="submit" disabled={!dirty || saving}>
-              {t.common.save}
-            </Button>
-            <Button type="button" variant="ghost" disabled={!dirty || saving} onClick={() => setDraft(toDraft(target))}>
-              {t.targets.reset}
-            </Button>
-            {saved && !dirty && <span className="text-xs text-success">{t.targets.saved}</span>}
-            <ErrorText error={error} />
-          </>
-        }
-      >
+      <FormSection title={t.targets.otherSection}>
         <FormRow id="target-note" label={t.targets.note} hint={t.targets.noteHint}>
           <Textarea
             id="target-note"
@@ -526,6 +515,13 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
           />
         </FormRow>
       </FormSection>
+      <div className="flex items-center justify-end gap-3">
+        <ErrorText error={error} />
+        {saved && !dirty && <span className="text-xs text-success">{t.targets.saved}</span>}
+        <Button type="submit" disabled={!dirty || saving}>
+          {t.common.save}
+        </Button>
+      </div>
     </form>
   )
 }

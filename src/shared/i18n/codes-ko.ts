@@ -17,6 +17,7 @@ export const codesKo: MessageCatalog = {
   'target.settings_locked': () =>
     '이 대상의 스캔이 도는 동안에는 설정을 바꿀 수 없습니다. 끝나기를 기다리거나 스캔을 취소하세요.',
   'scan.not_found': ({ id }) => `스캔 ${id}이(가) 없습니다.`,
+  'scan.call_not_found': ({ id }) => `도구 호출 ${id}이(가) 없습니다.`,
   'scan.target_removed': ({ target }) => `${target}이(가) 삭제되었습니다.`,
   'scan.already_running': ({ target }) => `${target}의 스캔이 이미 실행 중입니다.`,
   'scan.cancelled_by_user': () => '사용자가 취소했습니다.',
@@ -50,6 +51,8 @@ export const codesKo: MessageCatalog = {
   'guard.protocol': ({ protocol }) => `${protocol} 프로토콜은 허용되지 않습니다.`,
   'guard.url_credentials': () => '인증 정보가 들어간 URL은 허용되지 않습니다.',
   'guard.host_denied': ({ host, target }) => `${host}은(는) 등록한 대상 ${target}이(가) 아닙니다.`,
+  'guard.origin_denied': ({ origin, target }) => `${origin}은(는) 등록한 주소 ${target} 밖입니다.`,
+  'guard.port_denied': ({ port, target }) => `${port}번 포트는 등록한 주소 ${target} 밖입니다.`,
   'guard.method_disabled': ({ method }) => `이 대상에는 ${method}이(가) 꺼져 있습니다.`,
   'guard.method_denied': ({ method }) => `${method} 메서드는 허용되지 않습니다.`,
   'guard.budget_used': ({ max }) => `요청 한도 ${max}회를 다 썼습니다.`,

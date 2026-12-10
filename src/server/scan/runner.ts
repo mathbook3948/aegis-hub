@@ -31,6 +31,7 @@ export interface ScanRunnerOptions {
   resolveLlm(): Promise<ScanModels>
   onUpdate(scanId: number, status: ScanStatus): void
   onActivity?(scanId: number, agents: AgentActivity[]): void
+  onMessage?(scanId: number): void
   fetchImpl?: Fetch
   portProbe?: PortProbe
   tlsProbe?: TlsProbe
@@ -57,7 +58,11 @@ const MAX_RESUMES = 3
 
 export class ScanRunner {
   readonly store: ScanStore
-  readonly activity = new ActivityBoard(undefined, (scanId) => this.options.onActivity?.(scanId, this.agents(scanId)))
+  readonly activity = new ActivityBoard(
+    undefined,
+    (scanId) => this.options.onActivity?.(scanId, this.agents(scanId)),
+    (scanId) => this.options.onMessage?.(scanId)
+  )
   private readonly running = new Map<number, AbortController>()
   private readonly intentRuns = new Map<number, Map<number, AbortController>>()
   private readonly closing = new Set<number>()
@@ -277,6 +282,7 @@ export class ScanRunner {
               phase: 'idle',
               tool: null,
               detail: null,
+              thinking: '',
               text: '',
               turns: 0,
               startedAt: null,
@@ -404,7 +410,7 @@ export class ScanRunner {
             const result = await runPlanner({
               observe: this.activity.observe(scanId, key),
               llm: models.planner,
-              host: target.host,
+              scope: guard.policy.scope,
               locale,
               store: this.store,
               scanId,
@@ -543,7 +549,7 @@ export class ScanRunner {
           live.set(intent.id, send)
         },
         llm: verifies === null ? models.worker : models.retest,
-        host: target.host,
+        scope: guard.policy.scope,
         locale,
         intent,
         resume,

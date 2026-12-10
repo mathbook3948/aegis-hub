@@ -39,7 +39,7 @@ function tunnel(proxyPort: number, authority: string): Promise<string> {
 
 describe('host proxy', () => {
   test('forwards plain http to the registered host only', async () => {
-    const proxy = await startHostProxy('127.0.0.1')
+    const proxy = await startHostProxy({ kind: 'host', host: '127.0.0.1' })
     try {
       expect(await viaProxy(proxy.port, `http://127.0.0.1:${sitePort}/a?b=1`)).toEqual({
         status: 200,
@@ -53,13 +53,37 @@ describe('host proxy', () => {
   })
 
   test('opens tunnels to the registered host only', async () => {
-    const proxy = await startHostProxy('127.0.0.1')
+    const proxy = await startHostProxy({ kind: 'host', host: '127.0.0.1' })
     try {
       expect(await tunnel(proxy.port, `127.0.0.1:${sitePort}`)).toBe('HTTP/1.1 200 Connection Established')
       expect(await tunnel(proxy.port, `localhost:${sitePort}`)).toBe('HTTP/1.1 403 Forbidden')
       expect(await tunnel(proxy.port, '169.254.169.254:80')).toBe('HTTP/1.1 403 Forbidden')
     } finally {
       await proxy.close()
+    }
+  })
+
+  test('keeps an origin target to its own port', async () => {
+    const origin = `http://127.0.0.1:${sitePort}`
+    const proxy = await startHostProxy({ kind: 'origin', host: '127.0.0.1', origin, port: sitePort })
+    try {
+      expect((await viaProxy(proxy.port, `${origin}/a`)).status).toBe(200)
+      expect((await viaProxy(proxy.port, 'http://127.0.0.1:1/')).status).toBe(403)
+      expect(await tunnel(proxy.port, `127.0.0.1:${sitePort}`)).toBe('HTTP/1.1 403 Forbidden')
+    } finally {
+      await proxy.close()
+    }
+    const secure = await startHostProxy({
+      kind: 'origin',
+      host: '127.0.0.1',
+      origin: `https://127.0.0.1:${sitePort}`,
+      port: sitePort
+    })
+    try {
+      expect(await tunnel(secure.port, `127.0.0.1:${sitePort}`)).toBe('HTTP/1.1 200 Connection Established')
+      expect(await tunnel(secure.port, '127.0.0.1:1')).toBe('HTTP/1.1 403 Forbidden')
+    } finally {
+      await secure.close()
     }
   })
 

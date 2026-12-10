@@ -28,7 +28,10 @@ afterAll(async () => {
 })
 
 function guard(maxRequests = 10): Guard {
-  return new Guard({ host: '127.0.0.1', ratePerMin: 600, maxRequests, allowWriteMethods: false }, instant)
+  return new Guard(
+    { scope: { kind: 'host', host: '127.0.0.1' }, ratePerMin: 600, maxRequests, allowWriteMethods: false },
+    instant
+  )
 }
 
 describe('nmap', () => {
@@ -55,6 +58,26 @@ describe('nmap', () => {
     }
     await nmap({ ports: [80, 443] }, guard(), probe)
     expect(hosts).toEqual(['127.0.0.1', '127.0.0.1'])
+  })
+
+  test('an origin target scans only its own port', async () => {
+    const probed: number[] = []
+    const probe: PortProbe = async (_host, port) => {
+      probed.push(port)
+      return { port, state: 'open', banner: '' }
+    }
+    const scoped = new Guard(
+      {
+        scope: { kind: 'origin', host: '127.0.0.1', origin: 'https://127.0.0.1', port: 443 },
+        ratePerMin: 600,
+        allowWriteMethods: false
+      },
+      instant
+    )
+    await nmap({}, scoped, probe)
+    expect(probed).toEqual([443])
+    await expect(nmap({ ports: [443, 8081] }, scoped, probe)).rejects.toThrow(/Port 8081 is outside/)
+    expect(probed).toEqual([443])
   })
 
   test('each port spends one request and a used up budget keeps the ports already checked', async () => {

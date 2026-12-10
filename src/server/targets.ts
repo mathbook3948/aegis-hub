@@ -116,7 +116,7 @@ export function removeTarget(db: AegisDb, id: number): boolean {
 
 export function guardPolicy(target: Target): GuardPolicy {
   return {
-    host: target.host,
+    scope: normalizeTarget(target.kind, target.value).scope,
     ratePerMin: target.ratePerMin,
     allowWriteMethods: target.allowWriteMethods
   }

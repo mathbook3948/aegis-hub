@@ -55,11 +55,11 @@ export async function playwright(
       throw error
     }
   }
-  const proxy = await startHostProxy(guard.policy.host)
+  const proxy = await startHostProxy(guard.policy.scope)
   try {
     const result = await browse(
       {
-        host: guard.policy.host,
+        scope: guard.policy.scope,
         url: url.href,
         actions,
         maxRequests: MAX_PAGE_REQUESTS,
