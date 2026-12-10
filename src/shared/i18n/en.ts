@@ -60,22 +60,6 @@ export const en = {
     '05_llm': 'LLM features',
     '06_network': 'Network services and TLS'
   } as Record<string, string>,
-  findingExport: {
-    target: 'Target',
-    findings: 'Findings',
-    none: 'None.',
-    category: 'Category',
-    finding: 'Finding',
-    verification: 'Verification',
-    details: 'Details',
-    evidence: 'Evidence',
-    exportTitle: (scope: string) => `Aegis Hub findings: ${scope}`,
-    allTargets: 'all targets',
-    exported: 'Exported',
-    note: 'Note',
-    statusLabel: 'Status',
-    originalSeverity: (severity: string) => `Originally ${severity}`
-  },
   common: {
     actions: 'Actions',
     allStatuses: 'All statuses',
@@ -349,7 +333,7 @@ export const en = {
     unresolved: 'Unresolved',
     allTargets: 'All targets',
     targetFilter: 'Target',
-    exportAs: (format: string) => `Export ${format}`,
+    exportCsv: 'Export CSV',
     allFindings: 'All findings',
     triage: 'Triage',
     statusField: 'Status',

@@ -44,7 +44,6 @@ export const codesKo: MessageCatalog = {
   'finding.bad_severity': () => '알 수 없는 심각도입니다.',
   'finding.note_too_long': ({ max }) => `메모는 ${max}자까지 쓸 수 있습니다.`,
   'finding.bad_note': () => '메모는 글자로 입력해야 합니다.',
-  'finding.bad_format': () => '지원하지 않는 내보내기 형식입니다.',
   'usage.bad_range': () => '지원하지 않는 사용량 기간입니다.',
   'usage.bad_model': () => '올바르지 않은 모델 이름입니다.',
   'guard.bad_url': ({ url }) => `올바른 URL이 아닙니다: ${url}`,
