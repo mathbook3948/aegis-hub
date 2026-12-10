@@ -1,4 +1,4 @@
-import { USAGE_RANGES, type UsageRange } from '@shared/api'
+import { type Finding, type PageParams, type TargetActivity, USAGE_RANGES, type UsageRange } from '@shared/api'
 import { ArrowUpRight, Bug, ShieldAlert, Coins, Radar, Target } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import {
@@ -9,47 +9,47 @@ import {
   Panel,
   GoalBadge,
   SeverityBadge,
+  SeverityCounts,
   SelectField,
   StatCard
 } from '@renderer/components/page'
 import { UsageChart, UsageLegend } from '@renderer/components/usage-chart'
+import { VirtualTable } from '@renderer/components/virtual-list'
 import { Button } from '@renderer/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
 import { useI18n } from '@renderer/i18n'
-import { usePolling, useQuery } from '@renderer/lib/hooks'
+import { useCursorList, usePolling, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
 
 const USAGE_POLL_MS = 5000
-
-const RECENT = 6
+const ACTIVITY_POLL_MS = 2000
 
 const loadMonth = () => server.call('llm.usage', { days: 30 })
 const loadTargetSummary = () => server.call('target.summary')
 const loadFindingSummary = () => server.call('finding.summary', {})
-const loadRecentFindings = () => server.call('finding.page', { status: 'unresolved', limit: RECENT })
+const loadActivity = (params: PageParams) => server.call('target.activity', params)
+const loadOpenFindings = (params: PageParams) => server.call('finding.page', { ...params, status: 'unresolved' })
 
 export function Dashboard({ navigate }: { navigate: Navigate }) {
   const { t, time, locale } = useI18n()
   const work = useQuery(loadTargetSummary, 'scan.updated')
   const findings = useQuery(loadFindingSummary, 'scan.updated')
-  const recentFindings = useQuery(loadRecentFindings, 'scan.updated')
+  const activity = useCursorList<TargetActivity>(loadActivity, 'scan.updated')
+  const openFindings = useCursorList<Finding>(loadOpenFindings, 'scan.updated')
   const month = useQuery(loadMonth, 'scan.updated')
   const monthTokens = month.data
     ? month.data.totals.inputTokens + month.data.totals.cacheReadTokens + month.data.totals.outputTokens
     : 0
 
-  const tested = (work.data?.recent ?? []).flatMap(({ scan, target }) =>
-    scan?.startedAt ? [{ scan, target, startedAt: scan.startedAt }] : []
-  )
   const unresolved = findings.data?.unresolved
   const openCount = unresolved ? Object.values(unresolved).reduce((a, b) => a + b, 0) : 0
   const fixed = findings.data?.reproduced ?? 0
   const severe = unresolved ? unresolved.critical + unresolved.high : 0
   const active = work.data?.active ?? 0
-  const open = recentFindings.data?.items ?? []
   usePolling(month.reload, active > 0, USAGE_POLL_MS)
+  usePolling(activity.reload, active > 0, ACTIVITY_POLL_MS)
 
   const viewAll = (page: 'targets' | 'findings') => (
     <Button
@@ -84,61 +84,91 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
         </StatCard>
       </div>
       <UsagePanel live={active > 0} />
-      <div className="grid grid-cols-2 gap-4">
-        <Panel title={t.dashboard.recentScans} actions={viewAll('targets')}>
-          <Table>
-            <TableBody>
-              {tested.length === 0 ? (
-                <EmptyRow colSpan={3} text={t.dashboard.noScans} />
-              ) : (
-                tested.map(({ scan, target, startedAt }) => (
+      <div className="grid min-h-56 flex-1 grid-cols-5 gap-4">
+        <div className="col-span-3 flex min-h-0 min-w-0">
+          <Panel fill title={t.dashboard.targetStatus} actions={viewAll('targets')}>
+            <VirtualTable
+              list={activity}
+              colSpan={5}
+              empty={t.dashboard.noScans}
+              getKey={(row) => row.target.id}
+              head={
+                <TableRow>
+                  <TableHead className="pl-4">{t.targets.target}</TableHead>
+                  <TableHead className="w-24">{t.targets.statusColumn}</TableHead>
+                  <TableHead className="hidden w-20 text-right xl:table-cell">{t.scans.checks}</TableHead>
+                  <TableHead className="w-44">{t.targets.findingsColumn}</TableHead>
+                  <TableHead className="w-36 pr-4 text-right">{t.dashboard.lastActivity}</TableHead>
+                </TableRow>
+              }
+              renderRow={({ target, scan, lastActivityAt }, measure) => {
+                const { checks } = scan.stats
+                return (
                   <LinkRow
                     key={target.id}
+                    measure={measure}
                     open={() => navigate({ page: 'targets', targetId: target.id })}
                     label={t.targets.openLabel(target.value)}
                   >
-                    <TableCell className="w-full max-w-0 truncate pl-4 font-medium" title={target.value}>
+                    <TableCell className="max-w-0 truncate pl-4 font-medium" title={target.value}>
                       {target.value}
                     </TableCell>
                     <TableCell>
                       <GoalBadge scan={scan} />
                     </TableCell>
-                    <TableCell className="pr-4 text-right text-xs text-muted-foreground tabular-nums">
-                      {time(startedAt)}
+                    <TableCell
+                      className="hidden text-right text-xs text-muted-foreground tabular-nums xl:table-cell"
+                      title={t.scans.checksSummary(checks.running, checks.open, checks.done + checks.blocked)}
+                    >
+                      {checks.done + checks.blocked}/{checks.open + checks.running + checks.done + checks.blocked}
                     </TableCell>
-                  </LinkRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </Panel>
-        <Panel title={t.dashboard.recentFindings} actions={viewAll('findings')}>
-          <Table>
-            <TableBody>
-              {open.length === 0 ? (
-                <EmptyRow colSpan={3} text={t.dashboard.noFindings} />
-              ) : (
-                open.map((f) => (
-                  <LinkRow
-                    key={f.id}
-                    open={() => navigate({ page: 'findings', findingId: f.id })}
-                    label={t.findings.detailsLabel(f.title)}
-                  >
-                    <TableCell className="pl-4">
-                      <SeverityBadge severity={f.severity} />
-                    </TableCell>
-                    <TableCell className="w-full max-w-0 truncate font-medium" title={f.title}>
-                      {f.title}
+                    <TableCell className="overflow-hidden">
+                      <SeverityCounts findings={scan.stats.findings} />
                     </TableCell>
                     <TableCell className="pr-4 text-right text-xs text-muted-foreground tabular-nums">
-                      {time(f.createdAt)}
+                      {time(lastActivityAt)}
                     </TableCell>
                   </LinkRow>
-                ))
+                )
+              }}
+            />
+          </Panel>
+        </div>
+        <div className="col-span-2 flex min-h-0 min-w-0">
+          <Panel fill title={t.dashboard.recentFindings} actions={viewAll('findings')}>
+            <VirtualTable
+              list={openFindings}
+              colSpan={3}
+              empty={t.dashboard.noFindings}
+              getKey={(f) => f.id}
+              head={
+                <TableRow>
+                  <TableHead className="w-24 pl-4">{t.findings.severity}</TableHead>
+                  <TableHead>{t.findings.finding}</TableHead>
+                  <TableHead className="w-36 pr-4 text-right">{t.findings.found}</TableHead>
+                </TableRow>
+              }
+              renderRow={(f, measure) => (
+                <LinkRow
+                  key={f.id}
+                  measure={measure}
+                  open={() => navigate({ page: 'findings', findingId: f.id })}
+                  label={t.findings.detailsLabel(f.title)}
+                >
+                  <TableCell className="pl-4">
+                    <SeverityBadge severity={f.severity} />
+                  </TableCell>
+                  <TableCell className="max-w-0 truncate font-medium" title={f.title}>
+                    {f.title}
+                  </TableCell>
+                  <TableCell className="pr-4 text-right text-xs text-muted-foreground tabular-nums">
+                    {time(f.createdAt)}
+                  </TableCell>
+                </LinkRow>
               )}
-            </TableBody>
-          </Table>
-        </Panel>
+            />
+          </Panel>
+        </div>
       </div>
     </>
   )

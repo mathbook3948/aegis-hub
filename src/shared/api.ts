@@ -298,7 +298,12 @@ export interface TargetSummary {
   targets: number
   tested: number
   active: number
-  recent: TargetRow[]
+}
+
+export interface TargetActivity {
+  target: Target
+  scan: ScanSummary
+  lastActivityAt: string
 }
 
 export interface FindingSummary {
@@ -504,6 +509,7 @@ export interface ServerMethods {
   'target.list': { params: void; result: Target[] }
   'target.get': { params: { id: number }; result: Target }
   'target.summary': { params: void; result: TargetSummary }
+  'target.activity': { params: PageParams; result: Page<TargetActivity> }
   'target.page': { params: PageParams & { query?: string }; result: Page<TargetRow> }
   'target.create': { params: NewTarget; result: Target }
   'target.remove': { params: { id: number }; result: { removed: boolean } }
