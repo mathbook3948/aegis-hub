@@ -667,21 +667,7 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
           />
         </FormRow>
       </FormSection>
-      <FormSection
-        title={t.targets.otherSection}
-        footer={
-          <>
-            <Button type="submit" disabled={!dirty || saving}>
-              {t.common.save}
-            </Button>
-            <Button type="button" variant="ghost" disabled={!dirty || saving} onClick={() => setDraft(toDraft(target))}>
-              {t.targets.reset}
-            </Button>
-            {saved && !dirty && <span className="text-xs text-success">{t.targets.saved}</span>}
-            <ErrorText error={error} />
-          </>
-        }
-      >
+      <FormSection title={t.targets.otherSection}>
         <FormRow id="target-note" label={t.targets.note} hint={t.targets.noteHint}>
           <Textarea
             id="target-note"
@@ -692,6 +678,13 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
           />
         </FormRow>
       </FormSection>
+      <div className="flex items-center justify-end gap-3">
+        <ErrorText error={error} />
+        {saved && !dirty && <span className="text-xs text-success">{t.targets.saved}</span>}
+        <Button type="submit" disabled={!dirty || saving}>
+          {t.common.save}
+        </Button>
+      </div>
     </form>
   )
 }

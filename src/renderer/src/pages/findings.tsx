@@ -357,22 +357,10 @@ function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Pro
         title={t.findings.triage}
         footer={
           <>
-            <Button type="submit" disabled={!dirty || saving}>
+            <ErrorText error={error} />
+            <Button type="submit" className="ml-auto" disabled={!dirty || saving}>
               {t.common.save}
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={!dirty || saving}
-              onClick={() => {
-                setStatus(finding.status)
-                setSeverity(finding.severity)
-                setNote(finding.note)
-              }}
-            >
-              {t.findings.reset}
-            </Button>
-            <ErrorText error={error} />
           </>
         }
       >
