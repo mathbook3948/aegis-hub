@@ -312,7 +312,7 @@ export function SelectField<V extends string>({
       </SelectTrigger>
       <SelectContent>
         {options.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
+          <SelectItem key={o.value} value={o.value} className="cursor-pointer">
             {o.label}
           </SelectItem>
         ))}

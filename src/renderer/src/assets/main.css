@@ -113,6 +113,24 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
+  :where(
+    button,
+    a[href],
+    summary,
+    select,
+    [role="button"],
+    [role="tab"],
+    [role="checkbox"],
+    [role="switch"],
+    [role="radio"],
+    [role="option"],
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"]
+  ):not(:disabled, [aria-disabled="true"], [data-disabled]),
+  [role="checkbox"]:not(:disabled) + label {
+    cursor: pointer;
+  }
 }
 
 @custom-variant mac (&:where([data-platform="darwin"] *));
