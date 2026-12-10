@@ -199,7 +199,6 @@ const TONE_BADGE: Record<Tone, string> = {
 export function ToneBadge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
     <Badge variant="outline" className={TONE_BADGE[tone]}>
-      <span className="size-1.5 rounded-full bg-current" />
       {children}
     </Badge>
   )
