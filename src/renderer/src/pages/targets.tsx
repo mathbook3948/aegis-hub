@@ -643,7 +643,7 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
 
   return (
     <form
-      className="grid max-w-4xl gap-4"
+      className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault()
         void save()
