@@ -1,18 +1,26 @@
 import type { AegisDb } from '../db'
 import { countAssets, pageAssets } from '../assets'
-import { countTargets, createTarget, getTarget, listTargets, pageTargets, removeTarget, updateTarget } from '../targets'
+import {
+  countTargets,
+  createTarget,
+  getTarget,
+  listTargets,
+  pageTargetActivity,
+  pageTargets,
+  removeTarget,
+  updateTarget
+} from '../targets'
 import type { HandlerMap } from '../rpc'
 import type { ScanStore } from '../scan/store'
 import { AppError } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
-
-const RECENT = 6
 
 type TargetMethods =
   | 'target.list'
   | 'target.page'
   | 'target.get'
   | 'target.summary'
+  | 'target.activity'
   | 'target.create'
   | 'target.remove'
   | 'target.update'
@@ -22,9 +30,16 @@ type TargetMethods =
 export function targetHandlers(db: AegisDb, scans: ScanStore): Pick<HandlerMap, TargetMethods> {
   return {
     'target.list': async () => listTargets(db),
-    'target.summary': async () => {
-      const { recent, ...counts } = countTargets(db, RECENT)
-      return { ...counts, recent: recent.map((target) => ({ target, scan: scans.summaryOf(target.id) })) }
+    'target.summary': async () => countTargets(db),
+    'target.activity': async (params) => {
+      const page = pageTargetActivity(db, params)
+      return {
+        items: page.items.flatMap(({ target, lastActivityAt }) => {
+          const scan = scans.summaryOf(target.id)
+          return scan ? [{ target, scan, lastActivityAt }] : []
+        }),
+        next: page.next
+      }
     },
     'target.get': async ({ id }) => getTarget(db, id),
     'target.page': async (params) => {

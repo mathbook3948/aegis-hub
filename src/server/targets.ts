@@ -45,26 +45,59 @@ export interface TargetCounts {
   targets: number
   tested: number
   active: number
-  recent: Target[]
 }
 
-export function countTargets(db: AegisDb, recent: number): TargetCounts {
-  const counts = db
+export function countTargets(db: AegisDb): TargetCounts {
+  return db
     .prepare(
       `SELECT COUNT(*) AS targets, COUNT(s.started_at) AS tested,
          COALESCE(SUM(CASE WHEN s.status IN ('queued', 'running') THEN 1 ELSE 0 END), 0) AS active
        FROM target t LEFT JOIN scan s ON s.target_id = t.id
        WHERE t.kind IN ('url', 'host') AND t.owner_confirmed_at IS NOT NULL`
     )
-    .get() as { targets: number; tested: number; active: number }
+    .get() as unknown as TargetCounts
+}
+
+export interface TargetActivityRow {
+  target: Target
+  lastActivityAt: string
+}
+
+const ACTIVITY = `WITH activity AS (
+  SELECT ${COLUMNS.split(', ')
+    .map((column) => `t.${column}`)
+    .join(', ')},
+    CASE WHEN s.status IN ('queued', 'running') AND s.paused_at IS NULL THEN 0 ELSE 1 END AS rank,
+    MAX(s.started_at, COALESCE(s.finished_at, ''), COALESCE(s.paused_at, ''),
+      COALESCE((SELECT MAX(a.created_at) FROM attempt a WHERE a.scan_id = s.id), ''),
+      COALESCE((SELECT MAX(n.created_at) FROM node n WHERE n.scan_id = s.id), '')) AS last_at
+  FROM target t JOIN scan s ON s.target_id = t.id
+  WHERE t.kind IN ('url', 'host') AND t.owner_confirmed_at IS NOT NULL AND s.started_at IS NOT NULL
+)`
+
+export function pageTargetActivity(db: AegisDb, params: PageParams): Page<TargetActivityRow> {
+  const limit = pageLimit(params)
+  const after = decodeCursor(params.cursor, ['number', 'string', 'number'])
   const rows = db
     .prepare(
-      `SELECT ${COLUMNS} FROM target
-       JOIN (SELECT target_id, started_at, id AS scan_id FROM scan WHERE started_at IS NOT NULL) s ON s.target_id = target.id
-       WHERE ${SCANNABLE} ORDER BY s.started_at DESC, s.scan_id DESC LIMIT ?`
+      `${ACTIVITY}
+       SELECT * FROM activity
+       WHERE $rank IS NULL OR rank > $rank OR (rank = $rank AND (last_at < $last OR (last_at = $last AND id < $id)))
+       ORDER BY rank, last_at DESC, id DESC
+       LIMIT $limit`
     )
-    .all(recent) as unknown as TargetRow[]
-  return { ...counts, recent: rows.map(toTarget) }
+    .all({
+      rank: after === null ? null : Number(after[0]),
+      last: after === null ? '' : String(after[1]),
+      id: after === null ? 0 : Number(after[2]),
+      limit: limit + 1
+    }) as unknown as (TargetRow & { rank: number; last_at: string })[]
+  return toPage(
+    rows,
+    limit,
+    (row) => ({ target: toTarget(row), lastActivityAt: row.last_at }),
+    (row) => [row.rank, row.last_at, row.id]
+  )
 }
 
 export function getTarget(db: AegisDb, id: number): Target {

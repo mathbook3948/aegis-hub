@@ -4,7 +4,7 @@ import { type AegisDb, openDatabase } from './db'
 import { pageFindings, summarizeFindings, updateFinding } from './findings'
 import { decodeCursor, encodeCursor, pageLimit } from './paging'
 import { ScanStore } from './scan/store'
-import { countTargets, createTarget, pageTargets } from './targets'
+import { countTargets, createTarget, pageTargetActivity, pageTargets } from './targets'
 
 let db: AegisDb
 
@@ -48,18 +48,36 @@ test('targets page by id and filter by name', () => {
   ])
 })
 
-test('target counts include tested and running targets and list the newest first', () => {
+test('target counts include tested and running targets', () => {
   const store = new ScanStore(db)
   const a = createTarget(db, { kind: 'host', value: 'a.example.com', ownerConfirmed: true })
   const b = createTarget(db, { kind: 'host', value: 'b.example.com', ownerConfirmed: true })
   createTarget(db, { kind: 'host', value: 'c.example.com', ownerConfirmed: true })
   store.markRunning(store.ensureScan(a.id).id, 'en', true)
   store.finish(store.scanOf(a.id)?.id ?? 0, 'done')
-  db.prepare("UPDATE scan SET started_at = '2020-01-01T00:00:00.000Z' WHERE target_id = ?").run(a.id)
   store.markRunning(store.ensureScan(b.id).id, 'en', true)
-  const counts = countTargets(db, 6)
-  expect(counts).toMatchObject({ targets: 3, tested: 2, active: 1 })
-  expect(counts.recent.map((t) => t.value)).toEqual(['b.example.com', 'a.example.com'])
+  expect(countTargets(db)).toEqual({ targets: 3, tested: 2, active: 1 })
+})
+
+test('target activity lists running targets first, then the most recently active', () => {
+  const store = new ScanStore(db)
+  const ids = ['a', 'b', 'c', 'd', 'e'].map(
+    (name) => createTarget(db, { kind: 'host', value: `${name}.example.com`, ownerConfirmed: true }).id
+  )
+  const [a, b, c, d] = ids.map((id) => store.ensureScan(id ?? 0).id)
+  for (const scan of [a, b, c, d]) store.markRunning(scan ?? 0, 'en', true)
+  store.finish(a ?? 0, 'done')
+  store.finish(b ?? 0, 'done')
+  db.prepare("UPDATE scan SET started_at = '2020-01-01T00:00:00.000Z', finished_at = NULL WHERE id IN (?, ?)").run(
+    a ?? 0,
+    b ?? 0
+  )
+  store.addNode(b ?? 0, { kind: 'fact', state: 'confirmed', title: 'later', detail: '', payload: {} })
+  db.prepare(
+    "UPDATE scan SET started_at = '2021-01-01T00:00:00.000Z', paused_at = '2021-01-02T00:00:00.000Z' WHERE id = ?"
+  ).run(d ?? 0)
+  const order = collect((p) => pageTargetActivity(db, p), 1).map((row) => row.target.value)
+  expect(order).toEqual(['c.example.com', 'b.example.com', 'd.example.com', 'a.example.com'])
 })
 
 function seedFindings(): { first: number; second: number } {
