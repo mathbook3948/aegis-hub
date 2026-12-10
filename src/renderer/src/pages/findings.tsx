@@ -10,6 +10,7 @@ import {
   LinkRow,
   PageHeader,
   Panel,
+  SaveButton,
   IconAction,
   RowActions,
   SelectField,
@@ -215,6 +216,7 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
   const load = useCallback(() => server.call('finding.get', { findingId }), [findingId])
   const finding = useQuery(load, 'scan.updated')
   const [error, setError] = useState<unknown>(null)
+  const [savedAt, setSavedAt] = useState<string | null>(null)
   const f = finding.data
   const back = () => navigate({ page: 'findings', findingId: null })
 
@@ -312,14 +314,30 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
               </Panel>
             )}
           </div>
-          <TriageForm key={`${f.id}-${f.updatedAt}`} finding={f} onSaved={finding.reload} />
+          <TriageForm
+            key={`${f.id}-${f.updatedAt}`}
+            finding={f}
+            saved={savedAt !== null && savedAt === f.updatedAt}
+            onSaved={async (updated) => {
+              setSavedAt(updated.updatedAt)
+              await finding.reload()
+            }}
+          />
         </div>
       )}
     </>
   )
 }
 
-function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Promise<void> }) {
+function TriageForm({
+  finding,
+  saved,
+  onSaved
+}: {
+  finding: Finding
+  saved: boolean
+  onSaved: (updated: Finding) => Promise<void>
+}) {
   const { t, time } = useI18n()
   const [status, setStatus] = useState(finding.status)
   const [severity, setSeverity] = useState(finding.severity)
@@ -332,8 +350,7 @@ function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Pro
     setError(null)
     setSaving(true)
     try {
-      await server.call('finding.update', { findingId: finding.id, status, severity, note })
-      await onSaved()
+      await onSaved(await server.call('finding.update', { findingId: finding.id, status, severity, note }))
     } catch (e) {
       setError(e)
     } finally {
@@ -355,9 +372,7 @@ function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Pro
         footer={
           <>
             <ErrorText error={error} />
-            <Button type="submit" className="ml-auto" disabled={!dirty || saving}>
-              {t.common.save}
-            </Button>
+            <SaveButton className="ml-auto" dirty={dirty} saving={saving} saved={saved} />
           </>
         }
       >
