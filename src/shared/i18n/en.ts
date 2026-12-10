@@ -280,6 +280,7 @@ export const en = {
     loadingOlder: 'Loading earlier messages',
     agentNow: 'Now',
     thinkingNow: 'Thinking',
+    thoughts: 'Thoughts',
     agentName: { planner: 'Planner', worker: 'Worker' },
     tokenCount: (n: string) => `${n} tokens`,
     noTimeline: 'Nothing has happened yet.',

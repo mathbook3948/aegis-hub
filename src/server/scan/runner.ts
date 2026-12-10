@@ -277,6 +277,7 @@ export class ScanRunner {
               phase: 'idle',
               tool: null,
               detail: null,
+              thinking: '',
               text: '',
               turns: 0,
               startedAt: null,

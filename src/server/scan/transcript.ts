@@ -13,16 +13,14 @@ export function recordTranscript(
     if (event.type !== 'message_end') return
     const msg = event.message
     if (!('role' in msg) || msg.role !== 'assistant') return
-    const text = msg.content
-      .map((part) => (part.type === 'text' ? part.text : ''))
-      .filter(Boolean)
-      .join('\n')
+    const text = joined(msg.content.map((part) => (part.type === 'text' ? part.text : '')))
     const toolCalls = msg.content.flatMap((part) =>
       part.type === 'toolCall' ? [{ name: part.name, args: JSON.stringify(part.arguments ?? {}) }] : []
     )
     store.recordMessage(scanId, nodeId, agent, {
       connection: connection(),
       model: msg.responseModel ?? msg.model,
+      thinking: joined(msg.content.map((part) => (part.type === 'thinking' ? part.thinking : ''))),
       text: msg.errorMessage && !text ? msg.errorMessage : text,
       toolCalls,
       stopReason: msg.stopReason,
@@ -31,4 +29,8 @@ export function recordTranscript(
       cacheReadTokens: msg.usage?.cacheRead ?? 0
     })
   }
+}
+
+function joined(parts: string[]): string {
+  return parts.filter(Boolean).join('\n')
 }

@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   Bot,
+  Brain,
   ChevronDown,
   ChevronRight,
   CircleCheck,
@@ -261,7 +262,7 @@ function ChatLog({ list, live }: { list: CursorList<ChatEntry>; live: AgentActiv
   const top = rows[0]?.start ?? 0
   const bottom = Math.max(0, size - (rows.at(-1)?.end ?? 0))
   const starts = virtualizer.measurementsCache
-  const liveText = live ? `${live.phase}:${live.tool ?? ''}:${live.text.length}` : ''
+  const liveText = live ? `${live.phase}:${live.tool ?? ''}:${live.thinking.length}:${live.text.length}` : ''
 
   useLayoutEffect(() => {
     const el = viewport.current
@@ -341,6 +342,7 @@ function ChatItem({ entry, measure }: { entry: ChatEntry; measure: RowMeasure })
   const number = (n: number) => n.toLocaleString(locale)
   return (
     <li {...measure} className="flex min-w-0 flex-col gap-1">
+      {entry.thinking.trim() !== '' && <Thinking text={entry.thinking} streaming={false} />}
       {entry.text.trim() !== '' && (
         <p className="whitespace-pre-wrap break-words rounded-xl bg-muted/60 px-4 py-2 text-sm">{entry.text}</p>
       )}
@@ -425,21 +427,54 @@ function ToolResult({ entry, measure }: { entry: Extract<ChatEntry, { kind: 'too
   )
 }
 
+function Thinking({ text, streaming }: { text: string; streaming: boolean }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(streaming)
+  return (
+    <div className="min-w-0 text-xs">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex items-center gap-1.5 rounded px-1 py-1 text-muted-foreground hover:bg-muted/50"
+      >
+        {streaming ? <LoaderCircle className="size-3.5 animate-spin text-info" /> : <Brain className="size-3.5" />}
+        <span className={cn(streaming && 'text-info')}>{streaming ? t.scans.thinkingNow : t.scans.thoughts}</span>
+        {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+      </button>
+      {open && (
+        <p className="ml-2.5 whitespace-pre-wrap break-words border-l-2 py-1 pl-3 leading-relaxed text-muted-foreground">
+          {text}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function LiveBubble({ live }: { live: AgentActivity }) {
   const { t } = useI18n()
+  const tool = live.phase === 'tool' ? live.tool : null
+  const thinking = live.thinking.trim() !== ''
+  const text = live.text.trim() !== ''
   return (
     <div className="mx-4 mb-4 flex min-w-0 flex-col gap-1 rounded-xl border border-dashed px-4 py-2 text-sm">
-      <span className="flex items-center gap-2 text-xs text-info">
-        <LoaderCircle className="size-3.5 animate-spin" />
-        {live.phase === 'tool' && live.tool ? t.scans.toolRunning : t.scans.agentPhase[live.phase]}
-      </span>
-      {live.phase === 'tool' && live.tool ? (
+      {thinking && <Thinking text={live.thinking} streaming={!text && tool === null} />}
+      {text && <p className="whitespace-pre-wrap break-words">{live.text}</p>}
+      {tool !== null ? (
         <span className="flex min-w-0 items-center gap-2 text-xs">
-          <span className="shrink-0 font-medium text-info">{live.tool}</span>
+          <LoaderCircle className="size-3.5 shrink-0 animate-spin text-info" />
+          <span className="shrink-0 text-info">{t.scans.toolRunning}</span>
+          <span className="shrink-0 font-medium text-info">{tool}</span>
           <span className="min-w-0 truncate font-mono text-muted-foreground">{live.detail}</span>
         </span>
       ) : (
-        live.text.trim() !== '' && <p className="whitespace-pre-wrap break-words text-muted-foreground">{live.text}</p>
+        !thinking &&
+        !text && (
+          <span className="flex items-center gap-2 text-xs text-info">
+            <LoaderCircle className="size-3.5 animate-spin" />
+            {t.scans.agentPhase[live.phase]}
+          </span>
+        )
       )}
     </div>
   )

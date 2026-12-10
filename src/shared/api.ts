@@ -234,6 +234,7 @@ export interface AgentActivity {
   phase: AgentPhase
   tool: string | null
   detail: string | null
+  thinking: string
   text: string
   turns: number
   startedAt: string | null
@@ -389,6 +390,7 @@ export type ChatEntry =
       kind: 'agent'
       id: number
       at: string
+      thinking: string
       text: string
       toolCalls: AgentToolCall[]
       model: string
