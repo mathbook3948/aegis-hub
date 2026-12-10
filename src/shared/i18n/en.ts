@@ -94,8 +94,7 @@ export const en = {
     all: 'All',
     viewAll: 'View all',
     refresh: 'Refresh',
-    save: 'Save',
-    count: (shown: number, total: number) => `${shown} / ${total}`
+    save: 'Save'
   },
   dashboard: {
     description: 'Targets, scans and findings at a glance',

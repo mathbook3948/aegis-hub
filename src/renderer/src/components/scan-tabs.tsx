@@ -220,7 +220,6 @@ export function ToolCalls({
   const [tool, setTool] = useState('all')
   const byId = new Map(detail.nodes.map((n) => [n.id, n]))
   const all = calls.data?.items ?? []
-  const total = calls.data?.total ?? 0
   const tools = [...new Set(all.map((c) => c.tool))].sort()
   const visible = tool === 'all' ? all : all.filter((c) => c.tool === tool)
 
@@ -235,7 +234,6 @@ export function ToolCalls({
           onChange={setTool}
           className="w-40"
         />
-        <span className="text-xs text-muted-foreground">{t.common.count(visible.length, total)}</span>
       </div>
       <Table>
         <TableHeader>

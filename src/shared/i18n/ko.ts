@@ -84,8 +84,7 @@ export const ko: Messages = {
     all: '전체',
     viewAll: '전체 보기',
     refresh: '새로고침',
-    save: '저장',
-    count: (shown, total) => `${shown} / ${total}`
+    save: '저장'
   },
   dashboard: {
     description: '대상, 스캔, 취약점을 한눈에 봅니다',

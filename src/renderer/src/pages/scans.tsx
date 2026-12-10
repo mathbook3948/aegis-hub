@@ -134,7 +134,6 @@ function ScanList({ navigate }: { navigate: Navigate }) {
             onChange={setStatus}
             className="w-40"
           />
-          <span className="text-xs text-muted-foreground">{t.common.count(visible.length, all.length)}</span>
         </div>
         <Table>
           <TableHeader>

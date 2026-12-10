@@ -111,7 +111,6 @@ function TargetList({ navigate }: { navigate: Navigate }) {
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <span className="text-xs text-muted-foreground">{t.common.count(visible.length, all.length)}</span>
         </div>
         <Table>
           <TableHeader>

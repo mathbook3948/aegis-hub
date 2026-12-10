@@ -166,7 +166,6 @@ function FindingList({ navigate }: { navigate: Navigate }) {
             onChange={setTargetId}
             className="w-56"
           />
-          <span className="text-xs text-muted-foreground">{t.common.count(visible.length, all.length)}</span>
         </div>
         <Table>
           <TableHeader>
