@@ -17,6 +17,7 @@ export const codesEn: MessageCatalog = {
   'target.settings_locked': () =>
     'Settings cannot change while a scan of this target is running. Wait for it to finish or cancel it.',
   'scan.not_found': ({ id }) => `Scan ${id} does not exist.`,
+  'scan.call_not_found': ({ id }) => `Tool call ${id} does not exist.`,
   'scan.target_removed': ({ target }) => `${target} was removed.`,
   'scan.already_running': ({ target }) => `A scan of ${target} is already running.`,
   'scan.cancelled_by_user': () => 'Cancelled by the user.',

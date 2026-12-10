@@ -312,7 +312,8 @@ export const ko: Messages = {
     noAgents: '돌고 있는 에이전트가 없습니다.',
     plannerIdle: '점검이 끝날 때와 10분마다 다음 점검을 계획합니다.',
     openAgent: (title) => `${title} 열기`,
-    openNode: (title: string) => `${title} 열기`
+    callOk: '성공',
+    openCall: (summary: string) => `${summary} 열기`
   },
   findings: {
     open: '미해결 취약점',

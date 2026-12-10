@@ -17,6 +17,7 @@ export const codesKo: MessageCatalog = {
   'target.settings_locked': () =>
     '이 대상의 스캔이 도는 동안에는 설정을 바꿀 수 없습니다. 끝나기를 기다리거나 스캔을 취소하세요.',
   'scan.not_found': ({ id }) => `스캔 ${id}이(가) 없습니다.`,
+  'scan.call_not_found': ({ id }) => `도구 호출 ${id}이(가) 없습니다.`,
   'scan.target_removed': ({ target }) => `${target}이(가) 삭제되었습니다.`,
   'scan.already_running': ({ target }) => `${target}의 스캔이 이미 실행 중입니다.`,
   'scan.cancelled_by_user': () => '사용자가 취소했습니다.',

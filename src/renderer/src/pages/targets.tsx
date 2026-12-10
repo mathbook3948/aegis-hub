@@ -130,7 +130,6 @@ function TargetList({ navigate }: { navigate: Navigate }) {
           colSpan={4}
           empty={needle ? t.targets.noMatch : t.targets.empty}
           getKey={(row) => row.target.id}
-          fixed
           head={
             <TableRow>
               <TableHead className="pl-4">{t.targets.target}</TableHead>
@@ -378,7 +377,11 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
             </TabsContent>
             <TabsContent value="calls" className="mt-2 flex min-h-0 flex-col">
               <Panel fill title={t.scans.attempts}>
-                {work ? <ToolCalls detail={work} active={active} onSelect={setSelected} /> : notStarted}
+                {work ? (
+                  <ToolCalls key={work.scan.id} detail={work} active={active} onSelect={setSelected} />
+                ) : (
+                  notStarted
+                )}
               </Panel>
             </TabsContent>
             <TabsContent value="findings" className="mt-2 flex min-h-0 flex-col">

@@ -326,7 +326,8 @@ export const en = {
     noAgents: 'No agent is running.',
     plannerIdle: 'Plans the next checks when a check finishes, and checks in every 10 minutes.',
     openAgent: (title: string) => `Open ${title}`,
-    openNode: (title: string) => `Open ${title}`
+    callOk: 'OK',
+    openCall: (summary: string) => `Open ${summary}`
   },
   findings: {
     open: 'Open findings',
