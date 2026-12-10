@@ -289,6 +289,7 @@ export const ko: Messages = {
     loadingOlder: '이전 메시지 불러오는 중',
     agentNow: '지금',
     thinkingNow: '생각 중',
+    thoughts: '생각 과정',
     agentName: { planner: '플래너', worker: '작업자' },
     tokenCount: (n: string) => `토큰 ${n}`,
     noTimeline: '아직 아무 일도 없었습니다.',

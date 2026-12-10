@@ -228,6 +228,7 @@ export interface AgentActivity {
   phase: AgentPhase
   tool: string | null
   detail: string | null
+  thinking: string
   text: string
   turns: number
   startedAt: string | null
@@ -394,6 +395,7 @@ export type ChatEntry =
       kind: 'agent'
       id: number
       at: string
+      thinking: string
       text: string
       toolCalls: AgentToolCall[]
       model: string
@@ -540,6 +542,7 @@ export interface ServerEvents {
   'system.heartbeat': { at: number }
   'scan.updated': { scanId: number; status: ScanStatus }
   'scan.activity': { scanId: number; agents: AgentActivity[]; at: number }
+  'scan.message': { scanId: number }
 }
 
 export type MethodName = keyof ServerMethods

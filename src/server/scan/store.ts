@@ -245,8 +245,8 @@ export class ScanStore {
   recordMessage(scanId: number, nodeId: number | null, agent: AgentName, entry: NewAgentMessage): void {
     this.db
       .prepare(
-        `INSERT INTO agent_message (scan_id, node_id, agent, model, text, tool_calls_json, stop_reason, input_tokens, output_tokens, cache_read_tokens, created_at)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        `INSERT INTO agent_message (scan_id, node_id, agent, model, thinking, text, tool_calls_json, stop_reason, input_tokens, output_tokens, cache_read_tokens, created_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE (SELECT COUNT(*) FROM agent_message WHERE scan_id = ? AND created_at >= (SELECT started_at FROM scan WHERE id = ?)) < ?`
       )
       .run(
@@ -254,6 +254,7 @@ export class ScanStore {
         nodeId,
         agent,
         entry.model.slice(0, 200),
+        entry.thinking.slice(0, MAX_THINKING_TEXT),
         entry.text.slice(0, MAX_MESSAGE_TEXT),
         JSON.stringify(
           entry.toolCalls
@@ -604,7 +605,7 @@ export class ScanStore {
                   delivered_at IS NOT NULL AS n1, 0 AS n2, 0 AS n3
              FROM owner_message WHERE scan_id = $scan AND node_id IS $owner
            UNION ALL
-           SELECT 'agent', 1, id, created_at, model, text, tool_calls_json, NULL,
+           SELECT 'agent', 1, id, created_at, model, text, tool_calls_json, thinking,
                   input_tokens + cache_read_tokens, output_tokens, 0
              FROM agent_message WHERE scan_id = $scan AND node_id IS $node
            UNION ALL
@@ -693,6 +694,7 @@ function emptyStats(): ScanStats {
 
 const MAX_ASSETS_PER_KIND = 1000
 const MAX_MESSAGE_TEXT = 8000
+const MAX_THINKING_TEXT = 20_000
 const MAX_MESSAGES_PER_RUN = 1500
 const TIMELINE_TEXT = 240
 const SUMMARY_CHARS = 300
@@ -722,6 +724,7 @@ function toChat(row: ChatRow): ChatEntry {
       kind: 'agent',
       id: row.id,
       at: row.at,
+      thinking: row.d ?? '',
       text: row.b ?? '',
       toolCalls: JSON.parse(row.c ?? '[]') as AgentToolCall[],
       model: row.a ?? '',
@@ -794,6 +797,7 @@ const tokens = (n: number) => (Number.isFinite(n) && n > 0 ? Math.round(n) : 0)
 export interface NewAgentMessage {
   connection: string
   model: string
+  thinking: string
   text: string
   toolCalls: AgentToolCall[]
   stopReason: string

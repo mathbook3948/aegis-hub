@@ -1,0 +1,1 @@
+ALTER TABLE agent_message ADD COLUMN thinking TEXT NOT NULL DEFAULT '';
