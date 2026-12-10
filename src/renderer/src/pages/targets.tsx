@@ -402,7 +402,11 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
             </TabsContent>
             <TabsContent value="calls" className="mt-2 flex min-h-0 flex-col">
               <Panel fill title={t.scans.attempts}>
-                {work ? <ToolCalls detail={work} active={active} onSelect={setSelected} /> : notStarted}
+                {work ? (
+                  <ToolCalls key={work.scan.id} detail={work} active={active} onSelect={setSelected} />
+                ) : (
+                  notStarted
+                )}
               </Panel>
             </TabsContent>
             <TabsContent value="findings" className="mt-2 flex min-h-0 flex-col">
@@ -514,14 +518,17 @@ function TargetAssetsView({ targetId }: { targetId: number }) {
                 <TableHead className="w-20 pl-4">{t.targets.port}</TableHead>
                 <TableHead className="w-24">{t.targets.protocol}</TableHead>
                 <TableHead>{t.targets.certificate}</TableHead>
-                <TableHead className="w-28 pr-4">{t.targets.expires}</TableHead>
+                <TableHead className="w-40 pr-4">{t.targets.expires}</TableHead>
               </TableRow>
             }
             renderRow={(asset, measure) =>
               asset.kind === 'tls' && (
                 <TableRow key={asset.id} {...measure}>
                   <TableCell className="pl-4 font-mono">{asset.detail.port}</TableCell>
-                  <TableCell className="truncate text-xs">
+                  <TableCell
+                    className="truncate text-xs"
+                    title={asset.detail.protocol ?? asset.detail.versions.join(', ')}
+                  >
                     {asset.detail.protocol ?? asset.detail.versions.join(', ')}
                   </TableCell>
                   <TableCell className="max-w-0">
