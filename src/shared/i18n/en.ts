@@ -336,7 +336,9 @@ export const en = {
     allFindings: 'All findings',
     triage: 'Triage',
     statusField: 'Status',
-    statusHint: 'False positives drop out of the unresolved list and counts.',
+    statusHint: 'Verify again marks it fixed when the issue no longer reproduces.',
+    statusByRetest: (fixed: boolean, at: string) =>
+      fixed ? `Fixed by a re-check on ${at}` : `Reopened by a re-check on ${at}`,
     severityField: 'Severity',
     severityHint: (original: string) => `The agent rated this ${original}.`,
     noteField: 'Note',

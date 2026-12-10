@@ -302,11 +302,21 @@ export function SelectField<V extends string>({
   )
 }
 
-export function FormSection({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
+export function FormSection({
+  title,
+  className,
+  children,
+  footer
+}: {
+  title: string
+  className?: string
+  children: ReactNode
+  footer?: ReactNode
+}) {
   return (
-    <section className="overflow-hidden rounded-xl border bg-card">
+    <section className={cn('flex flex-col overflow-hidden rounded-xl border bg-card', className)}>
       <h3 className="border-b px-6 py-4 text-sm font-medium">{title}</h3>
-      <div className="divide-y">{children}</div>
+      <div className="min-h-0 flex-1 divide-y overflow-y-auto [scrollbar-width:thin]">{children}</div>
       {footer && <div className="flex items-center gap-3 border-t bg-muted/30 px-6 py-3">{footer}</div>}
     </section>
   )

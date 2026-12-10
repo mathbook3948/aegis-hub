@@ -19,17 +19,34 @@ export function verifiesOf(payload: Record<string, unknown>): number | null {
   return typeof payload.verifies === 'number' ? payload.verifies : null
 }
 
-export function addVerifyIntent(store: ScanStore, scanId: number, finding: FindingToVerify): number {
+export function isRetest(payload: Record<string, unknown>): boolean {
+  return payload.retest === true
+}
+
+export function addVerifyIntent(store: ScanStore, scanId: number, finding: FindingToVerify, retest = false): number {
   const pending = store
     .nodesOf(scanId, 'intent')
-    .find((n) => verifiesOf(n.payload) === finding.id && (n.state === 'open' || n.state === 'running'))
-  if (pending) return pending.id
+    .find(
+      (n) =>
+        verifiesOf(n.payload) === finding.id &&
+        (n.state === 'open' || n.state === 'running') &&
+        !(retest && n.payload.verdict !== undefined)
+    )
+  if (pending) {
+    if (retest && !isRetest(pending.payload)) store.setNodeState(pending.id, pending.state, { retest: true })
+    return pending.id
+  }
   const id = store.addNode(scanId, {
     kind: 'intent',
     state: 'open',
     title: `Verify: ${finding.title}`,
     detail: verifyDetail(finding),
-    payload: { verifies: finding.id, priority: 'high', label: message('scan.verify_intent', { title: finding.title }) }
+    payload: {
+      verifies: finding.id,
+      retest,
+      priority: 'high',
+      label: message('scan.verify_intent', { title: finding.title })
+    }
   })
   store.link(finding.id, 'spawns', id)
   return id

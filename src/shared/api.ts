@@ -172,8 +172,14 @@ export interface Finding {
   originalSeverity: Severity
   note: string
   updatedAt: string | null
+  statusRetest: StatusRetest | null
   createdAt: string
   verification: Verification | null
+}
+
+export interface StatusRetest {
+  nodeId: number
+  at: string
 }
 
 export interface ScanNode {

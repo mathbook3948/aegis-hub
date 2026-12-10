@@ -269,8 +269,8 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
       />
       <ErrorText error={error ?? (f ? null : finding.error)} />
       {f && (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <div className="grid content-start gap-4">
+        <div className="grid gap-4 xl:h-[max(32rem,calc(100svh-14.5rem))] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="flex min-h-0 flex-col gap-4 [scrollbar-width:thin] *:shrink-0 xl:overflow-y-auto xl:*:last:grow">
             <Panel title={t.findings.description2}>
               <p className="whitespace-pre-wrap break-words p-4 text-sm">{f.detail || '-'}</p>
             </Panel>
@@ -292,15 +292,9 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
               </Panel>
             )}
           </div>
-          <div className="grid content-start gap-4">
+          <div className="flex min-h-0 flex-col gap-4 *:first:shrink-0">
             <Panel title={t.findings.info}>
               <dl className="grid gap-3 p-4 text-sm">
-                <Field label={t.findings.severity}>
-                  <SeverityBadge severity={f.severity} />
-                </Field>
-                <Field label={t.findings.statusColumn}>
-                  <FindingStatusBadge finding={f} />
-                </Field>
                 <Field label={t.findings.target}>
                   <button
                     type="button"
@@ -331,7 +325,7 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
 }
 
 function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Promise<void> }) {
-  const { t } = useI18n()
+  const { t, time } = useI18n()
   const [status, setStatus] = useState(finding.status)
   const [severity, setSeverity] = useState(finding.severity)
   const [note, setNote] = useState(finding.note)
@@ -354,12 +348,14 @@ function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Pro
 
   return (
     <form
+      className="flex min-h-0 flex-col xl:flex-1"
       onSubmit={(e) => {
         e.preventDefault()
         void save()
       }}
     >
       <FormSection
+        className="min-h-0 flex-1"
         title={t.findings.triage}
         footer={
           <>
@@ -382,7 +378,16 @@ function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Pro
           </>
         }
       >
-        <FormRow id="finding-status" stacked label={t.findings.statusField} hint={t.findings.statusHint}>
+        <FormRow
+          id="finding-status"
+          stacked
+          label={t.findings.statusField}
+          hint={
+            finding.statusRetest
+              ? t.findings.statusByRetest(finding.status === 'fixed', time(finding.statusRetest.at))
+              : t.findings.statusHint
+          }
+        >
           <SelectField
             id="finding-status"
             label={t.findings.statusField}
