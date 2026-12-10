@@ -237,7 +237,7 @@ export function resumeSection(store: ScanStore, scanId: number, intentId: number
   const facts = store.factsOf(intentId)
   return [
     '## Earlier progress on this check',
-    'The app restarted while you were working on this check. Continue from where you stopped and do not repeat requests whose results are below.',
+    'Your work on this check was interrupted (the app restarted or the owner paused the scan). Continue from where you stopped and do not repeat requests whose results are below.',
     ...(attempts.length
       ? [
           'Requests already sent:',

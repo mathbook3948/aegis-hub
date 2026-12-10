@@ -31,14 +31,14 @@ const fakeFetch: typeof fetch = async (input) => {
   return new Response('<html>admin</html>', { status: 200, headers: { server: 'demo/1.0' } })
 }
 
-function runner(maxTurns = 10, concurrency = 1): ScanRunner {
+function runner(maxTurns = 10, concurrency = 1, plannerDelayMs = 0): ScanRunner {
   return new ScanRunner(db, {
     concurrency,
     resolveLlm: async () => fauxModels(),
     onUpdate: (_id, status) => updates.push(status),
     fetchImpl: fakeFetch,
     maxTurns,
-    plannerDelayMs: 0
+    plannerDelayMs
   })
 }
 
@@ -978,10 +978,10 @@ describe('ScanRunner', () => {
           }) as FauxResponseFactory
       )
     )
-    const r = runner()
+    const r = runner(10, 1, 200)
     const scan = await r.start(target)
-    r.pause(scan.id)
     await until(() => intentStates(r, scan.id)[0] === 'done')
+    r.pause(scan.id)
     const recon = r.store.nodesOf(scan.id, 'intent')[0]
     r.message(scan.id, recon?.id ?? 0, 'The login form is at /account/signin.')
     expect(r.store.intentOf(scan.id, recon?.id ?? 0)?.state).toBe('open')
@@ -1030,38 +1030,93 @@ describe('ScanRunner', () => {
     expect(r.store.getScan(scan.id).status).toBe('done')
   })
 
-  test('a paused scan starts no new checks until it is resumed', async () => {
+  test('pausing stops the running check at once and resuming continues it from where it stopped', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
-    faux.setResponses(respond())
+    const prompts: string[] = []
+    let calls = 0
+    const plan = planMenu()
+    faux.setResponses(
+      Array.from(
+        { length: 80 },
+        () =>
+          ((context, options, ...rest) => {
+            if (context.systemPrompt?.startsWith('You are the "planner"')) return plan(context, options, ...rest)
+            calls += 1
+            if (lastRole(context) === 'user') prompts.push(userText(context))
+            if (calls === 1)
+              return fauxAssistantMessage([fauxToolCall('curl', { url: 'https://app.example.com/login' })], {
+                stopReason: 'toolUse'
+              })
+            if (calls === 2)
+              return new Promise<never>((_resolve, reject) =>
+                options?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+              )
+            return finishMessage()
+          }) as FauxResponseFactory
+      )
+    )
     const r = runner()
     const scan = await r.start(target)
+    await until(() => calls === 2)
     expect(r.pause(scan.id)).toBe(true)
     expect(r.pause(scan.id)).toBe(false)
-    await until(() => intentStates(r, scan.id).filter((s) => s === 'done').length === 1)
+    await until(() => intentStates(r, scan.id)[0] === 'open')
+    const callsAtPause = calls
     await new Promise((resolve) => setTimeout(resolve, 30))
-    expect(intentStates(r, scan.id)).toEqual(['done'])
+    expect(calls).toBe(callsAtPause)
+    expect(intentStates(r, scan.id)).toEqual(['open'])
+    expect(r.store.nodesOf(scan.id, 'intent')[0]?.payload).toMatchObject({ resume: true })
+    expect(r.agents(scan.id)).toEqual([])
     expect(r.store.messagesOf(scan.id, null).items).toEqual([])
     expect(r.store.getScan(scan.id)).toMatchObject({ status: 'running', pausedAt: expect.any(String) })
     expect(r.resume(scan.id)).toBe(true)
     await r.idle()
     expect(r.store.getScan(scan.id)).toMatchObject({ status: 'done', pausedAt: null })
     expect(intentStates(r, scan.id)).toEqual(checklists.map(() => 'done'))
+    const resumed = prompts.filter((p) => p.includes('## Earlier progress on this check'))
+    expect(resumed).toHaveLength(1)
+    expect(resumed[0]).toContain('https://app.example.com/login')
+  })
+
+  test('pausing stops a planner round in flight and resuming runs the round again', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    let plannerCalls = 0
+    const plan = planMenu()
+    faux.setResponses(
+      Array.from(
+        { length: 80 },
+        () =>
+          ((context, options, ...rest) => {
+            if (!context.systemPrompt?.startsWith('You are the "planner"')) return finishMessage()
+            plannerCalls += 1
+            if (plannerCalls === 1)
+              return new Promise<never>((_resolve, reject) =>
+                options?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+              )
+            return plan(context, options, ...rest)
+          }) as FauxResponseFactory
+      )
+    )
+    const r = runner()
+    const scan = await r.start(target)
+    await until(() => plannerCalls === 1)
+    expect(r.pause(scan.id)).toBe(true)
+    await until(() => r.agents(scan.id).length === 0)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(plannerCalls).toBe(1)
+    expect(intentStates(r, scan.id)).toEqual(['done'])
+    expect(r.resume(scan.id)).toBe(true)
+    await r.idle()
+    expect(r.store.getScan(scan.id).status).toBe('done')
+    expect(intentStates(r, scan.id)).toEqual(checklists.map(() => 'done'))
   })
 
   test('cancelling a scan while it is paused ends it', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
-    let r: ScanRunner | null = null
-    let scanId = 0
-    faux.setResponses(
-      respond(
-        [],
-        planMenu(() => r?.pause(scanId))
-      )
-    )
-    r = runner()
+    faux.setResponses(respond())
+    const r = runner()
     const scan = await r.start(target)
-    scanId = scan.id
-    await until(() => intentStates(r, scan.id).length > 1)
+    r.pause(scan.id)
     await until(() => !intentStates(r, scan.id).includes('running'))
     r.cancel(scan.id)
     await r.idle()
@@ -1144,10 +1199,10 @@ describe('ScanRunner', () => {
   test('messaging a finished check runs it again while the scan is still going', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     faux.setResponses(respond())
-    const r = runner()
+    const r = runner(10, 1, 200)
     const scan = await r.start(target)
-    r.pause(scan.id)
     await until(() => intentStates(r, scan.id)[0] === 'done')
+    r.pause(scan.id)
     const first = r.store.nodesOf(scan.id, 'intent')[0]
     r.message(scan.id, first?.id ?? 0, 'Look at /api/v2 as well.')
     expect(r.store.intentOf(scan.id, first?.id ?? 0)?.payload.outcome).toBeUndefined()

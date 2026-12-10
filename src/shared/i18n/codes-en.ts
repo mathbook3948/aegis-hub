@@ -22,6 +22,7 @@ export const codesEn: MessageCatalog = {
   'scan.already_running': ({ target }) => `A scan of ${target} is already running.`,
   'scan.cancelled_by_user': () => 'Cancelled by the user.',
   'scan.intent_cancelled': () => 'This check was cancelled by the user.',
+  'scan.paused_by_user': () => 'The user paused the scan.',
   'scan.budget_used': () => 'The request budget is used up.',
   'scan.interrupted': () => 'Interrupted by an app restart.',
   'scan.restart_loop': ({ times }) => `Stopped after ${times} restarts in a row without progress.`,
