@@ -14,6 +14,7 @@
 ## engineering
 
 - [가드](engineering/guards.md): 프로젝트 규칙을 문서 대신 코드로 강제하는 방법을 정한다.
+- [화면 effect](engineering/react-effects.md): renderer 코드에서 `useEffect` 같은 effect hook을 언제 쓸 수 있는지 정한다.
 - [테스트](engineering/testing.md): 앱을 어떤 층으로 테스트하고, 에이전트가 앱을 어떻게 직접 확인하는지 정한다.
 - [개발 도구](engineering/tooling.md): 검사와 의존성 설치에 쓰지 않을 도구와 막아 둘 동작을 정한다.
 - [UI](engineering/ui.md): renderer 화면을 어떤 컴포넌트와 스타일로 만드는지 정한다.

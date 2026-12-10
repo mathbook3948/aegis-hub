@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, type LucideIcon } from 'lucide-react'
 import type {
   AppMessage,
@@ -13,6 +13,7 @@ import type {
 } from '@shared/api'
 import { isAppMessage } from '@shared/i18n/messages'
 import { useI18n } from '@renderer/i18n'
+import { usePolling } from '@renderer/lib/hooks'
 import { cn } from '@renderer/lib/utils'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -381,11 +382,8 @@ export function SeverityCounts({ findings }: { findings: ScanStats['findings'] }
 
 export function useNow(active: boolean, everyMs = 1000): number {
   const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return
-    const timer = setInterval(() => setNow(Date.now()), everyMs)
-    return () => clearInterval(timer)
-  }, [active, everyMs])
+  const tick = useCallback(async () => setNow(Date.now()), [])
+  usePolling(tick, active, everyMs)
   return now
 }
 

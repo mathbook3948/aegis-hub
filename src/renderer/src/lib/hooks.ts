@@ -1,11 +1,26 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { type EventName, MAX_PAGE_SIZE, PAGE_SIZE, type Page, type PageParams, type ServerEvents } from '@shared/api'
 import { server } from './server'
 
+const lastEvents: Partial<ServerEvents> = {}
+
 export function useServerEvent<E extends EventName>(event: E): ServerEvents[E] | null {
-  const [value, setValue] = useState<ServerEvents[E] | null>(null)
-  useEffect(() => server.on(event, setValue), [event])
-  return value
+  const subscribe = useCallback(
+    (notify: () => void) =>
+      server.on(event, (payload) => {
+        lastEvents[event] = payload
+        notify()
+      }),
+    [event]
+  )
+  return useSyncExternalStore(subscribe, () => lastEvents[event] ?? null)
+}
+
+function useLoad(reload: () => Promise<void>, refreshOn: EventName | undefined): void {
+  useEffect(() => {
+    void reload()
+    return refreshOn ? server.on(refreshOn, () => void reload()) : undefined
+  }, [reload, refreshOn])
 }
 
 export interface Query<T> {
@@ -32,11 +47,7 @@ export function useQuery<T>(load: () => Promise<T>, refreshOn?: EventName): Quer
       })
   }, [load])
 
-  useEffect(() => {
-    void reload()
-  }, [reload])
-
-  useEffect(() => (refreshOn ? server.on(refreshOn, () => void reload()) : undefined), [refreshOn, reload])
+  useLoad(reload, refreshOn)
 
   return { data, error, reload }
 }
@@ -139,11 +150,7 @@ export function useCursorList<T, P extends Page<T> = Page<T>>(
       })
   }, [load, commit])
 
-  useEffect(() => {
-    void reload()
-  }, [reload])
-
-  useEffect(() => (refreshOn ? server.on(refreshOn, () => void reload()) : undefined), [refreshOn, reload])
+  useLoad(reload, refreshOn)
 
   return { items: state.items, page: state.page, error, hasMore: state.next !== null, loading, loadMore, reload }
 }
