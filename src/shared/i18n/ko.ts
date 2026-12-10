@@ -131,7 +131,6 @@ export const ko: Messages = {
     readOnly: '읽기만 (GET, HEAD, OPTIONS)',
     ownerConfirmed: '소유 확인',
     runs: '실행 기록',
-    noRuns: '아직 시작하지 않았습니다.',
     run: '실행',
     started: '시작',
     finished: '종료',
@@ -145,7 +144,6 @@ export const ko: Messages = {
     assetsTab: '발견한 자산',
     settingsTab: '설정',
     note: '메모',
-    noNote: '메모 없음',
     ports: '열린 포트',
     port: '포트',
     banner: '배너',
@@ -177,8 +175,6 @@ export const ko: Messages = {
     reset: '되돌리기'
   },
   scans: {
-    goal: '목표',
-    lastRun: '마지막 실행',
     checksSummary: (running, open, done) => `진행 ${running}, 대기 ${open}, 완료 ${done}`,
     notStarted: '아직 시작하지 않았습니다. 시작하면 그래프가 만들어집니다.',
     status: '스캔 상태',

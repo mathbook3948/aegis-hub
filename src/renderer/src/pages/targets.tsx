@@ -33,7 +33,7 @@ import {
 } from '@renderer/components/page'
 import { ScanGraph } from '@renderer/components/scan-graph'
 import { ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
-import { GoalPanel, NodeTable, WorkStats } from '@renderer/components/target-work'
+import { NodeTable, WorkStats } from '@renderer/components/target-work'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
@@ -266,6 +266,8 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
       </Button>
       <PageHeader
         title={target?.value ?? (missing ? say(message('target.not_found', { id: targetId })) : t.scans.loading)}
+        badge={target && (scan ? <GoalBadge scan={scan} /> : <NotStartedBadge />)}
+        description={scan?.error ? say(scan.error) : undefined}
         actions={
           target && (
             <>
@@ -360,32 +362,22 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
             </TabsContent>
             <TabsContent value="overview" className="mt-2 min-h-0 overflow-y-auto">
               <WorkStats summary={scan ?? null} detail={work ?? null} />
-              <div className="grid gap-4 xl:grid-cols-2">
-                <GoalPanel summary={scan ?? null} detail={work ?? null} />
-                <Panel title={t.targets.settingsSummary}>
-                  <dl className="grid gap-4 p-4 text-sm">
-                    <Field label={t.targets.kind}>
-                      <Badge variant="outline">{t.targetKind[target.kind]}</Badge>
-                    </Field>
-                    <Field label={t.targets.host}>
-                      <span className="font-mono">{target.host}</span>
-                    </Field>
-                    <Field label={t.targets.limits}>{t.targets.limitValue(target.ratePerMin)}</Field>
-                    <Field label={t.targets.writeMethods}>
-                      {target.allowWriteMethods ? t.targets.writeAllowed : t.targets.readOnly}
-                    </Field>
-                    <Field label={t.targets.note}>
-                      {target.note ? (
-                        <span className="whitespace-pre-wrap">{target.note}</span>
-                      ) : (
-                        <span className="text-muted-foreground">{t.targets.noNote}</span>
-                      )}
-                    </Field>
-                    <Field label={t.targets.ownerConfirmed}>{time(target.ownerConfirmedAt)}</Field>
-                    <Field label={t.targets.added}>{time(target.createdAt)}</Field>
-                  </dl>
-                </Panel>
-              </div>
+              <Panel title={t.targets.settingsSummary}>
+                <dl className="grid gap-4 p-4 text-sm">
+                  <Field label={t.targets.kind}>
+                    <Badge variant="outline">{t.targetKind[target.kind]}</Badge>
+                  </Field>
+                  <Field label={t.targets.host}>
+                    <span className="break-all font-mono">{target.value}</span>
+                  </Field>
+                  <Field label={t.targets.limits}>{t.targets.limitValue(target.ratePerMin)}</Field>
+                  <Field label={t.targets.writeMethods}>
+                    {target.allowWriteMethods ? t.targets.writeAllowed : t.targets.readOnly}
+                  </Field>
+                  <Field label={t.targets.ownerConfirmed}>{time(target.ownerConfirmedAt)}</Field>
+                  <Field label={t.targets.added}>{time(target.createdAt)}</Field>
+                </dl>
+              </Panel>
             </TabsContent>
             <TabsContent value="agents" className="mt-2 flex min-h-0 flex-col">
               {work ? (
