@@ -230,7 +230,6 @@ export const ko: Messages = {
         : seconds < 3600
           ? `${Math.floor(seconds / 60)}분 ${seconds % 60}초`
           : `${Math.floor(seconds / 3600)}시간 ${Math.floor((seconds % 3600) / 60)}분`,
-    noFindings: '없음',
     sortBy: (column: string) => `${column} 기준 정렬`,
     pause: '일시정지',
     resume: '재개',
@@ -374,7 +373,6 @@ export const ko: Messages = {
     name: '이름',
     provider: '공급자',
     model: '모델',
-    key: 'API 키',
     lastTest: '마지막 테스트',
     usedBy: '역할',
     noConnections: '연결이 없습니다.',
@@ -383,13 +381,6 @@ export const ko: Messages = {
     testLabel: (name) => `${name} 테스트`,
     remove: '삭제',
     removeLabel: (name) => `${name} 삭제`,
-    notTested: '테스트 안 함',
-    keyState: {
-      stored: (hint) => (hint ? `저장됨, 끝자리 ${hint}` : '저장됨'),
-      env: '환경 변수',
-      none: '없음',
-      notNeeded: '필요 없음'
-    },
     defaultModel: '추천 모델',
     newConnection: '새 연결',
     editConnection: '연결 편집',
@@ -436,6 +427,8 @@ export const ko: Messages = {
     probe: { reply: '응답', tools: '도구 호출' },
     probeOk: (ms) => `${ms} ms`,
     probeSkipped: '실행 안 함',
+    testPassed: '통과',
+    testFailed: '실패',
     save: '저장',
     cancel: '취소',
     saved: '저장했습니다.'
