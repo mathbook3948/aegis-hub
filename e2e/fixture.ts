@@ -5,10 +5,15 @@ import { _electron, expect, test as base, type Page } from '@playwright/test'
 
 export { expect }
 
+const windowArgs = process.env['CI'] ? [] : ['--hidden-window']
+
+export const launchApp = (profile: string, args: string[] = ['--lang=en-US']) =>
+  _electron.launch({ args: ['.', ...args, `--user-data-dir=${profile}`, ...windowArgs] })
+
 export const test = base.extend<{ page: Page }>({
   page: async ({ browserName: _browserName }, use) => {
     const profile = mkdtempSync(join(tmpdir(), 'aegis-e2e-'))
-    const app = await _electron.launch({ args: ['.', '--lang=en-US', `--user-data-dir=${profile}`, '--hidden-window'] })
+    const app = await launchApp(profile)
     try {
       const page = await app.firstWindow()
       await expect(page.getByRole('heading', { name: 'Aegis Hub' })).toBeVisible()

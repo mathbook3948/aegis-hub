@@ -3,7 +3,8 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
   testDir: 'e2e',
   timeout: 30_000,
-  workers: 1,
+  fullyParallel: true,
+  workers: 4,
   reporter: 'list',
   use: { trace: 'retain-on-failure', screenshot: 'only-on-failure' }
 })
