@@ -337,16 +337,20 @@ export function FormRow({
   label,
   hint,
   stacked = false,
+  className,
   children
 }: {
   id: string
   label: string
   hint?: ReactNode
   stacked?: boolean
+  className?: string
   children: ReactNode
 }) {
   return (
-    <div className={cn('grid px-6 py-5', stacked ? 'gap-3' : 'grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6')}>
+    <div
+      className={cn('grid px-6 py-5', stacked ? 'gap-3' : 'grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6', className)}
+    >
       <div>
         <label htmlFor={id} className="text-sm font-medium">
           {label}
