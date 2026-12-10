@@ -245,7 +245,6 @@ export const en = {
         : seconds < 3600
           ? `${Math.floor(seconds / 60)}m ${seconds % 60}s`
           : `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`,
-    noFindings: 'None',
     sortBy: (column: string) => `Sort by ${column}`,
     pause: 'Pause',
     resume: 'Resume',
@@ -390,7 +389,6 @@ export const en = {
     name: 'Name',
     provider: 'Provider',
     model: 'Model',
-    key: 'API key',
     lastTest: 'Last test',
     usedBy: 'Used by',
     noConnections: 'No connections yet.',
@@ -399,13 +397,6 @@ export const en = {
     testLabel: (name: string) => `Test ${name}`,
     remove: 'Remove',
     removeLabel: (name: string) => `Remove ${name}`,
-    notTested: 'Not tested',
-    keyState: {
-      stored: (hint: string | null) => (hint ? `Saved, ends in ${hint}` : 'Saved'),
-      env: 'Environment variable',
-      none: 'None',
-      notNeeded: 'Not needed'
-    },
     defaultModel: 'Recommended model',
     newConnection: 'New connection',
     editConnection: 'Edit connection',
@@ -452,6 +443,8 @@ export const en = {
     probe: { reply: 'Answers', tools: 'Calls tools' },
     probeOk: (ms: number) => `${ms} ms`,
     probeSkipped: 'Not run',
+    testPassed: 'Passed',
+    testFailed: 'Failed',
     save: 'Save',
     cancel: 'Cancel',
     saved: 'Saved.'

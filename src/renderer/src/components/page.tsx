@@ -400,7 +400,7 @@ export function CheckCounts({ checks }: { checks: ScanStats['checks'] }) {
 export function SeverityCounts({ findings }: { findings: ScanStats['findings'] }) {
   const { t } = useI18n()
   const present = SEVERITIES.filter((severity) => findings[severity] > 0)
-  if (present.length === 0) return <span className="text-xs text-muted-foreground">{t.scans.noFindings}</span>
+  if (present.length === 0) return <span className="text-muted-foreground">-</span>
   return (
     <span className="flex gap-1">
       {present.map((severity) => (
