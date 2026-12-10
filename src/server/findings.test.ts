@@ -271,4 +271,50 @@ describe('findings', () => {
     expect(r.store.nodesOf(scan.id, 'goal')).toHaveLength(1)
     expect(planned).toBe(0)
   })
+
+  test('verifying again sets the status from the result and a manual change takes it back', async () => {
+    const r = runner()
+    const { target } = await scanWithFinding(r, verifyWith(verdictFor))
+    const [admin, header] = listFindings(db)
+    expect(header).toMatchObject({ status: 'open', statusRetest: null })
+
+    faux.setResponses(route([], verifyWith(verdictFor)))
+    await r.verify(target, header)
+    await r.idle()
+    const fixed = getFinding(db, header.id)
+    expect(fixed).toMatchObject({ status: 'fixed', statusRetest: { nodeId: fixed.verification?.nodeId } })
+    expect(fixed.updatedAt).toBe(fixed.statusRetest?.at)
+
+    updateFinding(db, { findingId: admin.id, status: 'fixed', note: 'patched' })
+    faux.setResponses(route([], verifyWith(verdictFor)))
+    await r.verify(target, admin)
+    await r.idle()
+    expect(getFinding(db, admin.id)).toMatchObject({
+      status: 'open',
+      note: 'patched',
+      statusRetest: { nodeId: expect.any(Number) }
+    })
+
+    expect(updateFinding(db, { findingId: admin.id, note: 'still open' }).statusRetest).not.toBeNull()
+    expect(updateFinding(db, { findingId: admin.id, status: 'in_progress' }).statusRetest).toBeNull()
+
+    updateFinding(db, { findingId: admin.id, status: 'false_positive' })
+    faux.setResponses(
+      route(
+        [],
+        verifyWith(() => call('record_verification', { result: 'not_reproduced', steps: '1', evidence: '404' }))
+      )
+    )
+    await r.verify(target, admin)
+    await r.idle()
+    expect(getFinding(db, admin.id)).toMatchObject({ status: 'false_positive', statusRetest: null })
+  })
+
+  test('the check that runs right after a finding is recorded leaves its status alone', async () => {
+    const r = runner()
+    await scanWithFinding(r, verifyWith(verdictFor))
+    const header = listFindings(db)[1]
+    expect(header.verification?.state).toBe('not_reproduced')
+    expect(header).toMatchObject({ status: 'open', statusRetest: null })
+  })
 })
