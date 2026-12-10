@@ -59,7 +59,7 @@ export const codesEn: MessageCatalog = {
   'guard.no_ports': () => 'Give at least one port.',
   'guard.too_many_ports': ({ max }) => `At most ${max} ports per call.`,
   'guard.too_many_actions': ({ max }) => `At most ${max} actions per call.`,
-  'guard.bad_action': () => 'Actions are click or fill.',
+  'guard.bad_action': () => 'Actions are click, fill or evaluate.',
   'guard.bad_selector': () => 'The selector is empty or too long.',
   'guard.value_too_long': () => 'The value is too long.',
   'tool.browser_unavailable': () => 'The browser is not available.',
@@ -87,6 +87,8 @@ export const codesEn: MessageCatalog = {
   'scan.stopped_by_planner': () => 'The planner stopped this check.',
   'scan.wrapping_up': () => 'The turn budget is used up. Record what you found and call finish.',
   'scan.fact_empty': () => 'Give a summary or a facts array.',
+  'scan.finding_overlap': ({ findings }) =>
+    `Findings are already recorded on the same endpoint: ${findings}. If yours is the same vulnerability, do not report it again; if it is a different one, call again with their ids in distinct_from.`,
   'graph.not_evidence': ({ id }) => `Node ${id} is not a fact or finding of this graph.`,
   'graph.not_fact': ({ id }) => `Node ${id} is not a fact of this graph.`,
   'llm.unknown_provider': ({ provider }) => `Unknown provider ${provider}.`,

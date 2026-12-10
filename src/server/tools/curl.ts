@@ -7,10 +7,13 @@ export interface CurlInput {
   headers?: Record<string, string>
   body?: string
   followRedirects?: boolean
+  cookies?: boolean
   timeoutMs?: number
 }
 
 export type Fetch = typeof fetch
+
+export type CookieJar = Map<string, string>
 
 const MAX_REDIRECTS = 5
 export const MAX_BODY_BYTES = 1024 * 1024
@@ -22,8 +25,10 @@ export async function curl(
   input: CurlInput,
   guard: Guard,
   fetchImpl: Fetch = fetch,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  jar: CookieJar = new Map()
 ): Promise<CurlResult> {
+  const useJar = input.cookies !== false
   const started = Date.now()
   const timeoutMs = Math.min(Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1), MAX_TIMEOUT_MS)
   const redirects: string[] = []
@@ -36,11 +41,12 @@ export async function curl(
     const sent = method
     const response = await fetchImpl(url, {
       method,
-      headers: input.headers,
+      headers: useJar ? withCookies(input.headers ?? {}, jar) : input.headers,
       body: method === 'GET' || method === 'HEAD' ? undefined : body,
       redirect: 'manual',
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs)
     })
+    if (useJar) storeCookies(jar, response.headers.getSetCookie())
     const location = response.headers.get('location')
     const follow = input.followRedirects !== false && REDIRECT_STATUSES.has(response.status) && location
     if (follow && redirects.length < MAX_REDIRECTS) {
@@ -62,6 +68,36 @@ export async function curl(
     }
     const { text, truncated } = await readLimited(response)
     return finish(response, url, sent, redirects, started, text, truncated, null)
+  }
+}
+
+function withCookies(headers: Record<string, string>, jar: CookieJar): Record<string, string> {
+  const name = Object.keys(headers).find((key) => key.toLowerCase() === 'cookie')
+  const merged = new Map(jar)
+  for (const pair of (name ? headers[name] : '').split(';')) {
+    const eq = pair.indexOf('=')
+    if (eq > 0) merged.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim())
+  }
+  if (merged.size === 0) return headers
+  const rest = Object.fromEntries(Object.entries(headers).filter(([key]) => key !== name))
+  return { ...rest, Cookie: [...merged].map(([key, value]) => `${key}=${value}`).join('; ') }
+}
+
+function storeCookies(jar: CookieJar, setCookies: string[]): void {
+  for (const line of setCookies) {
+    const [pair = '', ...attributes] = line.split(';')
+    const eq = pair.indexOf('=')
+    if (eq <= 0) continue
+    const name = pair.slice(0, eq).trim()
+    const value = pair.slice(eq + 1).trim()
+    const expired = attributes.some((attr) => {
+      const [key = '', raw = ''] = attr.split('=').map((part) => part.trim())
+      if (key.toLowerCase() === 'max-age') return Number(raw) <= 0
+      if (key.toLowerCase() === 'expires') return Date.parse(raw) <= Date.now()
+      return false
+    })
+    if (expired) jar.delete(name)
+    else jar.set(name, value)
   }
 }
 

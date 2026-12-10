@@ -1,7 +1,7 @@
 import type { AgentTool } from '@mariozechner/pi-agent-core'
 import { Type } from 'typebox'
 import type { Fetch } from '../tools/curl'
-import { curl } from '../tools/curl'
+import { type CookieJar, curl } from '../tools/curl'
 import { COMMON_PORTS, MAX_PORTS, nmap, type PortProbe } from '../tools/nmap'
 import { sslscan, type SslscanResult, type TlsProbe } from '../tools/sslscan'
 import { MAX_ACTIONS, playwright } from '../tools/playwright'
@@ -15,7 +15,7 @@ import type { ScanStore } from './store'
 import { addVerifyIntent } from './verify'
 import { AppError, englishText } from '@shared/i18n/errors'
 import { isAppMessage, message } from '@shared/i18n/messages'
-import type { TlsAsset, UrlAsset } from '@shared/api'
+import type { ScanNode, TlsAsset, UrlAsset } from '@shared/api'
 import { inScope } from '@shared/scope'
 import {
   curlText,
@@ -59,6 +59,12 @@ const curlParams = Type.Object({
   body: Type.Optional(Type.String()),
   followRedirects: Type.Optional(
     Type.Boolean({ description: 'Follow redirects that stay inside the scope. Defaults to true.' })
+  ),
+  cookies: Type.Optional(
+    Type.Boolean({
+      description:
+        'Send the cookies kept from earlier responses of this run and keep the ones this response sets. Defaults to true; pass false for a request without them.'
+    })
   )
 })
 
@@ -119,6 +125,12 @@ const findingParams = Type.Object({
       description:
         'Ids of the facts that support this finding, such as facts you recorded with record_fact or facts your intent is based on. Pass every one that the finding rests on.'
     })
+  ),
+  distinct_from: Type.Optional(
+    Type.Array(Type.Integer(), {
+      description:
+        'Ids of findings already recorded on the same endpoints that are a different vulnerability from this one. Report is refused while a finding on the same endpoint is neither listed here nor the same issue.'
+    })
   )
 })
 
@@ -156,9 +168,20 @@ const playwrightParams = Type.Object({
     Type.Array(
       Type.Union([
         Type.Object({ type: Type.Literal('click'), selector: Type.String() }),
-        Type.Object({ type: Type.Literal('fill'), selector: Type.String(), value: Type.String() })
+        Type.Object({ type: Type.Literal('fill'), selector: Type.String(), value: Type.String() }),
+        Type.Object({
+          type: Type.Literal('evaluate'),
+          expression: Type.String({
+            description:
+              'A JavaScript expression run in the page with its own functions and variables, such as md5(rot13("success")). Its value is returned under evaluate results.'
+          })
+        })
       ]),
-      { maxItems: MAX_ACTIONS, description: 'CSS selector actions run in order after the page loads.' }
+      {
+        maxItems: MAX_ACTIONS,
+        description:
+          'Actions run in order after the page loads: click and fill take a CSS selector, evaluate runs an expression in the page.'
+      }
     )
   )
 })
@@ -241,6 +264,7 @@ const finishParams = Type.Object({
 })
 
 export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTool[] {
+  const jar: CookieJar = new Map()
   async function recorded<T>(
     tool: string,
     request: unknown,
@@ -296,7 +320,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         'curl',
         params,
         signal,
-        () => curl(params, ctx.guard, ctx.fetchImpl, signal),
+        () => curl(params, ctx.guard, ctx.fetchImpl, signal, jar),
         curlText
       )
       recordUrl(ctx, result.url, result.method, result.status, 'curl')
@@ -350,7 +374,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     name: 'playwright',
     label: 'playwright',
     description:
-      'Open a page inside the authorized scope in a headless browser, optionally click or fill elements, and return the rendered text, links, forms, console messages and the requests the page tried. Requests outside the scope are blocked. Every request the page makes counts against the rate limit.',
+      'Open a page inside the authorized scope in a headless browser with the cookies of this run, optionally click or fill elements or evaluate expressions in the page, and return the rendered text, links, forms, evaluate results, console messages and the requests the page tried. Requests outside the scope are blocked. Every request the page makes counts against the rate limit.',
     parameters: playwrightParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
@@ -360,7 +384,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         'playwright',
         params,
         signal,
-        async () => exhausted(await playwright(params, ctx.guard, browse, signal)),
+        async () => exhausted(await playwright(params, ctx.guard, browse, signal, jar)),
         playwrightText
       )
       if (result.finalUrl) recordUrl(ctx, result.finalUrl, 'GET', result.status, 'playwright')
@@ -504,9 +528,20 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     name: 'report_finding',
     label: 'Report finding',
     description:
-      'Record a confirmed vulnerability with its PoC. Use it only when you actually triggered it in this run and have reproducible evidence (the request and response or tool output). Every finding gets an automatic re-test.',
+      'Record a confirmed vulnerability with its PoC. Use it only when you actually triggered it in this run and have reproducible evidence (the request and response or tool output). Every finding gets an automatic re-test. When a finding is already recorded on one of the same endpoints, the call is refused and lists it: do not report the same vulnerability again (record what is new with record_fact), and pass the ids in distinct_from only when yours is a different vulnerability.',
     parameters: findingParams,
     execute: async (_id, params) => {
+      const urls = [...new Set((params.urls ?? []).flatMap((raw) => endpointOf(ctx, raw) ?? []))]
+      const distinct = new Set(params.distinct_from ?? [])
+      const overlapping = ctx.store
+        .nodesOf(ctx.scanId, 'finding')
+        .filter((n) => !distinct.has(n.id) && endpointsOf(n).some((url) => urls.includes(url)))
+      if (overlapping.length > 0)
+        throw new AppError(
+          message('scan.finding_overlap', {
+            findings: overlapping.map((n) => `#${n.id} ${n.title}`).join(', ')
+          })
+        )
       const support = ctx.store.evidence(ctx.scanId, params.basedOn ?? [], true)
       const factId = ctx.store.addNode(ctx.scanId, {
         kind: 'fact',
@@ -523,7 +558,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         payload: {
           severity: params.severity,
           category: params.category,
-          urls: [...new Set((params.urls ?? []).flatMap((raw) => endpointOf(ctx, raw) ?? []))]
+          urls
         }
       })
       ctx.store.link(factId, 'proves', findingId)
@@ -595,6 +630,11 @@ function cut(text: string): string {
 function describeError(error: unknown): string {
   if (error instanceof Error) return error.message
   return isAppMessage(error) ? englishText(error) : String(error)
+}
+
+function endpointsOf(finding: ScanNode): string[] {
+  const urls = finding.payload.urls
+  return Array.isArray(urls) ? urls.filter((url) => typeof url === 'string') : []
 }
 
 function endpointOf(ctx: WorkerContext, raw: string): string | null {

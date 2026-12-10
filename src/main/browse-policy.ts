@@ -35,7 +35,7 @@ export function isNoModalsWarning(message: string): boolean {
   return message.startsWith(NO_MODALS_WARNING)
 }
 
-export function actionScript(action: BrowseAction): string {
+export function actionScript(action: Exclude<BrowseAction, { type: 'evaluate' }>): string {
   const selector = JSON.stringify(action.selector)
   if (action.type === 'click') {
     return `(() => { const el = document.querySelector(${selector}); if (!el) return 'no element matches ' + ${selector}; el.click(); return null })()`

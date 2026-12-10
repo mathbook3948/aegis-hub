@@ -59,7 +59,7 @@ export const codesKo: MessageCatalog = {
   'guard.no_ports': () => '포트를 하나 이상 주세요.',
   'guard.too_many_ports': ({ max }) => `한 번에 포트는 최대 ${max}개입니다.`,
   'guard.too_many_actions': ({ max }) => `한 번에 동작은 최대 ${max}개입니다.`,
-  'guard.bad_action': () => '동작은 click 또는 fill입니다.',
+  'guard.bad_action': () => '동작은 click, fill 또는 evaluate입니다.',
   'guard.bad_selector': () => '선택자가 비었거나 너무 깁니다.',
   'guard.value_too_long': () => '값이 너무 깁니다.',
   'tool.browser_unavailable': () => '브라우저를 쓸 수 없습니다.',
@@ -86,6 +86,8 @@ export const codesKo: MessageCatalog = {
   'scan.stopped_by_planner': () => '플래너가 이 점검을 멈췄습니다.',
   'scan.wrapping_up': () => '턴 예산을 다 썼습니다. 찾은 내용을 기록하고 finish를 호출하세요.',
   'scan.fact_empty': () => 'summary나 facts 배열을 주세요.',
+  'scan.finding_overlap': ({ findings }) =>
+    `같은 엔드포인트에 이미 기록된 취약점이 있습니다: ${findings}. 같은 취약점이면 다시 보고하지 말고, 다른 취약점이면 그 id를 distinct_from에 넣어 다시 호출하세요.`,
   'graph.not_evidence': ({ id }) => `${id}번 노드는 이 그래프의 fact나 finding이 아닙니다.`,
   'graph.not_fact': ({ id }) => `${id}번 노드는 이 그래프의 fact가 아닙니다.`,
   'llm.unknown_provider': ({ provider }) => `알 수 없는 공급자입니다: ${provider}`,

@@ -82,6 +82,7 @@ export interface MessageParams {
   'scan.stopped_by_planner': Record<string, never>
   'scan.wrapping_up': Record<string, never>
   'scan.fact_empty': Record<string, never>
+  'scan.finding_overlap': { findings: string }
   'graph.not_evidence': { id: number }
   'graph.not_fact': { id: number }
   'llm.unknown_provider': { provider: string }
