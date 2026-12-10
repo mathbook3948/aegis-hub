@@ -256,14 +256,14 @@ describe('openDatabase', () => {
   test('drops the ownership timestamp and the targets that never had one', () => {
     const path = dbPath()
     const raw = new DatabaseSync(path)
-    for (const migration of migrations.filter((m) => m.version < 19)) raw.exec(migration.sql)
+    for (const migration of migrations.filter((m) => m.version < 20)) raw.exec(migration.sql)
     raw.exec("INSERT INTO project (name) VALUES ('demo')")
     raw.exec(
       `INSERT INTO target (project_id, kind, value, owner_confirmed_at) VALUES
          (1, 'host', 'kept.example.com', '2026-01-01T00:00:00.000Z'),
          (1, 'host', 'never.example.com', NULL)`
     )
-    raw.exec('PRAGMA user_version = 18')
+    raw.exec('PRAGMA user_version = 19')
     raw.close()
     const db = open(path)
     const columns = (db.prepare("SELECT name FROM pragma_table_info('target')").all() as { name: string }[]).map(
