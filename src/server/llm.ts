@@ -55,6 +55,7 @@ const LIMITS = {
 export class LlmNotConfiguredError extends AppError {}
 
 export interface ResolvedLlm {
+  connection?: string
   model: Model<string>
   apiKey: string
   temperature?: number
@@ -306,7 +307,7 @@ export async function resolveScanModels(db: AegisDb, secrets: Secrets): Promise<
   if (fallback === null) {
     const provider = ENV_FALLBACK.find((p) => getEnvApiKey(p))
     if (!provider) throw new LlmNotConfiguredError(message('llm.no_connection'))
-    const llm = { model: baseModel(provider, '', ''), apiKey: getEnvApiKey(provider) ?? '' }
+    const llm = { connection: provider, model: baseModel(provider, '', ''), apiKey: getEnvApiKey(provider) ?? '' }
     return { planner: llm, worker: llm }
   }
   const pick = (role: LlmRole) => {
@@ -335,7 +336,10 @@ async function resolveRow(db: AegisDb, secrets: Secrets, r: ConnectionRow): Prom
     maxTokens: r.max_tokens ?? base.maxTokens
   }
   const apiKey = await keyFor(db, secrets, r)
-  return r.temperature === null ? { model, apiKey } : { model, apiKey, temperature: r.temperature }
+  const connection = r.name
+  return r.temperature === null
+    ? { connection, model, apiKey }
+    : { connection, model, apiKey, temperature: r.temperature }
 }
 
 async function draftLlm(db: AegisDb, secrets: Secrets, draft: LlmConnectionDraft): Promise<ResolvedLlm> {

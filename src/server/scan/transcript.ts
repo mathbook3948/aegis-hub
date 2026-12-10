@@ -6,7 +6,8 @@ export function recordTranscript(
   store: ScanStore,
   scanId: number,
   nodeId: number | null,
-  agent: AgentName
+  agent: AgentName,
+  connection: string
 ): (event: AgentEvent) => void {
   return (event) => {
     if (event.type !== 'message_end') return
@@ -20,6 +21,7 @@ export function recordTranscript(
       part.type === 'toolCall' ? [{ name: part.name, args: JSON.stringify(part.arguments ?? {}) }] : []
     )
     store.recordMessage(scanId, nodeId, agent, {
+      connection,
       model: msg.responseModel ?? msg.model,
       text: msg.errorMessage && !text ? msg.errorMessage : text,
       toolCalls,

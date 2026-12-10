@@ -98,7 +98,7 @@ export async function runPlanner(run: PlannerRun): Promise<number> {
     toolExecution: 'sequential'
   })
   let turns = 0
-  agent.subscribe(recordTranscript(run.store, run.scanId, null, 'planner'))
+  agent.subscribe(recordTranscript(run.store, run.scanId, null, 'planner', run.llm.connection ?? ''))
   agent.subscribe((event) => {
     if (event.type === 'turn_end' && ++turns >= MAX_TURNS) agent.abort()
   })
