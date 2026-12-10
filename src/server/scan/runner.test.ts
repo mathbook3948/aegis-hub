@@ -1025,7 +1025,9 @@ describe('ScanRunner', () => {
       if (!asked && r) {
         asked = true
         const first = r.store.nodesOf(scanId, 'intent')[0]
+        expect(first?.state).toBe('done')
         r.message(scanId, first?.id ?? 0, 'Look at /api/v2 as well.')
+        expect(r.store.intentOf(scanId, first?.id ?? 0)?.state).toBe('open')
       }
       return fauxAssistantMessage([fauxText('enough')])
     }

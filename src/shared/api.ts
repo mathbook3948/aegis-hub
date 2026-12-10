@@ -420,7 +420,6 @@ export interface ScanDetail {
   nodes: ScanNode[]
   edges: ScanEdge[]
   usage: TokenUsage
-  messages: OwnerMessage[]
 }
 
 export const CUSTOM_PROVIDER = 'openai-compatible'
