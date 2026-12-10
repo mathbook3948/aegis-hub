@@ -16,7 +16,7 @@ import { addVerifyIntent } from './verify'
 import { AppError, englishText } from '@shared/i18n/errors'
 import { isAppMessage, message } from '@shared/i18n/messages'
 import type { TlsAsset, UrlAsset } from '@shared/api'
-import { inScope } from '@shared/scope'
+import { inScope, type Scope } from '@shared/scope'
 import {
   curlText,
   forModel,
@@ -240,7 +240,7 @@ const finishParams = Type.Object({
   summary: Type.String({ description: 'One sentence on what you did and which facts you wrote back.' })
 })
 
-export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTool[] {
+export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: Scope): AgentTool[] {
   async function recorded<T>(
     tool: string,
     request: unknown,
@@ -568,7 +568,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
   const record = ctx.verifies === null ? findingTool : verificationTool
   return [
     curlTool,
-    nmapTool,
+    ...(scope.kind === 'host' ? [nmapTool] : []),
     sslscanTool,
     playwrightTool,
     digTool,

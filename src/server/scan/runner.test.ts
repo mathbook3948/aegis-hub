@@ -1182,6 +1182,28 @@ describe('ScanRunner', () => {
     expect(r.store.summaryOf(target.id)?.stats).toMatchObject({ attempts: 1 })
   })
 
+  test('a URL target gives the worker no nmap, so no port is probed or recorded', async () => {
+    const target = createTarget(db, { kind: 'url', value: 'https://app.example.com/', ownerConfirmed: true })
+    faux.setResponses(
+      respond([fauxAssistantMessage([fauxToolCall('nmap', { ports: [443] })], { stopReason: 'toolUse' })])
+    )
+    const probed: string[] = []
+    const r = new ScanRunner(db, {
+      plannerDelayMs: 0,
+      resolveLlm: async () => fauxModels(),
+      onUpdate: () => undefined,
+      concurrency: 1,
+      portProbe: async (host, port) => {
+        probed.push(`${host}:${port}`)
+        return { port, state: 'open', banner: '' }
+      }
+    })
+    await r.start(target)
+    await r.idle()
+    expect(probed).toEqual([])
+    expect(pageAssets(db, target.id, 'port').items).toEqual([])
+  })
+
   test('resumes scans left running by a previous process from where the worker stopped', async () => {
     const target = fastTarget()
     const store = runner().store

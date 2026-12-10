@@ -13,10 +13,12 @@ describe('scope in the agent prompts', () => {
       expect(prompt).toContain('some.page.com:8081')
     }
     expect(plannerPrompt(origin, 'en')).not.toContain('The whole host is in scope')
+    expect(workerPrompt(origin, 'en')).not.toContain('nmap')
   })
 
   test('a host target keeps the whole host in scope', () => {
     expect(plannerPrompt(host, 'en')).toContain('The whole host is in scope')
     expect(workerPrompt(host, 'en')).toContain('the host some.page.com on any port')
+    expect(workerPrompt(host, 'en')).toContain('nmap for TCP ports')
   })
 })

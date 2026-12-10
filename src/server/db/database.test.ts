@@ -273,6 +273,29 @@ describe('openDatabase', () => {
     expect(db.prepare('SELECT value FROM target').all()).toEqual([{ value: 'kept.example.com' }])
   })
 
+  test('drops the open ports found on URL targets and keeps those of host targets', () => {
+    const path = dbPath()
+    const raw = new DatabaseSync(path)
+    for (const migration of migrations.filter((m) => m.version < 22)) raw.exec(migration.sql)
+    raw.exec("INSERT INTO project (name) VALUES ('demo')")
+    raw.exec(
+      `INSERT INTO target (project_id, kind, value) VALUES
+         (1, 'url', 'https://app.example.com/'),
+         (1, 'host', 'box.example.com')`
+    )
+    raw.exec(
+      `INSERT INTO asset (target_id, kind, key) VALUES
+         (1, 'port', '8081'), (1, 'tls', '443'), (2, 'port', '22')`
+    )
+    raw.exec('PRAGMA user_version = 21')
+    raw.close()
+    const db = open(path)
+    expect(db.prepare('SELECT target_id, kind, key FROM asset ORDER BY id').all()).toEqual([
+      { target_id: 1, kind: 'tls', key: '443' },
+      { target_id: 2, kind: 'port', key: '22' }
+    ])
+  })
+
   test('refuses a database written by a newer app version', () => {
     const path = dbPath()
     const raw = new DatabaseSync(path)
