@@ -342,6 +342,7 @@ export class ScanRunner {
           !this.store.isPaused(scanId) &&
           !met &&
           plannerRounds < MAX_PLANNER_ROUNDS
+        if (failures >= MAX_PLANNER_FAILURES || plannerRounds >= MAX_PLANNER_ROUNDS || met) this.planned.delete(scanId)
         if (ready) this.plannerReady.add(scanId)
         else this.plannerReady.delete(scanId)
         const idle = active.size === 0 && this.store.openIntents(scanId).length === 0

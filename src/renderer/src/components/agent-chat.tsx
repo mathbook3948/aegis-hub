@@ -244,8 +244,7 @@ function ChatLog({ list, live }: { list: CursorList<ChatEntry>; live: AgentActiv
   const items = useMemo(() => list.items.toReversed(), [list.items])
   const viewport = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
-  const first = useRef<string | undefined>(undefined)
-  const total = useRef(0)
+  const anchor = useRef<{ key: string; offset: number } | null>(null)
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => viewport.current,
@@ -260,23 +259,34 @@ function ChatLog({ list, live }: { list: CursorList<ChatEntry>; live: AgentActiv
   const size = virtualizer.getTotalSize()
   const top = rows[0]?.start ?? 0
   const bottom = Math.max(0, size - (rows.at(-1)?.end ?? 0))
-  const oldest = items[0] === undefined ? undefined : entryKey(items[0])
+  const starts = virtualizer.measurementsCache
   const liveText = live ? `${live.phase}:${live.tool ?? ''}:${live.text.length}` : ''
 
   useLayoutEffect(() => {
     const el = viewport.current
     if (!el) return
-    if (stick.current) el.scrollTop = el.scrollHeight
-    else if (first.current !== undefined && oldest !== first.current) el.scrollTop += size - total.current
-    first.current = oldest
-    total.current = size
-  }, [oldest, size, liveText])
+    if (stick.current) {
+      el.scrollTop = el.scrollHeight
+      return
+    }
+    const held = anchor.current
+    if (held === null) return
+    const index = items.findIndex((item) => entryKey(item) === held.key)
+    const start = starts[index]?.start
+    if (index >= 0 && start !== undefined) el.scrollTop = start - held.offset
+  }, [items, starts, size, liveText])
 
   const { hasMore, loading, loadMore, page } = list
   const onScroll = () => {
     const el = viewport.current
     if (!el) return
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX
+    const visible = virtualizer.getVirtualItems().find((row) => row.end > el.scrollTop)
+    const shown = visible === undefined ? undefined : items[visible.index]
+    anchor.current =
+      visible === undefined || shown === undefined
+        ? null
+        : { key: entryKey(shown), offset: visible.start - el.scrollTop }
     const firstIndex = virtualizer.getVirtualItems()[0]?.index ?? 0
     if (hasMore && !loading && page !== null && firstIndex < NEAR_TOP) loadMore()
   }
@@ -456,11 +466,12 @@ function Composer({
     if (!trimmed || busy || !active) return
     setBusy(true)
     setError(null)
+    setText('')
     try {
       await server.call('scan.message', { scanId, nodeId, text: trimmed })
-      setText('')
       await onSent()
     } catch (err) {
+      setText((now) => (now === '' ? trimmed : now))
       setError(err)
     } finally {
       setBusy(false)
