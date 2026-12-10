@@ -13,7 +13,8 @@ renderer 화면을 어떤 컴포넌트와 스타일로 만드는지 정한다.
 - 색과 반경은 `src/renderer/src/assets/main.css`의 CSS 변수로만 정한다.
 - 다크 모드는 운영체제 설정을 따른다.
 - 화면 틀은 shadcn Sidebar의 inset 레이아웃이다.
-- macOS에서는 `mac:` 변형으로 창 버튼(신호등) 자리만큼 사이드바 머리 위에 여백을 두고, 사이드바를 접으면 상단 헤더 왼쪽에 여백을 둔다.
+- 사이드바에는 로고와 앱 이름 머리를 두지 않고 바로 메뉴로 시작한다.
+- macOS에서는 `mac:` 변형으로 창 버튼(신호등) 자리만큼 사이드바 위에 끌 수 있는 빈 칸을 두고, 사이드바를 접으면 상단 헤더 왼쪽에 여백을 둔다.
 - 왼쪽 사이드바는 Features(Dashboard, Targets, Findings)와 System(Model, Settings) 두 묶음으로 나눈다.
 - 한 번에 한 페이지만 보여 주고, 페이지는 `src/renderer/src/pages/`에 하나씩 둔다.
 - 페이지는 제목과 설명, 필요하면 숫자 카드 한 줄, 그 아래 테이블 순서로 짠다.

@@ -11,7 +11,7 @@ export const test = base.extend<{ page: Page }>({
     const app = await _electron.launch({ args: ['.', '--lang=en-US', `--user-data-dir=${profile}`, '--hidden-window'] })
     try {
       const page = await app.firstWindow()
-      await expect(page.getByRole('heading', { name: 'Aegis Hub' })).toBeVisible()
+      await expect(page.locator('[data-sidebar="menu-button"]').first()).toBeVisible()
       await use(page)
     } finally {
       await app.close()
