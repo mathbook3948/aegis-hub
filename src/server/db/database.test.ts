@@ -201,8 +201,8 @@ describe('openDatabase', () => {
     const path = dbPath()
     const raw = new DatabaseSync(path)
     raw.exec('PRAGMA foreign_keys = ON')
-    for (const migration of migrations.filter((m) => m.version < 17)) raw.exec(migration.sql)
-    raw.exec('PRAGMA user_version = 16')
+    for (const migration of migrations.filter((m) => m.version < 18)) raw.exec(migration.sql)
+    raw.exec('PRAGMA user_version = 17')
     raw.exec(`
       INSERT INTO project (id, name) VALUES (1, 'demo');
       INSERT INTO target (id, project_id, kind, value) VALUES (1, 1, 'url', 'https://a.test');
