@@ -37,6 +37,7 @@ import { cn } from '@renderer/lib/utils'
 const POLL_MS = 1500
 const NEAR_TOP = 4
 const STICK_PX = 48
+const CHAT_EVENTS = ['scan.updated', 'scan.message'] as const
 const ATTEMPT_TOOLS = new Set(['curl', 'nmap', 'sslscan', 'playwright'])
 
 type Selected = { kind: 'planner' } | { kind: 'worker'; nodeId: number }
@@ -218,7 +219,7 @@ function ChatPane({
     (params: PageParams) => server.call('scan.chat', { ...params, scanId, nodeId }),
     [scanId, nodeId]
   )
-  const list = useCursorList<ChatEntry>(load, 'scan.updated')
+  const list = useCursorList<ChatEntry>(load, CHAT_EVENTS)
   usePolling(list.reload, active, POLL_MS)
   const working = live !== undefined && live.phase !== 'idle'
   return (

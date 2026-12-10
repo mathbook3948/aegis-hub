@@ -60,7 +60,8 @@ describe('ActivityBoard', () => {
   })
 
   test('drops the streamed text once the message is saved to the chat', () => {
-    const board = new ActivityBoard()
+    const saved: number[] = []
+    const board = new ActivityBoard(undefined, undefined, (scanId) => saved.push(scanId))
     const key = board.start(1, 'worker', 7, 'Recon')
     const observe = board.observe(1, key)
     const message = {
@@ -73,6 +74,7 @@ describe('ActivityBoard', () => {
     observe({ type: 'message_update', message } as never)
     observe({ type: 'message_end', message } as never)
     expect(board.list(1)[0]).toMatchObject({ thinking: '', text: '' })
+    expect(saved).toEqual([1])
   })
 
   test('summarizes tool arguments by their url first', () => {

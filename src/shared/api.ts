@@ -538,6 +538,7 @@ export interface ServerEvents {
   'system.heartbeat': { at: number }
   'scan.updated': { scanId: number; status: ScanStatus }
   'scan.activity': { scanId: number; agents: AgentActivity[]; at: number }
+  'scan.message': { scanId: number }
 }
 
 export type MethodName = keyof ServerMethods

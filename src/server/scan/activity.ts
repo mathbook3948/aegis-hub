@@ -9,7 +9,8 @@ export class ActivityBoard {
 
   constructor(
     private readonly now: () => Date = () => new Date(),
-    private readonly changed: (scanId: number) => void = () => undefined
+    private readonly changed: (scanId: number) => void = () => undefined,
+    private readonly saved: (scanId: number) => void = () => undefined
   ) {}
 
   start(scanId: number, agent: AgentName, nodeId: number | null, title: string): string {
@@ -59,6 +60,7 @@ export class ActivityBoard {
         case 'message_end':
           entry.thinking = ''
           entry.text = ''
+          this.saved(scanId)
           this.changed(scanId)
           break
         case 'tool_execution_start':
@@ -109,7 +111,7 @@ export class ActivityBoard {
 }
 
 function live(parts: string[]): string {
-  const text = parts.filter(Boolean).join('\n\n').trim()
+  const text = parts.filter(Boolean).join('\n').trim()
   return text.length > LIVE_CHARS ? `...${text.slice(-LIVE_CHARS)}` : text
 }
 
