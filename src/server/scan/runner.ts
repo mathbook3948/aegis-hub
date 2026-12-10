@@ -60,6 +60,7 @@ export class ScanRunner {
   )
   private readonly running = new Map<number, AbortController>()
   private readonly intentRuns = new Map<number, Map<number, AbortController>>()
+  private readonly rounds = new Map<number, AbortController>()
   private readonly closing = new Set<number>()
   private readonly deliver = new Map<number, Map<number, (note: WorkerNote) => void>>()
   private readonly todos = new Map<number, PlannerTodo[]>()
@@ -190,6 +191,8 @@ export class ScanRunner {
 
   pause(scanId: number): boolean {
     if (!this.running.has(scanId) || !this.store.setPaused(scanId, true)) return false
+    for (const own of this.intentRuns.get(scanId)?.values() ?? []) own.abort(PAUSED)
+    this.rounds.get(scanId)?.abort(PAUSED)
     this.options.onUpdate(scanId, 'running')
     return true
   }
@@ -381,10 +384,13 @@ export class ScanRunner {
           lastRoundAt = Date.now()
           const before = plannedAt
           plannedAt = tally.settled
+          const stop = new AbortController()
+          this.rounds.set(scanId, stop)
+          const signal = AbortSignal.any([controller.signal, stop.signal])
           const round: Promise<void> = (async () => {
             this.activity.waiting(scanId, 'planner')
-            await pause(delayMs, controller.signal)
-            if (this.store.isPaused(scanId) || controller.signal.aborted) {
+            await pause(delayMs, signal)
+            if (this.store.isPaused(scanId) || signal.aborted) {
               plannedAt = before
               return
             }
@@ -400,7 +406,7 @@ export class ScanRunner {
               scanId,
               goalId,
               maxNewIntents: PLANNED_PER_ROUND,
-              signal: controller.signal,
+              signal,
               seen,
               todos: this.todosOf(scanId),
               control: {
@@ -413,6 +419,10 @@ export class ScanRunner {
               },
               onAdd: () => this.wake(scanId)
             })
+            if (stop.signal.aborted) {
+              plannedAt = before
+              return
+            }
             if (result.failed) throw new Error('planner round failed')
             failures = 0
             plannerError = null
@@ -428,6 +438,7 @@ export class ScanRunner {
               plannedAt = before
             })
             .finally(() => {
+              this.rounds.delete(scanId)
               this.activity.end(scanId, 'planner')
               lastRoundAt = Date.now()
               planning = null
@@ -485,6 +496,7 @@ export class ScanRunner {
     } finally {
       this.running.delete(scanId)
       this.intentRuns.delete(scanId)
+      this.rounds.delete(scanId)
       this.closing.delete(scanId)
       this.plannerReady.delete(scanId)
       this.planned.delete(scanId)
@@ -555,6 +567,11 @@ export class ScanRunner {
       this.deliver.get(scanId)?.delete(intent.id)
       this.activity.end(scanId, key)
     }
+    if (result.kind === 'stopped' && own.signal.reason === PAUSED && !controller.signal.aborted) {
+      this.store.setNodeState(intent.id, 'open', { resume: true })
+      this.options.onUpdate(scanId, 'running')
+      return
+    }
     if (result.kind === 'finished') {
       tally.finished += 1
       this.store.setNodeState(intent.id, 'done', { outcome: result, resume: null })
@@ -586,6 +603,7 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 
 const CANCELLED = message('scan.cancelled_by_user')
 const INTENT_CANCELLED = message('scan.intent_cancelled')
+const PAUSED = message('scan.paused_by_user')
 const STOPPED_BY_PLANNER = message('scan.stopped_by_planner')
 
 function outcomeOf(

@@ -188,6 +188,12 @@ export function IconAction({
   )
 }
 
+export function PanelEmpty({ text }: { text: string }) {
+  return (
+    <div className="flex flex-1 items-center justify-center p-6 text-center text-muted-foreground text-sm">{text}</div>
+  )
+}
+
 export function EmptyRow({ colSpan, text }: { colSpan: number; text: string }) {
   return (
     <TableRow className="hover:bg-transparent">

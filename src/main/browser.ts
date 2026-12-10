@@ -1,5 +1,5 @@
 import { app, BrowserWindow, session, type Session, type WebContents } from 'electron'
-import type { BrowseJob, BrowseReply, BrowseRequest, BrowseResult, TicketAsk } from '@shared/protocol'
+import type { BrowseCookie, BrowseJob, BrowseReply, BrowseRequest, BrowseResult, TicketAsk } from '@shared/protocol'
 import {
   actionScript,
   clip,
@@ -15,6 +15,7 @@ const SNAPSHOT_GRACE_MS = 2000
 const MAX_CONSOLE = 30
 const MAX_BLOCKED = 30
 const ISOLATED_WORLD = 1999
+const EVAL_CHARS = 4000
 
 type PostToServer = (message: TicketAsk) => void
 
@@ -108,6 +109,8 @@ export class Browser {
     const blocked: string[] = []
     const consoleLines: string[] = []
     const actionErrors: string[] = []
+    const evaluations: string[] = []
+    let cookies: BrowseCookie[] = []
     const waiting = new Set<string>()
     const block = (line: string) => {
       if (blocked.length < MAX_BLOCKED) blocked.push(clip(line))
@@ -184,6 +187,13 @@ export class Browser {
     let error: string | null = null
     let snapshot = toSnapshot(null)
     try {
+      for (const cookie of job.cookies) {
+        try {
+          await ses.cookies.set({ url: job.url, path: '/', ...cookie })
+        } catch (e) {
+          actionErrors.push(clip(`cookie ${cookie.name}: ${e instanceof Error ? e.message : String(e)}`))
+        }
+      }
       try {
         await run(contents.loadURL(job.url))
       } catch (e) {
@@ -193,8 +203,12 @@ export class Browser {
       }
       for (const action of job.actions) {
         try {
-          const failure = (await run(isolated(actionScript(action)))) as unknown
-          if (typeof failure === 'string') actionErrors.push(clip(failure))
+          if (action.type === 'evaluate') {
+            evaluations.push(clip(describeValue(await run(contents.executeJavaScript(action.expression))), EVAL_CHARS))
+          } else {
+            const failure = (await run(isolated(actionScript(action)))) as unknown
+            if (typeof failure === 'string') actionErrors.push(clip(failure))
+          }
         } catch (e) {
           if (e instanceof Stopped) throw e
           actionErrors.push(clip(e instanceof Error ? e.message : String(e)))
@@ -216,10 +230,25 @@ export class Browser {
       }
       snapshot.finalUrl ||= clip(contents.isDestroyed() ? job.url : contents.getURL(), 2000)
       if (!win.isDestroyed()) win.destroy()
+      cookies = (await ses.cookies.get({}).catch(() => [])).map(({ name, value }) => ({ name, value }))
       await this.release(ses)
     }
-    return { ...snapshot, status, console: consoleLines, requests: used, blocked, actionErrors, error }
+    return {
+      ...snapshot,
+      status,
+      console: consoleLines,
+      requests: used,
+      blocked,
+      actionErrors,
+      evaluations,
+      cookies,
+      error
+    }
   }
+}
+
+function describeValue(value: unknown): string {
+  return typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value))
 }
 
 function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {

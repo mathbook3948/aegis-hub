@@ -39,6 +39,7 @@ import { cn } from '@renderer/lib/utils'
 const POLL_MS = 1500
 const NEAR_TOP = 4
 const STICK_PX = 48
+const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home'])
 const CHAT_EVENTS = ['scan.updated', 'scan.message'] as const
 const ATTEMPT_TOOLS = new Set(['curl', 'nmap', 'sslscan', 'playwright', 'nc', 'dig', 'whois'])
 
@@ -265,6 +266,7 @@ function ChatLog({
   const items = useMemo(() => list.items.toReversed(), [list.items])
   const viewport = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  const lastTop = useRef(0)
   const anchor = useRef<{ key: string; offset: number } | null>(null)
   const virtualizer = useVirtualizer({
     count: items.length,
@@ -301,7 +303,10 @@ function ChatLog({
   const onScroll = () => {
     const el = viewport.current
     if (!el) return
-    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight
+    if (el.scrollTop < lastTop.current && gap > 1) stick.current = false
+    else if (gap < STICK_PX) stick.current = true
+    lastTop.current = el.scrollTop
     const visible = virtualizer.getVirtualItems().find((row) => row.end > el.scrollTop)
     const shown = visible === undefined ? undefined : items[visible.index]
     anchor.current =
@@ -313,7 +318,20 @@ function ChatLog({
   }
 
   return (
-    <ScrollArea viewportRef={viewport} className="min-h-0 flex-1" onScrollCapture={onScroll}>
+    <ScrollArea
+      viewportRef={viewport}
+      className="min-h-0 flex-1"
+      onScrollCapture={onScroll}
+      onWheelCapture={(e) => {
+        const el = viewport.current
+        if (!el) return
+        if (e.deltaY < 0) stick.current = false
+        else if (el.scrollHeight - el.scrollTop - el.clientHeight - e.deltaY < STICK_PX) stick.current = true
+      }}
+      onKeyDownCapture={(e) => {
+        if (UP_KEYS.has(e.key)) stick.current = false
+      }}
+    >
       <ErrorText error={list.error} />
       {hasMore && (
         <p className="flex items-center justify-center gap-2 py-2 text-xs text-muted-foreground">

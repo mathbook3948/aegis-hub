@@ -47,7 +47,8 @@ export const ko: Messages = {
     '03_auth': '인증과 접근 제어',
     '04_input': '입력 처리',
     '05_llm': 'LLM 기능',
-    '06_network': '네트워크 서비스와 TLS'
+    '06_network': '네트워크 서비스와 TLS',
+    '07_logic': '비즈니스 로직과 클라이언트 측 검사'
   },
   common: {
     actions: '작업',

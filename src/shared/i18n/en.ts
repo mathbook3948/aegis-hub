@@ -58,7 +58,8 @@ export const en = {
     '03_auth': 'Authentication and access control',
     '04_input': 'Input handling',
     '05_llm': 'LLM features',
-    '06_network': 'Network services and TLS'
+    '06_network': 'Network services and TLS',
+    '07_logic': 'Business logic and client-side controls'
   } as Record<string, string>,
   common: {
     actions: 'Actions',

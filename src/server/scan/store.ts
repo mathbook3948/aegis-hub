@@ -437,6 +437,15 @@ export class ScanStore {
     })
   }
 
+  proofsOf(findingId: number): ScanNode[] {
+    const rows = this.db
+      .prepare(
+        "SELECT n.* FROM edge e JOIN node n ON n.id = e.src_id WHERE e.dst_id = ? AND e.rel = 'proves' AND n.kind = 'fact' ORDER BY n.id"
+      )
+      .all(findingId)
+    return rows.map((row) => toNode(row as unknown as NodeRow))
+  }
+
   derivedFrom(nodeId: number): ScanNode[] {
     const rows = this.db
       .prepare(

@@ -1,5 +1,6 @@
 import type { BrowseAction, BrowseResult } from '@shared/protocol'
 import { BudgetExhaustedError, GuardError, type Guard } from '../guard/guard'
+import type { CookieJar } from './curl'
 import type { Browse, Ticket } from '../browser'
 import { startHostProxy } from './host-proxy'
 import { message } from '@shared/i18n/messages'
@@ -21,12 +22,18 @@ export async function playwright(
   input: PlaywrightInput,
   guard: Guard,
   browse: Browse,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  jar: CookieJar = new Map()
 ): Promise<BrowseResult & { budgetExhausted: boolean }> {
   const url = guard.check(input.url, 'GET')
   const actions = input.actions ?? []
   if (actions.length > MAX_ACTIONS) throw new GuardError(message('guard.too_many_actions', { max: MAX_ACTIONS }))
   for (const action of actions) {
+    if (action.type === 'evaluate') {
+      if (!action.expression || action.expression.length > MAX_VALUE)
+        throw new GuardError(message('guard.value_too_long'))
+      continue
+    }
     if (action.type !== 'click' && action.type !== 'fill') throw new GuardError(message('guard.bad_action'))
     if (!action.selector || action.selector.length > MAX_SELECTOR) {
       throw new GuardError(message('guard.bad_selector'))
@@ -62,6 +69,7 @@ export async function playwright(
         scope: guard.policy.scope,
         url: url.href,
         actions,
+        cookies: [...jar].map(([name, value]) => ({ name, value })),
         maxRequests: MAX_PAGE_REQUESTS,
         allowWriteMethods: guard.policy.allowWriteMethods,
         proxyPort: proxy.port,
@@ -70,6 +78,8 @@ export async function playwright(
       ticket,
       signal
     )
+    jar.clear()
+    for (const cookie of result.cookies) jar.set(cookie.name, cookie.value)
     const blocked = [...result.blocked, ...proxy.refused.map((r) => `${r}: refused by the proxy`)]
     return { ...result, blocked, budgetExhausted }
   } finally {

@@ -123,6 +123,7 @@ export function playwrightText(r: BrowseResult & { budgetExhausted: boolean }): 
     `requests: ${r.requests}${r.budgetExhausted ? ' (request budget used up)' : ''}`,
     ...(r.error === null ? [] : [`error: ${r.error}`]),
     ...section('action errors', r.actionErrors),
+    ...section('evaluate results', r.evaluations),
     ...section('blocked requests', r.blocked),
     ...section('console', r.console),
     ...section(

@@ -16,6 +16,7 @@ import {
   LinkRow,
   PageHeader,
   Panel,
+  PanelEmpty,
   SaveButton,
   RowActions,
   SelectField,
@@ -282,7 +283,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
       .then(() => summary.reload())
       .catch(setError)
   }
-  const notStarted = <p className="p-6 text-center text-muted-foreground text-sm">{t.scans.notStarted}</p>
 
   return (
     <>
@@ -377,8 +377,10 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                   </ToggleGroup>
                 }
               >
-                {!work || work.nodes.length === 0 ? (
-                  notStarted
+                {!work ? (
+                  <PanelEmpty text={t.scans.notStarted} />
+                ) : work.nodes.length === 0 ? (
+                  <PanelEmpty text={t.scans.noNodes} />
                 ) : view === 'graph' ? (
                   <ScanGraph detail={work} selectedId={selected} onSelect={setSelected} />
                 ) : (
@@ -409,13 +411,17 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                 <AgentsView detail={work} agents={agents} active={active} />
               ) : (
                 <Panel fill title={t.scans.tabAgents}>
-                  {notStarted}
+                  <PanelEmpty text={t.scans.noAgents} />
                 </Panel>
               )}
             </TabsContent>
             <TabsContent value="timeline" className="mt-2 flex min-h-0 flex-col">
               <Panel fill title={t.scans.tabTimeline}>
-                {work ? <Timeline detail={work} active={active} onSelect={setSelected} /> : notStarted}
+                {work ? (
+                  <Timeline detail={work} active={active} onSelect={setSelected} />
+                ) : (
+                  <PanelEmpty text={t.scans.noTimeline} />
+                )}
               </Panel>
             </TabsContent>
             <TabsContent value="calls" className="mt-2 flex min-h-0 flex-col">
@@ -423,7 +429,7 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                 {work ? (
                   <ToolCalls key={work.scan.id} detail={work} active={active} onSelect={setSelected} />
                 ) : (
-                  notStarted
+                  <PanelEmpty text={t.scans.noCalls} />
                 )}
               </Panel>
             </TabsContent>
@@ -442,7 +448,11 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                   </Button>
                 }
               >
-                {work ? <ScanFindings targetId={work.scan.targetId} onSelect={setSelected} /> : notStarted}
+                {work ? (
+                  <ScanFindings targetId={work.scan.targetId} onSelect={setSelected} />
+                ) : (
+                  <PanelEmpty text={t.scans.noScanFindings} />
+                )}
               </Panel>
             </TabsContent>
             <TabsContent value="assets" className="mt-2 flex min-h-0 flex-col">
