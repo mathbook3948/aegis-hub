@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import type { AnyAsset, AssetKind } from '@shared/api'
 import { pageAssets } from '../assets'
 import { type AegisDb, openDatabase } from '../db'
@@ -54,4 +54,42 @@ test('ports page in numeric order across cursors', () => {
   const ports = allAssets(db, target.id, 'port', 1).map((a) => (a.kind === 'port' ? a.detail.port : 0))
   expect(ports).toEqual([22, 80, 443, 8080])
   expect(() => pageAssets(db, target.id, 'port', { cursor: 'nope' })).toThrow()
+})
+
+test('a chat keeps the order entries were written in when they share a millisecond', () => {
+  const db = openDatabase(':memory:')
+  dbs.push(db)
+  const store = new ScanStore(db)
+  const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+  const scan = store.ensureScan(target.id).id
+  const node = store.addNode(scan, { kind: 'intent', state: 'running', title: 'Recon' })
+  const reply = (text: string) =>
+    store.recordMessage(scan, node, 'worker', {
+      connection: 'c',
+      model: 'm',
+      text,
+      toolCalls: [],
+      stopReason: 'stop',
+      inputTokens: 1,
+      outputTokens: 1,
+      cacheReadTokens: 0
+    })
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-10T00:00:00.000Z'))
+  try {
+    reply('first')
+    store.addAttempt({
+      scanId: scan,
+      nodeId: node,
+      tool: 'curl',
+      request: { url: 'https://app.example.com/' },
+      responseExcerpt: 'ok',
+      error: null,
+      durationMs: 1
+    })
+    store.addOwnerMessage(scan, node, 'look here')
+    reply('second')
+  } finally {
+    now.mockRestore()
+  }
+  expect(store.chat(scan, node).items.map((e) => e.kind)).toEqual(['agent', 'owner', 'tool', 'agent'])
 })

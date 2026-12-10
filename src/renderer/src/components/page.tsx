@@ -33,11 +33,13 @@ export function PageHeader({
 }) {
   return (
     <div className="mb-6 flex items-end justify-between gap-4">
-      <div>
-        <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+      <div className="min-w-0">
+        <h2 className="truncate text-2xl font-semibold tracking-tight" title={title}>
+          {title}
+        </h2>
+        <p className="mt-1 truncate text-sm text-muted-foreground">{description}</p>
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>
   )
 }
@@ -136,7 +138,6 @@ export function IconAction({
   tip,
   label,
   onClick,
-  variant = 'outline',
   destructive = false,
   disabled = false
 }: {
@@ -144,7 +145,6 @@ export function IconAction({
   tip: string
   label: string
   onClick: () => void
-  variant?: 'default' | 'outline' | 'ghost'
   destructive?: boolean
   disabled?: boolean
 }) {
@@ -153,7 +153,7 @@ export function IconAction({
       <TooltipTrigger asChild>
         <span className="inline-flex">
           <Button
-            variant={variant}
+            variant="ghost"
             size="icon-sm"
             className={cn(destructive && 'text-destructive hover:text-destructive')}
             aria-label={label}

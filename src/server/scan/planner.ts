@@ -207,7 +207,11 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
   const onAbort = () => agent.abort()
   run.signal.addEventListener('abort', onAbort, { once: true })
   try {
-    await agent.prompt(describeScan(run.store, run.scanId, run.seen))
+    const asked = run.store.ownerMessages(run.scanId, run.goalId).filter((m) => m.deliveredAt === null)
+    const notes = asked.map((m) => `- ${m.text}`).join('\n')
+    const prompt = describeScan(run.store, run.scanId, run.seen)
+    await agent.prompt(asked.length > 0 ? `${prompt}\n\n# Messages from the owner\n\n${notes}` : prompt)
+    if (!agent.state.errorMessage && !run.signal.aborted) run.store.markDelivered(asked.map((m) => m.id))
   } finally {
     run.signal.removeEventListener('abort', onAbort)
   }

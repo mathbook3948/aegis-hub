@@ -60,6 +60,7 @@ export interface MessageParams {
   'scan.bad_message': { max: number }
   'scan.message_not_running': Record<string, never>
   'scan.message_no_check': Record<string, never>
+  'scan.message_no_planner': Record<string, never>
   'scan.too_many_messages': { max: number }
   'planner.too_many_checks': { max: number }
   'planner.unknown_checklist': { id: string }

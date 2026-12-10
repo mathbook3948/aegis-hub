@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useMemo, useState } from 'react'
+import { type ReactNode, useCallback, useState } from 'react'
 import { Bot, Flag, MessageSquare, Play, RotateCcw, Wrench } from 'lucide-react'
 import type {
   Finding,
@@ -20,59 +20,17 @@ import {
   SeverityBadge,
   useNodeTitle
 } from '@renderer/components/page'
-import { describeOutcome } from '@renderer/components/node-sheet'
 import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-graph'
 import { Badge } from '@renderer/components/ui/badge'
 import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
 import { TAB_HEIGHT, VirtualList, VirtualTable } from '@renderer/components/virtual-list'
 import { type Locale, useI18n } from '@renderer/i18n'
-import { staticList, useCursorList, usePolling, useQuery } from '@renderer/lib/hooks'
+import { useCursorList, usePolling, useQuery } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
 import { parseMarkdown } from '@renderer/lib/markdown'
 import { cn } from '@renderer/lib/utils'
 
 const POLL_MS = 2000
-
-export function ChecksTable({ detail, onSelect }: { detail: ScanDetail; onSelect: (id: number) => void }) {
-  const { t, say } = useI18n()
-  const title = useNodeTitle()
-  const intents = useMemo(() => staticList(detail.nodes.filter((n) => n.kind === 'intent')), [detail.nodes])
-  const yields = (id: number) => detail.edges.filter((e) => e.srcId === id && e.rel === 'yields').length
-  return (
-    <VirtualTable
-      list={intents}
-      colSpan={4}
-      maxHeight="20rem"
-      empty={t.scans.noNodes}
-      getKey={(node) => node.id}
-      head={
-        <TableRow>
-          <TableHead className="w-2/5 pl-4">{t.scans.check}</TableHead>
-          <TableHead>{t.scans.state}</TableHead>
-          <TableHead className="w-3/5">{t.scans.result}</TableHead>
-          <TableHead className="pr-4 text-right">{t.scans.facts}</TableHead>
-        </TableRow>
-      }
-      renderRow={(node, measure) => {
-        const outcome = describeOutcome(node.payload.outcome, say)
-        return (
-          <LinkRow key={node.id} measure={measure} open={() => onSelect(node.id)} label={t.scans.openNode(title(node))}>
-            <TableCell className="max-w-0 truncate pl-4 font-medium" title={title(node)}>
-              {title(node)}
-            </TableCell>
-            <TableCell>
-              <NodeBadge node={node} />
-            </TableCell>
-            <TableCell className="max-w-0 truncate text-xs text-muted-foreground" title={outcome}>
-              {outcome || '-'}
-            </TableCell>
-            <TableCell className="pr-4 text-right text-xs tabular-nums">{yields(node.id)}</TableCell>
-          </LinkRow>
-        )
-      }}
-    />
-  )
-}
 
 function useLive<T, P extends Page<T>>(load: (params: PageParams) => Promise<P>, active: boolean) {
   const list = useCursorList<T, P>(load, 'scan.updated')

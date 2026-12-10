@@ -25,7 +25,7 @@
       }
     },
     {
-      "files": ["src/renderer/src/components/virtual-list.tsx"],
+      "files": ["src/renderer/src/components/virtual-list.tsx", "src/renderer/src/components/agent-chat.tsx"],
       "rules": {
         "react/incompatible-library": "off"
       }

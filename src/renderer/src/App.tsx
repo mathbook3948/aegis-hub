@@ -16,7 +16,7 @@ function AppHeader({ title }: { title: string }) {
   return (
     <header
       data-sidebar-state={isMobile ? 'collapsed' : state}
-      className="app-drag sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 rounded-t-xl border-b bg-background px-4"
+      className="app-drag sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 rounded-t-xl border-b bg-background px-4 mac:data-[sidebar-state=collapsed]:pl-22"
     >
       <SidebarTrigger className="app-no-drag -ml-1" />
       <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
@@ -33,9 +33,9 @@ export default function App() {
   return (
     <SidebarProvider>
       <AppSidebar current={route.page} navigate={setRoute} />
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         <AppHeader title={t.nav[route.page]} />
-        <main className="flex-1 overflow-auto p-6">
+        <main className="min-w-0 flex-1 overflow-auto p-6">
           <PageView route={route} navigate={setRoute} />
         </main>
       </SidebarInset>

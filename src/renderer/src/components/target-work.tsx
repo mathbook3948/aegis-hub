@@ -1,12 +1,11 @@
-import { useCallback, useMemo } from 'react'
+import { useMemo } from 'react'
 import { Bug, Coins, Flag, ListChecks } from 'lucide-react'
-import type { Page, PageParams, ScanDetail, ScanNode, ScanRun, ScanSummary } from '@shared/api'
+import type { ScanDetail, ScanNode, ScanSummary } from '@shared/api'
 import {
   CheckCounts,
-  Duration,
   GoalBadge,
+  Panel,
   LinkRow,
-  ScanStatusBadge,
   SEVERITIES,
   SeverityCounts,
   StatCard,
@@ -17,7 +16,7 @@ import { Badge } from '@renderer/components/ui/badge'
 import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
 import { VirtualTable } from '@renderer/components/virtual-list'
 import { type Locale, useI18n } from '@renderer/i18n'
-import { staticList, useCursorList } from '@renderer/lib/hooks'
+import { staticList } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
 
 export function WorkStats({ summary, detail }: { summary: ScanSummary | null; detail: ScanDetail | null }) {
@@ -27,7 +26,7 @@ export function WorkStats({ summary, detail }: { summary: ScanSummary | null; de
   const findings = summary ? SEVERITIES.reduce((sum, s) => sum + summary.stats.findings[s], 0) : 0
   const summaryText = detail?.nodes.find((n) => n.kind === 'goal')?.payload.summary
   return (
-    <div className="mb-6 grid grid-cols-4 gap-3">
+    <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
       <StatCard label={t.scans.goal} value={summary ? <GoalBadge scan={summary} /> : '-'} icon={Flag}>
         {summary ? (
           <span className="line-clamp-1" title={typeof summaryText === 'string' ? summaryText : undefined}>
@@ -62,57 +61,35 @@ export function WorkStats({ summary, detail }: { summary: ScanSummary | null; de
   )
 }
 
-const NO_RUNS: Page<ScanRun> = { items: [], next: null }
-
-export function RunsTable({ scanId }: { scanId: number | null }) {
+export function GoalPanel({ summary, detail }: { summary: ScanSummary | null; detail: ScanDetail | null }) {
   const { t, time, say } = useI18n()
-  const load = useCallback(
-    (params: PageParams) =>
-      scanId === null ? Promise.resolve(NO_RUNS) : server.call('scan.runs', { ...params, scanId }),
-    [scanId]
-  )
-  const runs = useCursorList<ScanRun>(load, 'scan.updated')
+  const title = useNodeTitle()
+  const goal = detail?.nodes.find((n) => n.kind === 'goal')
+  const text = goal?.payload.summary
   return (
-    <VirtualTable
-      list={runs}
-      colSpan={4}
-      empty={t.targets.noRuns}
-      getKey={(run) => run.id}
-      maxHeight="20rem"
-      head={
-        <TableRow>
-          <TableHead className="pl-4">{t.targets.run}</TableHead>
-          <TableHead className="w-full">{t.scans.statusColumn}</TableHead>
-          <TableHead>{t.scans.elapsed}</TableHead>
-          <TableHead className="pr-4">{t.targets.started}</TableHead>
-        </TableRow>
-      }
-      renderRow={(run, measure) => (
-        <TableRow key={run.id} {...measure}>
-          <TableCell className="pl-4 font-mono text-xs text-muted-foreground">{run.number}</TableCell>
-          <TableCell className="max-w-0">
-            <span className="flex items-center gap-2">
-              <ScanStatusBadge status={run.status} />
-              {run.error && (
-                <span className="truncate text-xs text-muted-foreground" title={say(run.error)}>
-                  {say(run.error)}
-                </span>
-              )}
-            </span>
-          </TableCell>
-          <TableCell>
-            <Duration seconds={runSeconds(run.startedAt, run.finishedAt)} />
-          </TableCell>
-          <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">{time(run.startedAt)}</TableCell>
-        </TableRow>
-      )}
-    />
+    <Panel title={t.scans.goal}>
+      <div className="grid gap-3 p-4 text-sm">
+        {summary && goal ? (
+          <>
+            <div className="flex min-w-0 items-center gap-2">
+              <GoalBadge scan={summary} />
+              <span className="min-w-0 truncate font-medium" title={title(goal)}>
+                {title(goal)}
+              </span>
+            </div>
+            {typeof text === 'string' && text !== '' && <p className="whitespace-pre-wrap break-words">{text}</p>}
+            {summary.error && <p className="text-destructive">{say(summary.error)}</p>}
+            <p className="text-xs text-muted-foreground">
+              {t.scans.lastRun}: {t.scanStatus[summary.status]}
+              {summary.startedAt && `, ${time(summary.startedAt)}`}
+            </p>
+          </>
+        ) : (
+          <p className="text-muted-foreground">{t.targets.noRuns}</p>
+        )}
+      </div>
+    </Panel>
   )
-}
-
-function runSeconds(startedAt: string, finishedAt: string | null): number | null {
-  if (finishedAt === null) return null
-  return Math.max(0, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 1000))
 }
 
 export function NodeTable({ detail, onSelect }: { detail: ScanDetail; onSelect: (id: number) => void }) {

@@ -69,11 +69,16 @@ test('a target shows its graph and a node opens its details and tool calls', asy
       const page = await app.firstWindow()
       await page.locator('[data-sidebar="menu-button"]', { hasText: 'Targets' }).click()
       await page.getByRole('row', { name: 'Open app.example.com' }).click()
-      await expect(page.getByText('Goal met')).toBeVisible()
+      await page.getByRole('button', { name: /Recon/ }).click()
+      await expect(page.getByText('Fetching the home page first.')).toBeVisible()
+      await expect(page.getByText('Also look at /api/v2.')).toBeVisible()
+      await page.getByRole('tab', { name: 'Overview' }).click()
+      await expect(page.getByText('Goal met').first()).toBeVisible()
+      await expect(page.getByText('1,200 in, 80 out')).toBeVisible()
+      await page.getByRole('tab', { name: 'Node graph' }).click()
       const graph = page.getByTestId('scan-graph')
       await expect(graph.locator('.react-flow__node')).toHaveCount(3)
       await expect(graph.locator('.react-flow__edge')).toHaveCount(2)
-      await expect(page.getByText('1,200 in, 80 out')).toBeVisible()
 
       await graph.getByRole('button', { name: 'Intent: Recon' }).click()
       const sheet = page.getByRole('dialog')
@@ -100,8 +105,6 @@ test('a target shows its graph and a node opens its details and tool calls', asy
       await expect(page.getByRole('dialog').getByText('Leads to')).toBeVisible()
       await page.keyboard.press('Escape')
 
-      await page.getByRole('tab', { name: 'Overview' }).click()
-      await expect(page.getByRole('row', { name: 'Open Recon' }).getByText('Mapped the site')).toBeVisible()
       await page.getByRole('tab', { name: 'Timeline' }).click()
       await expect(page.getByText('Run started')).toBeVisible()
       await expect(page.getByText('Run finished')).toBeVisible()
@@ -115,8 +118,6 @@ test('a target shows its graph and a node opens its details and tool calls', asy
       await expect(page.getByText('No findings yet.').first()).toBeVisible()
       await page.getByRole('tab', { name: 'Report' }).click()
       await expect(page.getByRole('heading', { name: 'Aegis Hub report: app.example.com' })).toBeVisible()
-      await page.getByRole('tab', { name: 'Overview' }).click()
-      await expect(page.getByRole('row', { name: /Done/ }).first()).toBeVisible()
     } finally {
       await app.close()
     }
