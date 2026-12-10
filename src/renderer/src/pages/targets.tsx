@@ -372,19 +372,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                     <Field label={t.targets.writeMethods}>
                       {target.allowWriteMethods ? t.targets.writeAllowed : t.targets.readOnly}
                     </Field>
-                    <Field label={t.targets.excludedPaths}>
-                      {target.excludedPaths.length === 0 ? (
-                        <span className="text-muted-foreground">{t.targets.noExcluded}</span>
-                      ) : (
-                        <span className="flex flex-wrap gap-1">
-                          {target.excludedPaths.map((path) => (
-                            <Badge key={path} variant="outline" className="font-mono">
-                              {path}
-                            </Badge>
-                          ))}
-                        </span>
-                      )}
-                    </Field>
                     <Field label={t.targets.note}>
                       {target.note ? (
                         <span className="whitespace-pre-wrap">{target.note}</span>
@@ -618,7 +605,6 @@ interface SettingsDraft {
   ratePerMin: string
   maxRequestsPerScan: string
   allowWriteMethods: boolean
-  excludedPaths: string
   note: string
 }
 
@@ -626,7 +612,6 @@ const toDraft = (target: Target): SettingsDraft => ({
   ratePerMin: String(target.ratePerMin),
   maxRequestsPerScan: String(target.maxRequestsPerScan),
   allowWriteMethods: target.allowWriteMethods,
-  excludedPaths: target.excludedPaths.join('\n'),
   note: target.note
 })
 
@@ -651,7 +636,6 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
         ratePerMin: Number(draft.ratePerMin),
         maxRequestsPerScan: Number(draft.maxRequestsPerScan),
         allowWriteMethods: draft.allowWriteMethods,
-        excludedPaths: draft.excludedPaths.split('\n'),
         note: draft.note
       })
       setDraft(toDraft(updated))
@@ -700,7 +684,7 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
         </FormRow>
       </FormSection>
       <FormSection
-        title={t.targets.scopeSection}
+        title={t.targets.otherSection}
         footer={
           <>
             <Button type="submit" disabled={!dirty || saving}>
@@ -714,18 +698,14 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
           </>
         }
       >
-        <FormRow id="target-excluded" label={t.targets.excludedPaths} hint={t.targets.excludedHint}>
-          <Textarea
-            id="target-excluded"
-            rows={5}
-            className="font-mono text-xs"
-            placeholder={'/logout\n/admin/delete'}
-            value={draft.excludedPaths}
-            onChange={(e) => set('excludedPaths', e.target.value)}
-          />
-        </FormRow>
         <FormRow id="target-note" label={t.targets.note} hint={t.targets.noteHint}>
-          <Textarea id="target-note" rows={4} value={draft.note} onChange={(e) => set('note', e.target.value)} />
+          <Textarea
+            id="target-note"
+            rows={4}
+            className="max-h-40 resize-none"
+            value={draft.note}
+            onChange={(e) => set('note', e.target.value)}
+          />
         </FormRow>
       </FormSection>
     </form>

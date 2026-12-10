@@ -1,4 +1,3 @@
-import { isExcludedPath } from '@shared/paths'
 import type { BrowseAction, BrowseForm, BrowseJob } from '@shared/protocol'
 
 const LOCAL_SCHEMES = new Set(['data:', 'blob:', 'about:'])
@@ -20,7 +19,6 @@ export function judgeRequest(rawUrl: string, method: string, job: BrowseJob, use
   if (url.hostname !== job.host) return { allow: false, reason: `other host ${url.hostname}` }
   const verb = method.toUpperCase()
   if (!READ_METHODS.has(verb) && !job.allowWriteMethods) return { allow: false, reason: `${verb} is not enabled` }
-  if (isExcludedPath(url.pathname, job.excludedPaths)) return { allow: false, reason: `${url.pathname} is excluded` }
   if (used >= job.maxRequests) return { allow: false, reason: 'request budget for this page is used up' }
   return { allow: true, counted: true }
 }

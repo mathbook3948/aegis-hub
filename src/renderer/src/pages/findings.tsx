@@ -406,7 +406,13 @@ function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Pro
           />
         </FormRow>
         <FormRow id="finding-note" stacked label={t.findings.noteField} hint={t.findings.noteHint}>
-          <Textarea id="finding-note" rows={4} value={note} onChange={(e) => setNote(e.target.value)} />
+          <Textarea
+            id="finding-note"
+            rows={4}
+            className="max-h-40 resize-none"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
         </FormRow>
       </FormSection>
     </form>

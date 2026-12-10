@@ -1,6 +1,5 @@
 import { AppError } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
-import { isExcludedPath } from '@shared/paths'
 
 export class GuardError extends AppError {}
 
@@ -11,7 +10,6 @@ export interface GuardPolicy {
   ratePerMin: number
   maxRequests: number
   allowWriteMethods: boolean
-  excludedPaths?: string[]
 }
 
 export interface Clock {
@@ -65,8 +63,6 @@ export class Guard {
     if (url.hostname !== this.policy.host) {
       throw new GuardError(message('guard.host_denied', { host: url.hostname, target: this.policy.host }))
     }
-    if (isExcludedPath(url.pathname, this.policy.excludedPaths ?? []))
-      throw new GuardError(message('guard.path_excluded', { path: url.pathname }))
     const method = rawMethod.toUpperCase()
     if (WRITE_METHODS.has(method)) {
       if (!this.policy.allowWriteMethods) throw new GuardError(message('guard.method_disabled', { method }))
