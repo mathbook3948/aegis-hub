@@ -23,6 +23,7 @@ export const codesEn: MessageCatalog = {
   'scan.intent_cancelled': () => 'This check was cancelled by the user.',
   'scan.budget_used': () => 'The request budget is used up.',
   'scan.interrupted': () => 'Interrupted by an app restart.',
+  'scan.restart_loop': ({ times }) => `Stopped after ${times} restarts in a row without progress.`,
   'scan.nothing_finished': ({ reason }, render) => `No check finished: ${render(reason)}`,
   'scan.planner_failed': () => 'The planner could not be reached.',
   'page.bad_cursor': () => 'The list position is not valid. Reload the list.',

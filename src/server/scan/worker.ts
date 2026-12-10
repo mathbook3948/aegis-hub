@@ -1,5 +1,6 @@
 import { Agent, type AgentEvent } from '@mariozechner/pi-agent-core'
 import type { ScanNode } from '@shared/api'
+import type { ScanStore } from './store'
 import type { ResolvedLlm } from '../llm'
 import { llmChain } from '../llm-chain'
 import type { Locale } from '@shared/i18n/locale'
@@ -16,6 +17,7 @@ export interface WorkerRun {
   host: string
   locale: Locale
   intent: ScanNode
+  resume?: string | null
   context: WorkerContext
   maxTurns: number
   signal: AbortSignal
@@ -102,6 +104,7 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
     await agent.prompt(
       [
         `${run.intent.title}\n\n${run.intent.detail}`,
+        ...(run.resume ? [run.resume] : []),
         ...(earlier.length ? [ownerSection(earlier.map((m) => m.text))] : [])
       ].join('\n\n')
     )
@@ -117,4 +120,27 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
         ? message('scan.stopped_detail', { detail: agent.state.errorMessage })
         : message('scan.no_finish'))
   }
+}
+
+const RESUME_ATTEMPTS = 30
+const RESUME_TEXT = 200
+
+export function resumeSection(store: ScanStore, scanId: number, intentId: number): string {
+  const line = (text: string) => text.replace(/\s+/g, ' ').slice(0, RESUME_TEXT)
+  const attempts = store.lastAttempts(scanId, intentId, RESUME_ATTEMPTS)
+  const facts = store.factsOf(intentId)
+  return [
+    '## Earlier progress on this check',
+    'The app restarted while you were working on this check. Continue from where you stopped and do not repeat requests whose results are below.',
+    ...(attempts.length
+      ? [
+          'Requests already sent:',
+          ...attempts.map(
+            (a) =>
+              `- ${a.tool} ${line(JSON.stringify(a.request))} => ${a.error === null ? line(a.responseExcerpt) : `error: ${line(a.error)}`}`
+          )
+        ]
+      : []),
+    ...(facts.length ? ['Facts already recorded:', ...facts.map((f) => `- ${line(f.title)}`)] : [])
+  ].join('\n')
 }
