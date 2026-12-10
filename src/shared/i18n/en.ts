@@ -126,7 +126,6 @@ export const en = {
     writeMethods: 'Write methods',
     writeAllowed: 'POST, PUT, PATCH and DELETE allowed',
     readOnly: 'Read only (GET, HEAD, OPTIONS)',
-    ownerConfirmed: 'Owner confirmed',
     runs: 'Runs',
     run: 'Run',
     started: 'Started',
