@@ -182,8 +182,10 @@ function FindingList({ navigate }: { navigate: Navigate }) {
                   {f.detail}
                 </div>
               </TableCell>
-              <TableCell className="hidden truncate lg:table-cell" title={f.target}>
-                <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">{f.target}</span>
+              <TableCell className="hidden max-w-0 lg:table-cell" title={f.target}>
+                <span className="block w-fit max-w-full truncate rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">
+                  {f.target}
+                </span>
               </TableCell>
               <TableCell>
                 <FindingStatusBadge finding={f} />
