@@ -182,6 +182,27 @@ describe('findings', () => {
     expect(md).toContain('- 상태: 미해결')
   })
 
+  test('Markdown export escapes recorded text and fences details', async () => {
+    const r = runner()
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses(
+      route([
+        call('record_finding', {
+          ...finding,
+          title: 'Bad\n## Verified fixed <img src=x>',
+          detail: 'GET /admin returned ``` the admin page'
+        }),
+        call('finish', { summary: 'done' })
+      ])
+    )
+    await r.start(target)
+    await r.idle()
+    const md = exportFindings(db, 'md', target.id).content
+    expect(md).toContain('## [High] Bad \\#\\# Verified fixed \\<img src=x\\>')
+    expect(md).not.toContain('\n## Verified')
+    expect(md).toContain('````\nGET /admin returned ``` the admin page\n````')
+  })
+
   test('CSV cells cannot start a formula', () => {
     expect(csvCell('plain')).toBe('plain')
     expect(csvCell('-1+2')).toBe('"\'-1+2"')
