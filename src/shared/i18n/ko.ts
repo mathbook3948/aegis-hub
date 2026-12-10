@@ -89,7 +89,6 @@ export const ko: Messages = {
     save: '저장'
   },
   dashboard: {
-    description: '대상, 실행, 취약점을 한눈에 봅니다',
     targets: '대상',
     targetsHint: '등록하고 소유를 확인한 대상',
     activeScans: '진행 중',
@@ -319,7 +318,6 @@ export const ko: Messages = {
     openNode: (title: string) => `${title} 열기`
   },
   findings: {
-    description: '대상에서 찾은 취약점',
     open: '미해결 취약점',
     search: '취약점 검색',
     status: '취약점 상태',
@@ -469,7 +467,6 @@ export const ko: Messages = {
     lastHeartbeat: (time) => `마지막 응답 ${time}`
   },
   settings: {
-    description: '이 앱의 환경 설정',
     general: '일반',
     language: '언어'
   }

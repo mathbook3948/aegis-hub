@@ -104,7 +104,6 @@ function FindingList({ navigate }: { navigate: Navigate }) {
     <>
       <PageHeader
         title={t.nav.findings}
-        description={t.findings.description}
         actions={FORMATS.map(({ format, label }) => (
           <Button
             key={format}

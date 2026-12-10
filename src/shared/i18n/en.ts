@@ -100,7 +100,6 @@ export const en = {
     save: 'Save'
   },
   dashboard: {
-    description: 'Targets, runs and findings at a glance',
     targets: 'Targets',
     targetsHint: 'Registered and owner confirmed',
     activeScans: 'Running',
@@ -330,7 +329,6 @@ export const en = {
     openNode: (title: string) => `Open ${title}`
   },
   findings: {
-    description: 'Vulnerabilities found on your targets',
     open: 'Open findings',
     search: 'Search findings',
     status: 'Finding status',
@@ -480,7 +478,6 @@ export const en = {
     lastHeartbeat: (time: string) => `Last heartbeat ${time}`
   },
   settings: {
-    description: 'Preferences for this app',
     general: 'General',
     language: 'Language'
   }
