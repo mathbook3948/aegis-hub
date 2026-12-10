@@ -10,6 +10,7 @@ import {
   LinkRow,
   PageHeader,
   Panel,
+  IconAction,
   RowActions,
   ScanProgress,
   ScanStatusBadge,
@@ -175,28 +176,27 @@ function TargetRow({
         <TestBadge state={test} />
       </TableCell>
       <RowActions>
-        <Button
-          variant="outline"
-          size="sm"
+        <IconAction
+          icon={Wifi}
+          tip={t.targets.test}
+          label={t.targets.testLabel(target.value)}
           onClick={() => void testTarget(target.id)}
-          aria-label={t.targets.testLabel(target.value)}
-        >
-          <Wifi />
-          {t.targets.test}
-        </Button>
-        <Button size="sm" onClick={scan} aria-label={t.targets.scanLabel(target.value)}>
-          <Play />
-          {t.targets.scan}
-        </Button>
-        <Button
+        />
+        <IconAction
+          icon={Play}
+          variant="default"
+          tip={t.targets.scan}
+          label={t.targets.scanLabel(target.value)}
+          onClick={scan}
+        />
+        <IconAction
+          icon={Trash2}
           variant="ghost"
-          size="icon-sm"
-          className="text-destructive"
+          destructive
+          tip={t.targets.remove}
+          label={t.targets.removeLabel(target.value)}
           onClick={remove}
-          aria-label={t.targets.removeLabel(target.value)}
-        >
-          <Trash2 />
-        </Button>
+        />
       </RowActions>
     </LinkRow>
   )

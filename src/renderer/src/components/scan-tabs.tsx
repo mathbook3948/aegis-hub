@@ -6,6 +6,7 @@ import {
   ErrorText,
   FindingStatus,
   LinkRow,
+  IconAction,
   RowActions,
   SelectField,
   SeverityBadge,
@@ -14,7 +15,6 @@ import {
 import { describeOutcome } from '@renderer/components/node-sheet'
 import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-graph'
 import { Badge } from '@renderer/components/ui/badge'
-import { Button } from '@renderer/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
 import { type Locale, useI18n } from '@renderer/i18n'
 import { usePolling, useQuery } from '@renderer/lib/hooks'
@@ -349,15 +349,12 @@ export function ScanFindings({
                   </TableCell>
                   <RowActions>
                     {f?.state === 'confirmed' && (
-                      <Button
-                        variant="outline"
-                        size="sm"
+                      <IconAction
+                        icon={RotateCcw}
+                        tip={t.findings.retest}
+                        label={t.findings.retestLabel(f.title)}
                         onClick={() => void retest(f.id)}
-                        aria-label={t.findings.retestLabel(f.title)}
-                      >
-                        <RotateCcw />
-                        {t.findings.retest}
-                      </Button>
+                      />
                     )}
                   </RowActions>
                 </LinkRow>

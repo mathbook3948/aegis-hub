@@ -1,4 +1,4 @@
-import { Agent, type AgentTool } from '@mariozechner/pi-agent-core'
+import { Agent, type AgentEvent, type AgentTool } from '@mariozechner/pi-agent-core'
 import { recordTranscript } from './transcript'
 import type { IntentOutcome, ScanNode } from '@shared/api'
 import { Type } from 'typebox'
@@ -19,6 +19,7 @@ export interface PlannerRun {
   signal: AbortSignal
   seen?: ReadonlySet<string>
   onAdd?: () => void
+  observe?: (event: AgentEvent) => void
 }
 
 export interface PlannerResult {
@@ -167,6 +168,7 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
   })
   let turns = 0
   agent.subscribe(recordTranscript(run.store, run.scanId, null, 'planner', chain.connection))
+  if (run.observe) agent.subscribe(run.observe)
   agent.subscribe((event) => {
     if (event.type === 'turn_end' && ++turns >= MAX_TURNS) agent.abort()
   })

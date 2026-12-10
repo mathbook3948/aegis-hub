@@ -203,6 +203,22 @@ export interface ScanSummary extends Scan {
 
 export type AgentName = 'planner' | 'worker'
 
+export type AgentPhase = 'idle' | 'waiting' | 'thinking' | 'tool'
+
+export interface AgentActivity {
+  key: string
+  agent: AgentName
+  nodeId: number | null
+  title: string
+  phase: AgentPhase
+  tool: string | null
+  detail: string | null
+  text: string
+  turns: number
+  startedAt: string | null
+  phaseAt: string | null
+}
+
 export interface ToolCallSummary {
   id: number
   nodeId: number | null
@@ -406,6 +422,7 @@ export interface ServerMethods {
   'scan.cancelIntent': { params: { scanId: number; nodeId: number }; result: { cancelled: boolean } }
   'scan.rerunIntent': { params: { scanId: number; nodeId: number }; result: { queued: boolean } }
   'scan.hint': { params: { scanId: number; text: string }; result: ScanHint }
+  'scan.activity': { params: { scanId: number }; result: AgentActivity[] }
   'scan.report': { params: { scanId: number; locale?: Locale }; result: ScanReport }
   'finding.list': { params: { targetId?: number }; result: Finding[] }
   'finding.get': { params: { findingId: number }; result: Finding }
