@@ -275,7 +275,7 @@ export class ScanRunner {
       let failures = 0
       const heartbeatMs = this.options.plannerHeartbeatMs ?? DEFAULT_PLANNER_HEARTBEAT_MS
       let lastRoundAt = Date.now()
-      let beat = null as { at: number; promise: Promise<void> } | null
+      let beat = null as { at: number; stop: AbortController; promise: Promise<void> } | null
       for (;;) {
         while (!controller.signal.aborted && !this.store.isPaused(scanId) && active.size < concurrency) {
           const intent = this.store.openIntents(scanId)[0]
@@ -345,9 +345,15 @@ export class ScanRunner {
         const wake = this.nextWake(scanId)
         if (active.size > 0 || planning !== null) {
           if (beat?.at !== lastRoundAt) {
+            beat?.stop.abort()
+            const stop = new AbortController()
             beat = {
               at: lastRoundAt,
-              promise: pause(Math.max(0, lastRoundAt + heartbeatMs - Date.now()), controller.signal)
+              stop,
+              promise: pause(
+                Math.max(0, lastRoundAt + heartbeatMs - Date.now()),
+                AbortSignal.any([controller.signal, stop.signal])
+              )
             }
           }
           const beating = ready && planning === null ? [beat.promise] : []
@@ -362,6 +368,7 @@ export class ScanRunner {
         if (this.store.openIntents(scanId).length > 0) continue
         break
       }
+      beat?.stop.abort()
     } catch (error) {
       fatal = error
       controller.abort(toAppMessage(error))

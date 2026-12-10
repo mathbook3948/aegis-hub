@@ -74,12 +74,18 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
     const earlier = store.ownerMessages(scanId, intentId)
     store.markDelivered(earlier.map((m) => m.id))
     const queued: number[] = []
+    const injected: number[] = []
     let prompts = 0
     agent.subscribe((event) => {
-      if (event.type !== 'message_end' || !('role' in event.message) || event.message.role !== 'user') return
-      prompts += 1
-      const id = prompts > 1 ? queued.shift() : undefined
-      if (id !== undefined) store.markDelivered([id])
+      if (event.type !== 'message_end' || !('role' in event.message)) return
+      const msg = event.message
+      if (msg.role === 'user') {
+        prompts += 1
+        const id = prompts > 1 ? queued.shift() : undefined
+        if (id !== undefined) injected.push(id)
+      } else if (msg.role === 'assistant' && msg.stopReason !== 'error' && msg.stopReason !== 'aborted') {
+        store.markDelivered(injected.splice(0))
+      }
     })
     run.onReady?.((owner) => {
       queued.push(owner.id)
