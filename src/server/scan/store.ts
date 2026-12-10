@@ -24,6 +24,7 @@ import type {
   TimelineEvent,
   TokenUsage,
   ToolCallPage,
+  OutputLine,
   VerdictResult
 } from '@shared/api'
 import type { AegisDb } from '../db'
@@ -34,6 +35,7 @@ import { addUsage } from '../usage'
 import { applyRetest } from '../findings'
 import { isRetest, verifiesOf } from './verify'
 import { decodeCursor, pageLimit, toPage } from '../paging'
+import { outputLines } from './tool-output'
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
 
@@ -84,7 +86,7 @@ export interface NewAttempt {
   nodeId: number | null
   tool: string
   request: unknown
-  responseExcerpt: string
+  output: string
   error: string | null
   durationMs: number
 }
@@ -357,7 +359,7 @@ export class ScanStore {
 
   lastAttempts(scanId: number, nodeId: number, limit: number): ScanAttempt[] {
     const rows = this.db
-      .prepare('SELECT * FROM attempt WHERE scan_id = ? AND node_id = ? ORDER BY id DESC LIMIT ?')
+      .prepare(`SELECT ${ATTEMPT_COLUMNS} FROM attempt WHERE scan_id = ? AND node_id = ? ORDER BY id DESC LIMIT ?`)
       .all(scanId, nodeId, limit) as unknown as AttemptRow[]
     return rows.reverse().map(toAttempt)
   }
@@ -444,21 +446,22 @@ export class ScanStore {
     return rows.map((row) => toNode(row as unknown as NodeRow))
   }
 
-  addAttempt(attempt: NewAttempt): void {
-    this.db
+  addAttempt(attempt: NewAttempt): number {
+    const { lastInsertRowid } = this.db
       .prepare(
-        'INSERT INTO attempt (scan_id, node_id, tool, request_json, response_excerpt, error, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO attempt (scan_id, node_id, tool, request_json, output, error, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
       )
       .run(
         attempt.scanId,
         attempt.nodeId,
         attempt.tool,
         JSON.stringify(attempt.request),
-        attempt.responseExcerpt,
+        attempt.output,
         attempt.error,
         attempt.durationMs,
         this.stamp()
       )
+    return Number(lastInsertRowid)
   }
 
   attemptsOf(scanId: number, nodeId: number, params: PageParams = {}): Page<ScanAttempt> {
@@ -466,15 +469,41 @@ export class ScanStore {
     const limit = pageLimit(params)
     const after = Number(decodeCursor(params.cursor, ['number'])?.[0] ?? 0)
     const rows = this.db
-      .prepare('SELECT * FROM attempt WHERE scan_id = ? AND node_id = ? AND id > ? ORDER BY id LIMIT ?')
+      .prepare(
+        `SELECT ${ATTEMPT_COLUMNS} FROM attempt WHERE scan_id = ? AND node_id = ? AND id > ? ORDER BY id LIMIT ?`
+      )
       .all(scanId, nodeId, after, limit + 1) as unknown as AttemptRow[]
     return toPage(rows, limit, toAttempt, (r) => [r.id])
   }
 
   toolCall(scanId: number, callId: number): ScanAttempt {
-    const row = this.db.prepare('SELECT * FROM attempt WHERE scan_id = ? AND id = ?').get(scanId, callId)
+    const row = this.db
+      .prepare(`SELECT ${ATTEMPT_COLUMNS} FROM attempt WHERE scan_id = ? AND id = ?`)
+      .get(scanId, callId)
     if (!row) throw new ScanNotFoundError(message('scan.call_not_found', { id: callId }))
     return toAttempt(row as unknown as AttemptRow)
+  }
+
+  toolOutput(scanId: number, callId: number): string {
+    const row = this.db.prepare('SELECT output FROM attempt WHERE scan_id = ? AND id = ?').get(scanId, callId) as
+      | { output: string }
+      | undefined
+    if (!row) throw new ScanNotFoundError(message('scan.call_not_found', { id: callId }))
+    return row.output
+  }
+
+  toolOutputPage(scanId: number, callId: number, params: PageParams = {}): Page<OutputLine> {
+    const limit = pageLimit(params)
+    const after = Number(decodeCursor(params.cursor, ['number'])?.[0] ?? 0)
+    const rows = outputLines(this.toolOutput(scanId, callId))
+      .slice(after, after + limit + 1)
+      .map((text, i) => ({ line: after + i + 1, text }))
+    return toPage(
+      rows,
+      limit,
+      (row) => row,
+      (row) => [row.line]
+    )
   }
 
   toolCallsOf(scanId: number, params: PageParams & { tool?: string } = {}): ToolCallPage {
@@ -615,7 +644,8 @@ export class ScanStore {
                   input_tokens + cache_read_tokens, output_tokens, 0
              FROM agent_message WHERE scan_id = $scan AND node_id IS $node
            UNION ALL
-           SELECT 'tool', 2, id, created_at, tool, response_excerpt, request_json, error, duration_ms, 0, 0
+           SELECT 'tool', 2, id, created_at, tool, substr(output, 1, ${PREVIEW_CHARS}), request_json, error, duration_ms,
+                  length(output) > ${PREVIEW_CHARS}, 0
              FROM attempt WHERE scan_id = $scan AND $node IS NOT NULL AND node_id = $node
          )
          WHERE $at IS NULL OR (at, r, id) < ($at, $r, $id)
@@ -704,6 +734,9 @@ const MAX_THINKING_TEXT = 20_000
 const MAX_MESSAGES_PER_RUN = 1500
 const TIMELINE_TEXT = 240
 const SUMMARY_CHARS = 300
+const PREVIEW_CHARS = 2048
+const ATTEMPT_COLUMNS = `id, node_id, tool, request_json, substr(output, 1, ${PREVIEW_CHARS}) AS preview,
+  length(output) > ${PREVIEW_CHARS} AS output_cut, error, duration_ms, created_at`
 const ATTEMPT_SUMMARY = `substr(trim(
   COALESCE(json_extract(request_json, '$.method'), '') || ' ' ||
   COALESCE(json_extract(request_json, '$.url'), json_extract(request_json, '$.host'),
@@ -743,7 +776,8 @@ function toChat(row: ChatRow): ChatEntry {
     at: row.at,
     tool: row.a ?? '',
     request: JSON.parse(row.c ?? 'null') as unknown,
-    response: row.b ?? '',
+    preview: row.b ?? '',
+    outputCut: row.n2 === 1,
     error: row.d,
     durationMs: row.n1
   }
@@ -831,7 +865,8 @@ interface AttemptRow {
   node_id: number | null
   tool: string
   request_json: string
-  response_excerpt: string
+  preview: string
+  output_cut: number
   error: string | null
   duration_ms: number
   created_at: string
@@ -843,7 +878,8 @@ function toAttempt(r: AttemptRow): ScanAttempt {
     nodeId: r.node_id,
     tool: r.tool,
     request: JSON.parse(r.request_json) as unknown,
-    responseExcerpt: r.response_excerpt,
+    preview: r.preview,
+    outputCut: r.output_cut === 1,
     error: r.error,
     durationMs: r.duration_ms,
     createdAt: r.created_at

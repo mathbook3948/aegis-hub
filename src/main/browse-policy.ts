@@ -33,14 +33,20 @@ export function actionScript(action: BrowseAction): string {
   return `(() => { const el = document.querySelector(${selector}); if (!el) return 'no element matches ' + ${selector}; el.focus(); el.value = ${value}; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return null })()`
 }
 
+const TEXT_CHARS = 100_000
+const SHORT_CHARS = 500
+export const MAX_LINKS = 300
+const MAX_FORMS = 50
+const MAX_FIELDS = 30
+
 export const SNAPSHOT_SCRIPT = `(() => {
   const cut = (v, n) => String(v || '').slice(0, n)
-  const text = cut(document.body ? document.body.innerText : '', 6000)
-  const links = [...new Set([...document.querySelectorAll('a[href]')].slice(0, 500).map((a) => cut(a.href, 2000)))].slice(0, 60)
-  const forms = [...document.forms].slice(0, 20).map((f) => ({
+  const text = cut(document.body ? document.body.innerText : '', ${TEXT_CHARS})
+  const links = [...new Set([...document.querySelectorAll('a[href]')].slice(0, ${MAX_LINKS * 5}).map((a) => cut(a.href, 2000)))].slice(0, ${MAX_LINKS})
+  const forms = [...document.forms].slice(0, ${MAX_FORMS}).map((f) => ({
     action: cut(f.action, 2000),
     method: cut(f.getAttribute('method') || 'get', 20).toLowerCase(),
-    fields: [...f.elements].filter((e) => e.name).slice(0, 30).map((e) => ({ name: cut(e.name, 500), type: cut(e.type || e.tagName.toLowerCase(), 40) }))
+    fields: [...f.elements].filter((e) => e.name).slice(0, ${MAX_FIELDS}).map((e) => ({ name: cut(e.name, 500), type: cut(e.type || e.tagName.toLowerCase(), 40) }))
   }))
   return { title: cut(document.title, 500), finalUrl: cut(location.href, 2000), text, links, forms }
 })()`
@@ -56,12 +62,6 @@ export interface Snapshot {
   links: string[]
   forms: BrowseForm[]
 }
-
-const TEXT_CHARS = 6000
-const SHORT_CHARS = 500
-const MAX_LINKS = 60
-const MAX_FORMS = 20
-const MAX_FIELDS = 30
 
 export function toSnapshot(raw: unknown): Snapshot {
   const value = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}

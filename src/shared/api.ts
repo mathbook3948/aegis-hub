@@ -194,10 +194,16 @@ export interface ScanAttempt {
   nodeId: number | null
   tool: string
   request: unknown
-  responseExcerpt: string
+  preview: string
+  outputCut: boolean
   error: string | null
   durationMs: number
   createdAt: string
+}
+
+export interface OutputLine {
+  line: number
+  text: string
 }
 
 export type IntentState = 'open' | 'running' | 'done' | 'blocked'
@@ -409,7 +415,8 @@ export type ChatEntry =
       at: string
       tool: string
       request: unknown
-      response: string
+      preview: string
+      outputCut: boolean
       error: string | null
       durationMs: number
     }
@@ -516,6 +523,7 @@ export interface ServerMethods {
   'scan.get': { params: { scanId: number }; result: ScanDetail }
   'scan.attempts': { params: PageParams & { scanId: number; nodeId: number }; result: Page<ScanAttempt> }
   'scan.toolCall': { params: { scanId: number; callId: number }; result: ScanAttempt }
+  'scan.toolOutput': { params: PageParams & { scanId: number; callId: number }; result: Page<OutputLine> }
   'scan.toolCalls': { params: PageParams & { scanId: number; tool?: string }; result: ToolCallPage }
   'scan.timeline': { params: PageParams & { scanId: number }; result: Page<TimelineEvent> }
   'scan.messages': { params: PageParams & { scanId: number; nodeId: number | null }; result: Page<AgentMessage> }

@@ -1,10 +1,21 @@
-import { type ReactNode, useCallback } from 'react'
-import { Wrench } from 'lucide-react'
-import type { AgentMessage, AppMessage, EdgeRel, PageParams, ScanAttempt, ScanDetail, ScanNode } from '@shared/api'
+import { type ReactNode, useCallback, useState } from 'react'
+import { ScrollText, Wrench } from 'lucide-react'
+import {
+  MAX_PAGE_SIZE,
+  type AgentMessage,
+  type AppMessage,
+  type EdgeRel,
+  type OutputLine,
+  type PageParams,
+  type ScanAttempt,
+  type ScanDetail,
+  type ScanNode
+} from '@shared/api'
 import { isAppMessage } from '@shared/i18n/messages'
 import { ErrorText, ToneBadge, useNodeTitle } from '@renderer/components/page'
 import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-graph'
 import { Badge } from '@renderer/components/ui/badge'
+import { Button } from '@renderer/components/ui/button'
 import { Separator } from '@renderer/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@renderer/components/ui/sheet'
 import { type RowMeasure, VirtualList } from '@renderer/components/virtual-list'
@@ -28,12 +39,33 @@ export function NodeSheet({
   onClose: () => void
 }) {
   const node = detail.nodes.find((n) => n.id === nodeId) ?? null
+  const [callId, setCallId] = useState<number | null>(null)
   return (
-    <Sheet open={node !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-        {node && <NodeBody key={node.id} detail={detail} active={active} node={node} onSelect={onSelect} />}
-      </SheetContent>
-    </Sheet>
+    <>
+      <Sheet open={node !== null} onOpenChange={(open) => !open && onClose()}>
+        <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+          {node && (
+            <NodeBody
+              key={node.id}
+              detail={detail}
+              active={active}
+              node={node}
+              onSelect={onSelect}
+              onOpenCall={setCallId}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+      <ToolCallSheet
+        detail={detail}
+        callId={callId}
+        onSelect={(id) => {
+          setCallId(null)
+          onSelect(id)
+        }}
+        onClose={() => setCallId(null)}
+      />
+    </>
   )
 }
 
@@ -41,12 +73,14 @@ function NodeBody({
   detail,
   active,
   node,
-  onSelect
+  onSelect,
+  onOpenCall
 }: {
   detail: ScanDetail
   active: boolean
   node: ScanNode
   onSelect: (id: number) => void
+  onOpenCall: (id: number) => void
 }) {
   const { t, time, say } = useI18n()
   const title = useNodeTitle()
@@ -93,7 +127,12 @@ function NodeBody({
         {node.kind === 'intent' && (
           <>
             <Separator />
-            <Attempts scanId={detail.scan.id} nodeId={node.id} active={active && node.state === 'running'} />
+            <Attempts
+              scanId={detail.scan.id}
+              nodeId={node.id}
+              active={active && node.state === 'running'}
+              onOpenCall={onOpenCall}
+            />
             <Transcript
               title={t.scans.transcript}
               scanId={detail.scan.id}
@@ -243,7 +282,7 @@ function ToolCallBody({
           <>
             <Code label={t.scans.request} text={JSON.stringify(call.request, null, 2)} />
             {call.error !== null && <Code label={t.scans.error} text={call.error} tone="danger" />}
-            {call.responseExcerpt !== '' && <Code label={t.scans.response} text={call.responseExcerpt} />}
+            {call.error === null && <OutputView scanId={scanId} callId={call.id} />}
           </>
         )}
         {node && (
@@ -316,7 +355,17 @@ function Links({
   )
 }
 
-function Attempts({ scanId, nodeId, active }: { scanId: number; nodeId: number; active: boolean }) {
+function Attempts({
+  scanId,
+  nodeId,
+  active,
+  onOpenCall
+}: {
+  scanId: number
+  nodeId: number
+  active: boolean
+  onOpenCall: (id: number) => void
+}) {
   const { t } = useI18n()
   const load = useCallback(
     (params: PageParams) => server.call('scan.attempts', { ...params, scanId, nodeId }),
@@ -330,13 +379,21 @@ function Attempts({ scanId, nodeId, active }: { scanId: number; nodeId: number; 
         list={attempts}
         empty={t.scans.noAttempts}
         getKey={(a) => a.id}
-        renderItem={(a, measure) => <AttemptItem key={a.id} attempt={a} measure={measure} />}
+        renderItem={(a, measure) => <AttemptItem key={a.id} attempt={a} measure={measure} onOpenCall={onOpenCall} />}
       />
     </Section>
   )
 }
 
-function AttemptItem({ attempt, measure }: { attempt: ScanAttempt; measure: RowMeasure }) {
+function AttemptItem({
+  attempt,
+  measure,
+  onOpenCall
+}: {
+  attempt: ScanAttempt
+  measure: RowMeasure
+  onOpenCall: (id: number) => void
+}) {
   const { t, time } = useI18n()
   return (
     <li className="rounded-md border" {...measure}>
@@ -353,10 +410,50 @@ function AttemptItem({ attempt, measure }: { attempt: ScanAttempt; measure: RowM
           <span className="text-muted-foreground text-xs">{time(attempt.createdAt)}</span>
           <Code label={t.scans.request} text={JSON.stringify(attempt.request, null, 2)} />
           {attempt.error !== null && <Code label={t.scans.error} text={attempt.error} tone="danger" />}
-          {attempt.responseExcerpt !== '' && <Code label={t.scans.response} text={attempt.responseExcerpt} />}
+          {attempt.preview !== '' && <Code label={t.scans.output} text={attempt.preview} />}
+          {attempt.outputCut && <FullOutputButton onClick={() => onOpenCall(attempt.id)} />}
         </div>
       </details>
     </li>
+  )
+}
+
+export function FullOutputButton({ onClick }: { onClick: () => void }) {
+  const { t } = useI18n()
+  return (
+    <Button variant="outline" size="sm" className="self-start" onClick={onClick}>
+      <ScrollText />
+      {t.scans.fullOutput}
+    </Button>
+  )
+}
+
+function OutputView({ scanId, callId }: { scanId: number; callId: number }) {
+  const { t } = useI18n()
+  const load = useCallback(
+    (params: PageParams) => server.call('scan.toolOutput', { ...params, limit: MAX_PAGE_SIZE, scanId, callId }),
+    [scanId, callId]
+  )
+  const lines = useCursorList<OutputLine>(load)
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="font-medium text-xs">{t.scans.output}</span>
+      <VirtualList
+        list={lines}
+        empty={t.scans.noOutput}
+        getKey={(l) => l.line}
+        estimate={18}
+        gap={0}
+        maxHeight="65vh"
+        className="rounded bg-muted"
+        renderItem={(l, measure) => (
+          <li key={l.line} {...measure} className="flex gap-3 px-2 font-mono text-xs leading-[18px]">
+            <span className="w-10 shrink-0 select-none text-right text-muted-foreground tabular-nums">{l.line}</span>
+            <span className="min-w-0 flex-1 whitespace-pre-wrap break-all">{l.text}</span>
+          </li>
+        )}
+      />
+    </div>
   )
 }
 

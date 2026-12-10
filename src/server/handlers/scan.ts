@@ -11,6 +11,7 @@ type ScanMethods =
   | 'scan.runs'
   | 'scan.get'
   | 'scan.attempts'
+  | 'scan.toolOutput'
   | 'scan.messages'
   | 'scan.toolCall'
   | 'scan.toolCalls'
@@ -32,6 +33,8 @@ export function scanHandlers(db: AegisDb, runner: ScanRunner): Pick<HandlerMap, 
     'scan.attempts': async ({ scanId, nodeId, cursor, limit }) =>
       runner.store.attemptsOf(scanId, nodeId, { cursor, limit }),
     'scan.toolCall': async ({ scanId, callId }) => runner.store.toolCall(scanId, callId),
+    'scan.toolOutput': async ({ scanId, callId, cursor, limit }) =>
+      runner.store.toolOutputPage(scanId, callId, { cursor, limit }),
     'scan.toolCalls': async ({ scanId, cursor, limit, tool }) =>
       runner.store.toolCallsOf(scanId, { cursor, limit, tool }),
     'scan.timeline': async ({ scanId, cursor, limit }) => runner.store.timeline(scanId, { cursor, limit }),

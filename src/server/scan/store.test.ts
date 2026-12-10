@@ -119,7 +119,7 @@ test('a chat keeps the order entries were written in when they share a milliseco
       nodeId: node,
       tool: 'curl',
       request: { url: 'https://app.example.com/' },
-      responseExcerpt: 'ok',
+      output: 'ok',
       error: null,
       durationMs: 1
     })

@@ -220,6 +220,9 @@ export const ko: Messages = {
     tool: '도구',
     request: '요청',
     response: '응답',
+    output: '출력',
+    fullOutput: '전체 출력 보기',
+    noOutput: '출력이 없습니다.',
     duration: (ms) => `${ms} ms`,
     error: '오류',
     severity: '심각도',
@@ -436,10 +439,7 @@ export const ko: Messages = {
     saved: '저장했습니다.'
   },
   status: {
-    connecting: '연결 중',
-    online: '연결됨',
-    offline: '응답 없음',
-    lastHeartbeat: (time) => `마지막 응답 ${time}`
+    offline: '백그라운드 서버가 응답하지 않습니다. 계속되면 앱을 다시 시작하세요.'
   },
   settings: {
     general: '일반',

@@ -234,6 +234,9 @@ export const en = {
     tool: 'Tool',
     request: 'Request',
     response: 'Response',
+    output: 'Output',
+    fullOutput: 'Show full output',
+    noOutput: 'No output.',
     duration: (ms: number) => `${ms} ms`,
     error: 'Error',
     severity: 'Severity',
@@ -451,10 +454,7 @@ export const en = {
     saved: 'Saved.'
   },
   status: {
-    connecting: 'Connecting',
-    online: 'Connected',
-    offline: 'Not responding',
-    lastHeartbeat: (time: string) => `Last heartbeat ${time}`
+    offline: 'The background server is not responding. If this lasts, restart the app.'
   },
   settings: {
     general: 'General',

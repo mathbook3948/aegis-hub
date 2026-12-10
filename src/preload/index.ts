@@ -34,7 +34,7 @@ ipcRenderer.on(IpcChannel.ServerPort, (event) => {
   while (queue.length) port.postMessage(queue.shift())
 })
 
-ipcRenderer.send(IpcChannel.ServerConnect)
+if (location.protocol !== 'about:') ipcRenderer.send(IpcChannel.ServerConnect)
 
 const api: BridgeApi = {
   invoke(method, params) {
