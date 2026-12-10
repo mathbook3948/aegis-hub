@@ -379,7 +379,7 @@ export const ko: Messages = {
   model: {
     description: '스캔을 계획하고 실행할 LLM을 연결합니다.',
     add: '연결 추가',
-    roles: '역할',
+    roles: '역할 설정',
     rolesHint: '연결이 실패하면 다음 순위가 이어받습니다.',
     role: { planner: '계획 모델', worker: '점검 모델', retest: '재현 확인 모델' },
     roleHint: {

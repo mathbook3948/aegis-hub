@@ -94,7 +94,8 @@ test('a first connection uses the recommended model and takes both roles', async
   const row = page.getByRole('row', { name: 'Edit openai' })
   await expect(row.getByText('Planner')).toBeVisible()
   await expect(row.getByText('Checker')).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Planner First choice' })).toHaveText('openai')
+  await page.getByRole('button', { name: 'Set roles' }).click()
+  await expect(sheet(page).getByRole('combobox', { name: 'Planner First choice' })).toHaveText('openai')
 })
 
 test('an OpenAI-compatible server lists its models and the test checks replies and tool calls', async ({ page }) => {
@@ -134,17 +135,28 @@ test('planner and checker can use different connections', async ({ page }) => {
     await sheet(page).getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByRole('row', { name: `Edit ${name}` })).toBeVisible()
   }
+  await page.getByRole('button', { name: 'Set roles' }).click()
   await pick(page, 'Checker First choice', 'small')
+  await pick(page, 'Checker Fallback 1', 'big')
+  await sheet(page).getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('row', { name: 'Edit small' }).getByText('Checker', { exact: true })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Set roles' }).click()
+  await pick(page, 'Checker First choice', 'small')
+  await pick(page, 'Checker Fallback 1', 'big')
+  await pick(page, 'Verifier First choice', 'small')
+  await sheet(page).getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(sheet(page)).toHaveCount(0)
   await expect(page.getByRole('row', { name: 'Edit small' }).getByText('Checker', { exact: true })).toBeVisible()
   await expect(page.getByRole('row', { name: 'Edit big' }).getByText('Checker', { exact: true })).toHaveCount(0)
-  await pick(page, 'Checker Fallback 1', 'big')
   await expect(page.getByRole('row', { name: 'Edit big' }).getByText('Checker fallback')).toBeVisible()
-  await pick(page, 'Verifier First choice', 'small')
   await expect(page.getByRole('row', { name: 'Edit small' }).getByText('Verifier', { exact: true })).toBeVisible()
+
   await page.getByRole('button', { name: 'Remove small' }).click()
   await expect(page.getByRole('row', { name: 'Edit small' })).toHaveCount(0)
-  await expect(page.getByRole('combobox', { name: 'Checker First choice' })).toHaveText('big')
-  await expect(page.getByRole('combobox', { name: 'Verifier First choice' })).toHaveText('Same as Checker')
+  await page.getByRole('button', { name: 'Set roles' }).click()
+  await expect(sheet(page).getByRole('combobox', { name: 'Checker First choice' })).toHaveText('big')
+  await expect(sheet(page).getByRole('combobox', { name: 'Verifier First choice' })).toHaveText('Same as Checker')
 })
 
 test('starting a scan without an API key explains what is missing', async ({ page }) => {

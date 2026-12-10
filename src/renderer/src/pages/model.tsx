@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { CheckCircle2, Loader2, Plus, RefreshCw, Trash2, Wifi, XCircle } from 'lucide-react'
+import { CheckCircle2, Loader2, Plus, RefreshCw, Trash2, Users, Wifi, XCircle } from 'lucide-react'
 import {
   CUSTOM_PROVIDER,
   LLM_ROLES,
@@ -10,13 +10,13 @@ import {
   type LlmOverview,
   type LlmProbe,
   type LlmRole,
+  type LlmRoles,
   type LlmTest
 } from '@shared/api'
 import {
   EmptyRow,
   ErrorText,
   FormRow,
-  FormSection,
   LinkRow,
   PageHeader,
   Panel,
@@ -27,6 +27,14 @@ import {
 } from '@renderer/components/page'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger
+} from '@renderer/components/ui/dialog'
 import { Input } from '@renderer/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@renderer/components/ui/sheet'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
@@ -95,80 +103,80 @@ export function ModelSettings() {
         title={t.nav.model}
         description={t.model.description}
         actions={
-          <Button onClick={() => setEditing({ connection: null })} disabled={!data}>
-            <Plus />
-            {t.model.add}
-          </Button>
+          <>
+            {data && <RolesDialog overview={data} onSaved={apply} />}
+            <Button onClick={() => setEditing({ connection: null })} disabled={!data}>
+              <Plus />
+              {t.model.add}
+            </Button>
+          </>
         }
       />
       <ErrorText error={error ?? overview.error} />
       {data && (
-        <div className="flex flex-col gap-6">
-          <Roles overview={data} onChange={apply} onError={setError} />
-          <Panel title={t.model.connections}>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-full pl-4">{t.model.name}</TableHead>
-                  <TableHead className="hidden lg:table-cell">{t.model.provider}</TableHead>
-                  <TableHead>{t.model.usedBy}</TableHead>
-                  <TableHead className="hidden xl:table-cell">{t.model.key}</TableHead>
-                  <TableHead>{t.model.lastTest}</TableHead>
-                  <TableHead className="pr-4" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.connections.length === 0 ? (
-                  <EmptyRow colSpan={6} text={t.model.noConnections} />
-                ) : (
-                  data.connections.map((c) => (
-                    <LinkRow key={c.id} open={() => setEditing({ connection: c })} label={t.model.openLabel(c.name)}>
-                      <TableCell className="max-w-0 pl-4">
-                        <div className="truncate font-medium">{c.name}</div>
-                        <div className="truncate text-muted-foreground text-xs">
-                          {c.model || t.model.defaultModel}
-                          {c.provider === CUSTOM_PROVIDER && ` @ ${c.baseUrl}`}
-                        </div>
-                      </TableCell>
-                      <TableCell className="hidden lg:table-cell">{label(c.provider)}</TableCell>
-                      <TableCell>
-                        <div className="flex gap-1">
-                          {LLM_ROLES.filter((r) => data.roles[r].includes(c.id)).map((r) => (
-                            <Badge key={r} variant={data.roles[r][0] === c.id ? 'secondary' : 'outline'}>
-                              {data.roles[r][0] === c.id ? t.model.role[r] : t.model.fallbackBadge(t.model.role[r])}
-                            </Badge>
-                          ))}
-                        </div>
-                      </TableCell>
-                      <TableCell className="hidden text-muted-foreground xl:table-cell">{keyText(c, t)}</TableCell>
-                      <TableCell>
-                        <TestSummary state={tests[c.id]} />
-                      </TableCell>
-                      <TableCell className="pr-4">
-                        <RowActions>
-                          <IconAction
-                            icon={Wifi}
-                            tip={t.model.test}
-                            label={t.model.testLabel(c.name)}
-                            disabled={tests[c.id]?.kind === 'running'}
-                            onClick={() => void runTest(c)}
-                          />
-                          <IconAction
-                            icon={Trash2}
-                            destructive
-                            tip={t.model.remove}
-                            label={t.model.removeLabel(c.name)}
-                            onClick={() => void remove(c)}
-                          />
-                        </RowActions>
-                      </TableCell>
-                    </LinkRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </Panel>
-        </div>
+        <Panel title={t.model.connections}>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-full pl-4">{t.model.name}</TableHead>
+                <TableHead className="hidden lg:table-cell">{t.model.provider}</TableHead>
+                <TableHead>{t.model.usedBy}</TableHead>
+                <TableHead className="hidden xl:table-cell">{t.model.key}</TableHead>
+                <TableHead>{t.model.lastTest}</TableHead>
+                <TableHead className="pr-4" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.connections.length === 0 ? (
+                <EmptyRow colSpan={6} text={t.model.noConnections} />
+              ) : (
+                data.connections.map((c) => (
+                  <LinkRow key={c.id} open={() => setEditing({ connection: c })} label={t.model.openLabel(c.name)}>
+                    <TableCell className="max-w-0 pl-4">
+                      <div className="truncate font-medium">{c.name}</div>
+                      <div className="truncate text-muted-foreground text-xs">
+                        {c.model || t.model.defaultModel}
+                        {c.provider === CUSTOM_PROVIDER && ` @ ${c.baseUrl}`}
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden lg:table-cell">{label(c.provider)}</TableCell>
+                    <TableCell>
+                      <div className="flex gap-1">
+                        {LLM_ROLES.filter((r) => data.roles[r].includes(c.id)).map((r) => (
+                          <Badge key={r} variant={data.roles[r][0] === c.id ? 'secondary' : 'outline'}>
+                            {data.roles[r][0] === c.id ? t.model.role[r] : t.model.fallbackBadge(t.model.role[r])}
+                          </Badge>
+                        ))}
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden text-muted-foreground xl:table-cell">{keyText(c, t)}</TableCell>
+                    <TableCell>
+                      <TestSummary state={tests[c.id]} />
+                    </TableCell>
+                    <TableCell className="pr-4">
+                      <RowActions>
+                        <IconAction
+                          icon={Wifi}
+                          tip={t.model.test}
+                          label={t.model.testLabel(c.name)}
+                          disabled={tests[c.id]?.kind === 'running'}
+                          onClick={() => void runTest(c)}
+                        />
+                        <IconAction
+                          icon={Trash2}
+                          destructive
+                          tip={t.model.remove}
+                          label={t.model.removeLabel(c.name)}
+                          onClick={() => void remove(c)}
+                        />
+                      </RowActions>
+                    </TableCell>
+                  </LinkRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </Panel>
       )}
       {data && (
         <ConnectionSheet
@@ -195,78 +203,118 @@ export function ModelSettings() {
   )
 }
 
-function Roles({
+function RolesDialog({ overview, onSaved }: { overview: LlmOverview; onSaved: (next: LlmOverview) => void }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" disabled={overview.connections.length === 0}>
+          <Users />
+          {t.model.roles}
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="flex max-h-[calc(100vh-4rem)] flex-col gap-0 p-0 sm:max-w-2xl">
+        <DialogHeader className="border-b px-6 py-4">
+          <DialogTitle>{t.model.roles}</DialogTitle>
+          <DialogDescription>{t.model.rolesHint}</DialogDescription>
+        </DialogHeader>
+        <RolesForm
+          overview={overview}
+          onCancel={() => setOpen(false)}
+          onSaved={(next) => {
+            onSaved(next)
+            setOpen(false)
+          }}
+        />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function RolesForm({
   overview,
-  onChange,
-  onError
+  onCancel,
+  onSaved
 }: {
   overview: LlmOverview
-  onChange: (next: LlmOverview) => void
-  onError: (error: unknown) => void
+  onCancel: () => void
+  onSaved: (next: LlmOverview) => void
 }) {
   const { t } = useI18n()
   const NONE = 'none'
+  const [roles, setRoles] = useState<LlmRoles>(overview.roles)
   const [busy, setBusy] = useState(false)
-  const save = (role: LlmRole, chain: number[]) => {
+  const [error, setError] = useState<unknown>(null)
+  const pick = (role: LlmRole, position: number, value: string) =>
+    setRoles((prev) => ({ ...prev, [role]: placeInChain(prev[role], position, value === NONE ? null : Number(value)) }))
+  const save = () => {
     setBusy(true)
+    setError(null)
     server
-      .call('llm.setRoles', { ...overview.roles, [role]: chain })
-      .then(onChange)
-      .catch(onError)
+      .call('llm.setRoles', roles)
+      .then(onSaved)
+      .catch(setError)
       .finally(() => setBusy(false))
-  }
-  const pick = (role: LlmRole, position: number, value: string) => {
-    const current = overview.roles[role]
-    if (value === NONE) {
-      save(role, position === 0 ? [] : current.filter((__, i) => i !== position))
-      return
-    }
-    const id = Number(value)
-    const next = [...current]
-    next[position] = id
-    save(
-      role,
-      next.filter((other, i) => other !== id || i === position)
-    )
   }
 
   return (
-    <FormSection title={t.model.roles} footer={<p className="text-xs text-muted-foreground">{t.model.rolesHint}</p>}>
-      {LLM_ROLES.map((role) => {
-        const chain = overview.roles[role]
-        const slots = Math.min(MAX_ROLE_CHAIN, chain.length + 1)
-        return (
-          <FormRow key={role} id={`llm-role-${role}`} label={t.model.role[role]} hint={t.model.roleHint[role]}>
-            <div className="flex flex-col gap-2">
-              {Array.from({ length: slots }, (_, position) => {
-                const taken = chain.filter((__, i) => i !== position)
-                const label = position === 0 ? t.model.primary : t.model.fallbackN(position)
-                return (
-                  <div key={position} className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-3">
-                    <span className="text-xs text-muted-foreground">{label}</span>
-                    <SelectField
-                      id={position === 0 ? `llm-role-${role}` : undefined}
-                      label={`${t.model.role[role]} ${label}`}
-                      value={chain[position] === undefined ? NONE : String(chain[position])}
-                      options={[
-                        { value: NONE, label: position === 0 ? t.model.follow[role] : t.model.noFallback },
-                        ...overview.connections
-                          .filter((c) => !taken.includes(c.id))
-                          .map((c) => ({ value: String(c.id), label: c.name }))
-                      ]}
-                      onChange={(v) => pick(role, position, v)}
-                      disabled={busy || overview.connections.length === 0}
-                      className="w-full"
-                    />
-                  </div>
-                )
-              })}
-            </div>
-          </FormRow>
-        )
-      })}
-    </FormSection>
+    <>
+      <div className="min-h-0 flex-1 divide-y overflow-y-auto">
+        {LLM_ROLES.map((role) => {
+          const chain = roles[role]
+          const slots = Math.min(MAX_ROLE_CHAIN, chain.length + 1)
+          return (
+            <FormRow key={role} id={`llm-role-${role}`} label={t.model.role[role]} hint={t.model.roleHint[role]}>
+              <div className="flex flex-col gap-2">
+                {Array.from({ length: slots }, (_, position) => {
+                  const taken = chain.filter((__, i) => i !== position)
+                  const label = position === 0 ? t.model.primary : t.model.fallbackN(position)
+                  return (
+                    <div key={position} className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-3">
+                      <span className="text-xs text-muted-foreground">{label}</span>
+                      <SelectField
+                        id={position === 0 ? `llm-role-${role}` : undefined}
+                        label={`${t.model.role[role]} ${label}`}
+                        value={chain[position] === undefined ? NONE : String(chain[position])}
+                        options={[
+                          { value: NONE, label: position === 0 ? t.model.follow[role] : t.model.noFallback },
+                          ...overview.connections
+                            .filter((c) => !taken.includes(c.id))
+                            .map((c) => ({ value: String(c.id), label: c.name }))
+                        ]}
+                        onChange={(v) => pick(role, position, v)}
+                        disabled={busy}
+                        className="w-full"
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+            </FormRow>
+          )
+        })}
+      </div>
+      <div className="flex flex-col gap-3 border-t bg-muted/30 px-6 py-4">
+        <ErrorText error={error} />
+        <div className="flex items-center justify-end gap-2">
+          <Button variant="ghost" onClick={onCancel}>
+            {t.model.cancel}
+          </Button>
+          <Button disabled={busy} onClick={save}>
+            {t.model.save}
+          </Button>
+        </div>
+      </div>
+    </>
   )
+}
+
+function placeInChain(chain: number[], position: number, id: number | null): number[] {
+  if (id === null) return position === 0 ? [] : chain.filter((__, i) => i !== position)
+  const next = [...chain]
+  next[position] = id
+  return next.filter((other, i) => other !== id || i === position)
 }
 
 function TestSummary({ state }: { state: TestState | undefined }) {

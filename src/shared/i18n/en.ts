@@ -390,7 +390,7 @@ export const en = {
   model: {
     description: 'Connect the LLMs that plan and run scans.',
     add: 'Add connection',
-    roles: 'Roles',
+    roles: 'Set roles',
     rolesHint: 'When a connection fails, the next one takes over.',
     role: { planner: 'Planner', worker: 'Checker', retest: 'Verifier' },
     roleHint: {
