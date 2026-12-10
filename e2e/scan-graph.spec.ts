@@ -113,8 +113,8 @@ test('a target shows its graph and a node opens its details and tool calls', asy
       await page.keyboard.press('Escape')
       await page.getByRole('tab', { name: 'Findings' }).click()
       await expect(page.getByText('No findings yet.').first()).toBeVisible()
-      await page.getByRole('tab', { name: 'Report' }).click()
-      await expect(page.getByRole('heading', { name: 'Aegis Hub report: app.example.com' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible()
+      await expect(page.getByRole('tab', { name: 'Report' })).toHaveCount(0)
     } finally {
       await app.close()
     }
