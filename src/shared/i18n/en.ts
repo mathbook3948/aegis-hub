@@ -302,6 +302,7 @@ export const en = {
     loadingOlder: 'Loading earlier messages',
     agentNow: 'Now',
     thinkingNow: 'Thinking',
+    thoughts: 'Thoughts',
     agentName: { planner: 'Planner', worker: 'Worker' },
     tokenCount: (n: string) => `${n} tokens`,
     noTimeline: 'Nothing has happened yet.',
@@ -324,7 +325,8 @@ export const en = {
     noAgents: 'No agent is running.',
     plannerIdle: 'Plans the next checks when a check finishes, and checks in every 10 minutes.',
     openAgent: (title: string) => `Open ${title}`,
-    openNode: (title: string) => `Open ${title}`
+    callOk: 'OK',
+    openCall: (summary: string) => `Open ${summary}`
   },
   findings: {
     open: 'Open findings',

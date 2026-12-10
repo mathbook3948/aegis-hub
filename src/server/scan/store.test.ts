@@ -103,6 +103,7 @@ test('a chat keeps the order entries were written in when they share a milliseco
     store.recordMessage(scan, node, 'worker', {
       connection: 'c',
       model: 'm',
+      thinking: `thought about ${text}`,
       text,
       toolCalls: [],
       stopReason: 'stop',
@@ -127,7 +128,9 @@ test('a chat keeps the order entries were written in when they share a milliseco
   } finally {
     now.mockRestore()
   }
-  expect(store.chat(scan, node).items.map((e) => e.kind)).toEqual(['agent', 'owner', 'tool', 'agent'])
+  const items = store.chat(scan, node).items
+  expect(items.map((e) => e.kind)).toEqual(['agent', 'owner', 'tool', 'agent'])
+  expect(items[0]).toMatchObject({ thinking: 'thought about second', text: 'second' })
 })
 
 test('cited evidence must be a fact or finding of the same graph', () => {

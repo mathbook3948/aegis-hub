@@ -288,6 +288,7 @@ export const ko: Messages = {
     loadingOlder: '이전 메시지 불러오는 중',
     agentNow: '지금',
     thinkingNow: '생각 중',
+    thoughts: '생각 과정',
     agentName: { planner: '플래너', worker: '작업자' },
     tokenCount: (n: string) => `토큰 ${n}`,
     noTimeline: '아직 아무 일도 없었습니다.',
@@ -310,7 +311,8 @@ export const ko: Messages = {
     noAgents: '돌고 있는 에이전트가 없습니다.',
     plannerIdle: '점검이 끝날 때와 10분마다 다음 점검을 계획합니다.',
     openAgent: (title) => `${title} 열기`,
-    openNode: (title: string) => `${title} 열기`
+    callOk: '성공',
+    openCall: (summary: string) => `${summary} 열기`
   },
   findings: {
     open: '미해결 취약점',

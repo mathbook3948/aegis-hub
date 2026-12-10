@@ -30,10 +30,14 @@ export function useScanActivity(scanId: number): ServerEvents['scan.activity'] |
   return useSyncExternalStore(subscribe, () => lastActivity.get(scanId) ?? null)
 }
 
-function useLoad(reload: () => Promise<void>, refreshOn: EventName | undefined): void {
+function useLoad(reload: () => Promise<void>, refreshOn: EventName | readonly EventName[] | undefined): void {
   useEffect(() => {
     void reload()
-    return refreshOn ? server.on(refreshOn, () => void reload()) : undefined
+    const events = refreshOn === undefined ? [] : typeof refreshOn === 'string' ? [refreshOn] : refreshOn
+    const offs = events.map((event) => server.on(event, () => void reload()))
+    return () => {
+      for (const off of offs) off()
+    }
   }, [reload, refreshOn])
 }
 
@@ -104,7 +108,7 @@ interface CursorState<T, P> {
 
 export function useCursorList<T, P extends Page<T> = Page<T>>(
   load: (params: PageParams) => Promise<P>,
-  refreshOn?: EventName
+  refreshOn?: EventName | readonly EventName[]
 ): CursorList<T, P> {
   const [state, setState] = useState<CursorState<T, P>>({ items: [], next: null, page: null })
   const [error, setError] = useState<unknown>(null)

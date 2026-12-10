@@ -227,6 +227,7 @@ export interface AgentActivity {
   phase: AgentPhase
   tool: string | null
   detail: string | null
+  thinking: string
   text: string
   turns: number
   startedAt: string | null
@@ -393,6 +394,7 @@ export type ChatEntry =
       kind: 'agent'
       id: number
       at: string
+      thinking: string
       text: string
       toolCalls: AgentToolCall[]
       model: string
@@ -510,6 +512,7 @@ export interface ServerMethods {
   'scan.runs': { params: PageParams & { scanId: number }; result: Page<ScanRun> }
   'scan.get': { params: { scanId: number }; result: ScanDetail }
   'scan.attempts': { params: PageParams & { scanId: number; nodeId: number }; result: Page<ScanAttempt> }
+  'scan.toolCall': { params: { scanId: number; callId: number }; result: ScanAttempt }
   'scan.toolCalls': { params: PageParams & { scanId: number; tool?: string }; result: ToolCallPage }
   'scan.timeline': { params: PageParams & { scanId: number }; result: Page<TimelineEvent> }
   'scan.messages': { params: PageParams & { scanId: number; nodeId: number | null }; result: Page<AgentMessage> }
@@ -539,6 +542,7 @@ export interface ServerEvents {
   'system.heartbeat': { at: number }
   'scan.updated': { scanId: number; status: ScanStatus }
   'scan.activity': { scanId: number; agents: AgentActivity[]; at: number }
+  'scan.message': { scanId: number }
 }
 
 export type MethodName = keyof ServerMethods
