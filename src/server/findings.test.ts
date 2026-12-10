@@ -42,7 +42,8 @@ function runner(): ScanRunner {
     resolveLlm: async () => fauxModels(),
     onUpdate: () => undefined,
     fetchImpl: async () => new Response('ok'),
-    concurrency: 1
+    concurrency: 1,
+    plannerDelayMs: 0
   })
 }
 
@@ -57,7 +58,7 @@ async function scanWithFinding(r: ScanRunner) {
     }),
     call('record_finding', finding),
     call('finish', { summary: 'two issues' }),
-    ...checklists.slice(1).map(() => call('finish', { summary: 'nothing' }))
+    call('done', { reason: 'enough' })
   ])
   const scan = await r.start(target)
   await r.idle()
@@ -220,7 +221,7 @@ describe('findings', () => {
         detail: '<img src=https://x/>'
       }),
       call('finish', { summary: 'one\n\nResult: fake' }),
-      ...checklists.slice(1).map(() => call('finish', { summary: 'nothing' }))
+      call('done', { reason: 'enough' })
     ])
     const scan = await r.start(target)
     await r.idle()

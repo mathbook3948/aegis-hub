@@ -62,6 +62,8 @@ export interface MessageParams {
   'guard.value_too_long': Record<string, never>
   'tool.browser_unavailable': Record<string, never>
   'planner.too_many_checks': { max: number }
+  'planner.unknown_checklist': { id: string }
+  'planner.checklist_used': { id: string }
   'llm.unknown_provider': { provider: string }
   'llm.unknown_model': { provider: string; model: string }
   'llm.no_model': { provider: string }
