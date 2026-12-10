@@ -42,7 +42,11 @@ export function PageHeader({
           </h2>
           {badge && <div className="shrink-0">{badge}</div>}
         </div>
-        {description && <p className="mt-1 truncate text-sm text-muted-foreground">{description}</p>}
+        {description && (
+          <p className="mt-1 truncate text-sm text-muted-foreground" title={description}>
+            {description}
+          </p>
+        )}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>
