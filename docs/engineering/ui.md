@@ -13,12 +13,14 @@ renderer 화면을 어떤 컴포넌트와 스타일로 만드는지 정한다.
 - 색과 반경은 `src/renderer/src/assets/main.css`의 CSS 변수로만 정한다.
 - 다크 모드는 운영체제 설정을 따른다.
 - 화면 틀은 shadcn Sidebar의 inset 레이아웃이다.
+- macOS에서는 창 버튼(신호등)이 사이드바 위에 겹치므로 `mac:` 변형으로 사이드바 머리 위에 여백을 두고, 사이드바를 접으면 상단 헤더 왼쪽에 여백을 둔다.
 - 왼쪽 사이드바는 Features(Dashboard, Targets, Findings)와 System(Model, Settings) 두 묶음으로 나눈다.
 - 한 번에 한 페이지만 보여 주고, 페이지는 `src/renderer/src/pages/`에 하나씩 둔다.
 - 페이지는 제목과 설명, 필요하면 숫자 카드 한 줄, 그 아래 테이블 순서로 짠다.
 - 목록은 카드를 나열하지 않고 shadcn Table로 보여 준다.
 - 행을 누르면 그 항목의 상세가 열리고, 따로 열기 버튼을 두지 않는다.
 - 행 끝의 동작 버튼은 `RowActions`에 넣어 눌러도 행이 열리지 않게 한다.
+- 행 동작은 테두리와 배경 없이 아이콘만 보이는 `IconAction`이고, 툴팁으로 이름을 보여 준다.
 - 테이블은 가로로 넘치지 않게 긴 열 하나가 남는 폭을 차지하고 말줄임하며, 덜 중요한 열은 좁은 창에서 숨긴다.
 - 목록은 한꺼번에 가져오지 않고 서버에서 커서 기반으로 한 페이지(기본 50개)씩 받아 끝에 가까워지면 다음 페이지를 더 받는다.
 - 목록은 `src/renderer/src/components/virtual-list.tsx`의 `VirtualTable`이나 `VirtualList`로 그리며, shadcn ScrollArea 안에서 보이는 행만 그린다.

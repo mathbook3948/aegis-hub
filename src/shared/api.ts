@@ -475,7 +475,6 @@ export interface ServerMethods {
   'target.page': { params: PageParams & { query?: string }; result: Page<TargetRow> }
   'target.create': { params: NewTarget; result: Target }
   'target.remove': { params: { id: number }; result: { removed: boolean } }
-  'target.test': { params: { id: number }; result: CurlResult }
   'target.update': { params: TargetSettings; result: Target }
   'target.assets': { params: PageParams & { id: number; kind: AssetKind }; result: Page<AnyAsset> }
   'scan.start': { params: { targetId: number; locale?: Locale }; result: Scan }

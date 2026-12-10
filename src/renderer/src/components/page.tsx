@@ -135,7 +135,6 @@ export function IconAction({
   tip,
   label,
   onClick,
-  variant = 'outline',
   destructive = false,
   disabled = false
 }: {
@@ -143,7 +142,6 @@ export function IconAction({
   tip: string
   label: string
   onClick: () => void
-  variant?: 'default' | 'outline' | 'ghost'
   destructive?: boolean
   disabled?: boolean
 }) {
@@ -152,7 +150,7 @@ export function IconAction({
       <TooltipTrigger asChild>
         <span className="inline-flex">
           <Button
-            variant={variant}
+            variant="ghost"
             size="icon-sm"
             className={cn(destructive && 'text-destructive hover:text-destructive')}
             aria-label={label}

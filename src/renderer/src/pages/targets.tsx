@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useState } from 'react'
-import { ArrowLeft, Download, Pause, Play, Plus, Search, Square, Trash2, Wifi } from 'lucide-react'
+import { ArrowLeft, Download, Pause, Play, Plus, Search, Square, Trash2 } from 'lucide-react'
 import type {
   AnyAsset,
   AssetKind,
@@ -60,7 +60,6 @@ import { isNotFound } from '@renderer/lib/data'
 import { useCursorList, usePolling, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
-import { forgetTargetTest, type TestState, testTarget, useTargetTest } from '@renderer/lib/target-tests'
 
 const PLACEHOLDER: Record<TargetKind, string> = {
   url: 'https://app.example.com',
@@ -100,7 +99,6 @@ function useTargetActions(onRemoved: () => Promise<void> | void) {
     remove: (id: number) =>
       run(async () => {
         await server.call('target.remove', { id })
-        forgetTargetTest(id)
         await onRemoved()
       }),
     run
@@ -151,7 +149,6 @@ function TargetList({ navigate }: { navigate: Navigate }) {
               <TableHead className="w-28">{t.targets.statusColumn}</TableHead>
               <TableHead className="hidden w-48 lg:table-cell">{t.targets.findingsColumn}</TableHead>
               <TableHead className="hidden w-36 2xl:table-cell">{t.targets.limits}</TableHead>
-              <TableHead className="w-36">{t.targets.lastTest}</TableHead>
               <TableHead className="w-32 pr-4 text-right">{t.common.actions}</TableHead>
             </TableRow>
           }
@@ -193,7 +190,6 @@ function TargetRow({
   remove: () => void
 }) {
   const { t } = useI18n()
-  const test = useTargetTest(target.id)
   return (
     <LinkRow measure={measure} open={open} label={t.targets.openLabel(target.value)}>
       <TableCell className="max-w-0 truncate pl-4 font-medium" title={target.value}>
@@ -206,19 +202,9 @@ function TargetRow({
       <TableCell className="hidden text-xs text-muted-foreground tabular-nums 2xl:table-cell">
         {t.targets.limitValue(target.ratePerMin, target.maxRequestsPerScan)}
       </TableCell>
-      <TableCell>
-        <TestBadge state={test} />
-      </TableCell>
       <RowActions>
         <IconAction
-          icon={Wifi}
-          tip={t.targets.test}
-          label={t.targets.testLabel(target.value)}
-          onClick={() => void testTarget(target.id)}
-        />
-        <IconAction
           icon={Play}
-          variant="default"
           tip={t.targets.scan}
           label={t.targets.scanLabel(target.value)}
           disabled={scan !== null && isActive(scan.status)}
@@ -226,7 +212,6 @@ function TargetRow({
         />
         <IconAction
           icon={Trash2}
-          variant="ghost"
           destructive
           tip={t.targets.remove}
           label={t.targets.removeLabel(target.value)}
@@ -242,38 +227,6 @@ function statusTone(status: number): Tone {
   if (status >= 400) return 'warning'
   if (status >= 300) return 'info'
   return 'success'
-}
-
-function TestBadge({ state }: { state: TestState | undefined }) {
-  const { t } = useI18n()
-  if (state === undefined) return <span className="text-xs text-muted-foreground">{t.targets.notTested}</span>
-  if (state.kind === 'testing') return <ToneBadge tone="info">{t.targets.testing}</ToneBadge>
-  if (state.kind === 'error') return <ToneBadge tone="danger">{t.targets.testFailed}</ToneBadge>
-  return (
-    <span className="flex items-center gap-2 whitespace-nowrap">
-      <ToneBadge tone={statusTone(state.result.status)}>HTTP {state.result.status}</ToneBadge>
-      <span className="text-xs text-muted-foreground tabular-nums">{t.targets.ms(state.result.durationMs)}</span>
-    </span>
-  )
-}
-
-function TestDetail({ state }: { state: TestState | undefined }) {
-  const { t, sayError } = useI18n()
-  if (state === undefined || state.kind === 'testing') return <TestBadge state={state} />
-  if (state.kind === 'error') return <p className="text-sm text-destructive">{sayError(state.error)}</p>
-  const { result } = state
-  return (
-    <div className="grid gap-1 text-sm">
-      <TestBadge state={state} />
-      <span className="break-all text-muted-foreground">{result.url}</span>
-      {result.redirects.length > 0 && (
-        <span className="text-xs text-muted-foreground">{t.targets.redirects(result.redirects.length)}</span>
-      )}
-      {result.blockedRedirect && (
-        <span className="text-xs text-warning">{t.targets.blockedRedirect(result.blockedRedirect)}</span>
-      )}
-    </div>
-  )
 }
 
 function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: number | null; navigate: Navigate }) {
@@ -293,7 +246,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
     [targetId]
   )
   const open = useCursorList<Finding>(loadOpen, 'scan.updated')
-  const test = useTargetTest(targetId)
   const back = () => navigate({ page: 'targets', targetId: null })
   const actions = useTargetActions(back)
   const [error, setError] = useState<unknown>(null)
@@ -329,10 +281,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
         actions={
           target && (
             <>
-              <Button variant="outline" onClick={() => void testTarget(target.id)}>
-                <Wifi />
-                {t.targets.test}
-              </Button>
               {scan &&
                 scanId !== null &&
                 scan.status === 'running' &&
@@ -358,15 +306,8 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                   {scanId === null ? t.targets.scan : t.targets.continue}
                 </Button>
               )}
-              {scanId !== null && (
-                <Button variant="outline" onClick={() => downloadReport(scanId, locale).catch(setError)}>
-                  <Download />
-                  {t.scans.report}
-                </Button>
-              )}
               <IconAction
                 icon={Trash2}
-                variant="ghost"
                 destructive
                 tip={t.targets.remove}
                 label={t.targets.removeLabel(target.value)}
@@ -467,9 +408,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                     </Field>
                     <Field label={t.targets.ownerConfirmed}>{time(target.ownerConfirmedAt)}</Field>
                     <Field label={t.targets.added}>{time(target.createdAt)}</Field>
-                    <Field label={t.targets.lastTest}>
-                      <TestDetail state={test} />
-                    </Field>
                   </dl>
                 </Panel>
                 <div className="grid content-start gap-4">
@@ -543,7 +481,17 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               </Panel>
             </TabsContent>
             <TabsContent value="report" className="mt-2">
-              <Panel title={t.scans.tabReport}>
+              <Panel
+                title={t.scans.tabReport}
+                actions={
+                  scanId !== null && (
+                    <Button variant="outline" size="sm" onClick={() => downloadReport(scanId, locale).catch(setError)}>
+                      <Download />
+                      {t.scans.report}
+                    </Button>
+                  )
+                }
+              >
                 {scanId !== null ? <ReportView scanId={scanId} locale={locale} /> : notStarted}
               </Panel>
             </TabsContent>

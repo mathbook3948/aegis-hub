@@ -30,7 +30,7 @@ export function AppSidebar({ current, navigate }: { current: PageId; navigate: N
   const { t } = useI18n()
   return (
     <Sidebar variant="inset">
-      <SidebarHeader className="app-drag app-titlebar">
+      <SidebarHeader className="app-drag mac:pt-10">
         <div className="flex items-center gap-2 px-2 py-1.5">
           <div className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
             <ShieldCheck className="size-4" />

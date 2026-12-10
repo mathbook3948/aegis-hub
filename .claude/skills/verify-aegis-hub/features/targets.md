@@ -1,17 +1,16 @@
 # Targets
 
-Targets lets a user register a URL or host they own, test that the app can reach it through the guard, and remove it again.
+Targets lets a user register a URL or host they own and remove it again.
 
 ## Sub-features
 
 - `target-add` adds a target once the ownership box is checked.
-- `target-test` sends one GET through the guard and shows the HTTP status.
 - `target-remove` deletes the target from the list.
 
 ## How to get to it (user POV)
 
 - Open `Targets` in the sidebar and choose `Add target`. In the dialog, pick URL or Host, type the value into the `Target` input, check `I own this host or am authorized to test it`, and choose `Add`.
-- Each target is a table row. Choose `Test`, `Scan`, or the trash button on a row.
+- Each target is a table row. Choose the `Scan` or trash icon on a row.
 
 ## Driving it with scripts/app.ts
 
