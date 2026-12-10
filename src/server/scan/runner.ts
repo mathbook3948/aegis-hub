@@ -16,7 +16,7 @@ import type { Fetch } from '../tools/curl'
 import type { PortProbe } from '../tools/nmap'
 import type { TlsProbe } from '../tools/sslscan'
 import type { Browse } from '../browser'
-import { runPlanner } from './planner'
+import { runPlanner, snapshot } from './planner'
 import { ScanStore } from './store'
 import { runWorker, type WorkerResult } from './worker'
 import type { AppMessage } from '@shared/api'
@@ -34,12 +34,15 @@ export interface ScanRunnerOptions {
   maxIntents?: number
   maxTurns?: number
   timeLimitMs?: number
+  plannerDelayMs?: number
 }
 
 const DEFAULT_MAX_TURNS = 40
 const DEFAULT_CONCURRENCY = 3
 const DEFAULT_MAX_INTENTS = 20
-const MAX_PLANNER_ROUNDS = 3
+const MAX_PLANNER_ROUNDS = 20
+const MAX_PLANNER_FAILURES = 3
+const DEFAULT_PLANNER_DELAY_MS = 1500
 const PLANNED_PER_ROUND = 5
 const DEFAULT_TIME_LIMIT_MS = 60 * 60 * 1000
 
@@ -63,7 +66,7 @@ export class ScanRunner {
     return this.launch(target, {
       goal: englishText(message('scan.goal', { host: target.host })),
       goalPayload: { label: message('scan.goal', { host: target.host }) },
-      intents: checklists.map((c) => ({ title: c.title, detail: c.body, payload: { checklist: c.id } })),
+      intents: checklists.slice(0, 1).map((c) => ({ title: c.title, detail: c.body, payload: { checklist: c.id } })),
       planner: true,
       retestOf: null
     })
@@ -224,8 +227,9 @@ export class ScanRunner {
       this.options.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS
     )
     controller.signal.addEventListener('abort', () => this.wake(scanId), { once: true })
-    const tally = { finished: 0, lastStop: null as AppMessage | null }
+    const tally = { finished: 0, settled: 0, lastStop: null as AppMessage | null }
     const active = new Set<Promise<void>>()
+    let planning: Promise<void> | null = null
     let fatal: unknown = null
     try {
       const guard = new Guard(guardPolicy(target))
@@ -233,8 +237,11 @@ export class ScanRunner {
       this.options.onUpdate(scanId, 'running')
       const concurrency = Math.max(1, this.options.concurrency ?? DEFAULT_CONCURRENCY)
       const maxIntents = this.options.maxIntents ?? DEFAULT_MAX_INTENTS
+      const delayMs = this.options.plannerDelayMs ?? DEFAULT_PLANNER_DELAY_MS
       let plannerRounds = 0
-      let plannerSettled = false
+      let plannedAt = 0
+      let seen = snapshot(this.store, scanId)
+      let failures = 0
       for (;;) {
         while (!controller.signal.aborted && !this.store.isPaused(scanId) && active.size < concurrency) {
           const intent = this.store.openIntents(scanId)[0]
@@ -246,9 +253,60 @@ export class ScanRunner {
           )
           active.add(job)
         }
+        const hinted = planner && this.store.unreadHints(scanId).length > 0
+        const room = maxIntents - this.store.nodesOf(scanId, 'intent').length
+        if (
+          planner &&
+          planning === null &&
+          failures < MAX_PLANNER_FAILURES &&
+          !controller.signal.aborted &&
+          !this.store.isPaused(scanId) &&
+          room > 0 &&
+          (tally.settled > plannedAt || hinted) &&
+          (plannerRounds < MAX_PLANNER_ROUNDS || hinted)
+        ) {
+          plannerRounds += 1
+          const before = plannedAt
+          plannedAt = tally.settled
+          const round: Promise<void> = (async () => {
+            await pause(delayMs, controller.signal)
+            if (this.store.isPaused(scanId) || controller.signal.aborted) {
+              plannerRounds -= 1
+              plannedAt = before
+              return
+            }
+            plannedAt = tally.settled
+            const result = await runPlanner({
+              llm: llm.planner,
+              host: target.host,
+              store: this.store,
+              scanId,
+              goalId,
+              maxNewIntents: Math.min(maxIntents - this.store.nodesOf(scanId, 'intent').length, PLANNED_PER_ROUND),
+              signal: controller.signal,
+              seen,
+              onAdd: () => this.wake(scanId)
+            })
+            if (result.failed) throw new Error('planner round failed')
+            failures = 0
+            seen = result.seen
+            if (result.added.length > 0) this.options.onUpdate(scanId, 'running')
+          })()
+            .catch((error: unknown) => {
+              console.error(`[server] planner round failed: ${String(error)}`)
+              failures += 1
+              plannedAt = before
+              if (failures >= MAX_PLANNER_FAILURES)
+                this.store.markHintsRead(this.store.unreadHints(scanId).map((h) => h.id))
+            })
+            .finally(() => {
+              planning = null
+            })
+          planning = round
+        }
         const wake = this.nextWake(scanId)
-        if (active.size > 0) {
-          await Promise.race([...active, wake])
+        if (active.size > 0 || planning !== null) {
+          await Promise.race([...active, ...(planning ? [planning] : []), wake])
           continue
         }
         if (controller.signal.aborted) break
@@ -256,38 +314,15 @@ export class ScanRunner {
           await wake
           continue
         }
-        const hinted = planner && this.store.unreadHints(scanId).length > 0
-        if (hinted) plannerSettled = false
-        if (!planner || plannerSettled || (plannerRounds >= MAX_PLANNER_ROUNDS && !hinted)) break
-        const room = maxIntents - this.store.nodesOf(scanId, 'intent').length
-        if (room <= 0) break
-        plannerRounds += 1
-        const added = await runPlanner({
-          llm: llm.planner,
-          host: target.host,
-          store: this.store,
-          scanId,
-          goalId,
-          maxNewIntents: Math.min(room, PLANNED_PER_ROUND),
-          signal: controller.signal
-        })
-        if (added === 0) {
-          plannerSettled = true
-          if (
-            this.store.openIntents(scanId).length === 0 &&
-            !this.store.isPaused(scanId) &&
-            this.store.unreadHints(scanId).length === 0
-          )
-            break
-        }
-        this.options.onUpdate(scanId, 'running')
+        if (this.store.openIntents(scanId).length > 0) continue
+        break
       }
     } catch (error) {
       fatal = error
       controller.abort(toAppMessage(error))
     }
     this.closing.add(scanId)
-    await Promise.allSettled([...active])
+    await Promise.allSettled([...active, ...(planning ? [planning] : [])])
     try {
       const stopped = controller.signal.aborted
         ? { kind: 'stopped', reason: toAppMessage(controller.signal.reason) }
@@ -320,7 +355,7 @@ export class ScanRunner {
     llm: ScanModels,
     guard: Guard,
     controller: AbortController,
-    tally: { finished: number; lastStop: AppMessage | null }
+    tally: { finished: number; settled: number; lastStop: AppMessage | null }
   ): Promise<void> {
     let result: WorkerResult
     const own = new AbortController()
@@ -361,6 +396,7 @@ export class ScanRunner {
       tally.lastStop = result.reason
       this.store.setNodeState(intent.id, 'blocked', { outcome: result })
     }
+    tally.settled += 1
     this.options.onUpdate(scanId, 'running')
   }
 }
@@ -392,6 +428,19 @@ function retestDetail(finding: { title: string; detail: string; evidence: string
     finding.detail,
     '</recorded-data>'
   ].join('\n')
+}
+
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal.aborted) return Promise.resolve()
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal.addEventListener('abort', done, { once: true })
+  })
 }
 
 const CANCELLED = message('scan.cancelled_by_user')
