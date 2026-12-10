@@ -37,6 +37,7 @@
 - playwright는 실제 Playwright가 아니라 Electron의 숨은 창으로 페이지를 열고, 클릭과 입력만 할 수 있으며 임의의 스크립트는 받지 않는다.
 - playwright 창은 호출마다 저장소와 캐시를 비운 메모리 세션을 쓰고, 범위 밖 요청, ws와 file 같은 다른 프로토콜, 다운로드, 권한 요청, 새 창을 막는다.
 - playwright 창은 서버가 호출마다 띄우는 로컬 프록시만 거쳐 나가고, 프록시는 범위 안의 호스트와 포트로 가는 연결만 연다.
+- playwright 창의 모든 문서에는 `allow-modals`를 뺀 CSP sandbox 헤더를 붙여, 페이지의 alert, confirm, print가 사용자 화면에 대화상자를 띄우지 못하고 콘솔에 무시됐다는 기록만 남긴다.
 - playwright 창은 프록시를 거치지 않는 UDP를 꺼서 WebRTC가 다른 곳에 닿지 못하게 한다.
 - playwright 페이지가 보내는 요청 하나하나는 main이 서버에 물어 스캔 guard에서 허락을 받은 뒤에 나간다.
 - 페이지 요청도 다른 도구와 같은 요청 상한과 분당 요청 수를 함께 쓴다.
