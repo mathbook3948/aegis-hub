@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { BrowseJob } from '@shared/protocol'
-import { actionScript, judgeRequest, MAX_LINKS, toSnapshot } from './browse-policy'
+import { actionScript, isNoModalsWarning, judgeRequest, MAX_LINKS, toSnapshot, withoutModals } from './browse-policy'
 
 const job: BrowseJob = {
   scope: { kind: 'origin', host: 'app.example.com', origin: 'https://app.example.com', port: 443 },
@@ -45,6 +45,31 @@ describe('judgeRequest', () => {
 
   test('allows write methods only when the target enables them', () => {
     expect(judgeRequest('https://app.example.com/x', 'PUT', { ...job, allowWriteMethods: true }, 0).allow).toBe(true)
+  })
+})
+
+describe('withoutModals', () => {
+  test('sandboxes the page without allow-modals so alert and print never open a window', () => {
+    const [policy] = withoutModals({ 'Content-Type': ['text/html'] })['Content-Security-Policy'] ?? []
+    expect(policy).toMatch(/^sandbox /)
+    expect(policy).toContain('allow-scripts')
+    expect(policy).toContain('allow-same-origin')
+    expect(policy).not.toContain('allow-modals')
+    expect(policy).not.toContain('allow-popups')
+  })
+
+  test("keeps the page's own policy next to the sandbox", () => {
+    const headers = withoutModals({ 'Content-Security-Policy': ["default-src 'self'"] })
+    expect(headers['Content-Security-Policy']).toEqual(["default-src 'self'", expect.stringMatching(/^sandbox /)])
+  })
+
+  test("recognizes only Chromium's warning about the sandbox it adds", () => {
+    expect(
+      isNoModalsWarning(
+        'An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.'
+      )
+    ).toBe(true)
+    expect(isNoModalsWarning("Ignored call to 'alert()'. The document is sandboxed")).toBe(false)
   })
 })
 

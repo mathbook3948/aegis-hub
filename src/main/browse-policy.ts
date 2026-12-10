@@ -24,6 +24,17 @@ export function judgeRequest(rawUrl: string, method: string, job: BrowseJob, use
   return { allow: true, counted: true }
 }
 
+const NO_MODALS = 'sandbox allow-scripts allow-same-origin allow-forms allow-top-navigation'
+const NO_MODALS_WARNING = 'An iframe which has both allow-scripts and allow-same-origin'
+
+export function withoutModals(headers: Record<string, string[]> = {}): Record<string, string[]> {
+  return { ...headers, 'Content-Security-Policy': [...(headers['Content-Security-Policy'] ?? []), NO_MODALS] }
+}
+
+export function isNoModalsWarning(message: string): boolean {
+  return message.startsWith(NO_MODALS_WARNING)
+}
+
 export function actionScript(action: BrowseAction): string {
   const selector = JSON.stringify(action.selector)
   if (action.type === 'click') {

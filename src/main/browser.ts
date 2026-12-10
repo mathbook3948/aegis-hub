@@ -1,6 +1,14 @@
 import { app, BrowserWindow, session, type Session, type WebContents } from 'electron'
 import type { BrowseJob, BrowseReply, BrowseRequest, BrowseResult, TicketAsk } from '@shared/protocol'
-import { actionScript, clip, judgeRequest, SNAPSHOT_SCRIPT, toSnapshot } from './browse-policy'
+import {
+  actionScript,
+  clip,
+  isNoModalsWarning,
+  judgeRequest,
+  SNAPSHOT_SCRIPT,
+  toSnapshot,
+  withoutModals
+} from './browse-policy'
 
 const SETTLE_MS = 1500
 const SNAPSHOT_GRACE_MS = 2000
@@ -78,6 +86,7 @@ export class Browser {
 
   private async release(ses: Session): Promise<void> {
     ses.webRequest.onBeforeRequest((_details, callback) => callback({ cancel: true }))
+    ses.webRequest.onHeadersReceived(null)
     ses.webRequest.onCompleted(null)
     ses.removeAllListeners('will-download')
     try {
@@ -132,6 +141,10 @@ export class Browser {
       })
       ask(ticket)
     })
+    ses.webRequest.onHeadersReceived((details, callback) => {
+      const isFrame = details.resourceType === 'mainFrame' || details.resourceType === 'subFrame'
+      callback(isFrame ? { responseHeaders: withoutModals(details.responseHeaders) } : {})
+    })
     ses.webRequest.onCompleted({ urls: ['<all_urls>'] }, (details) => {
       if (details.resourceType === 'mainFrame') status = details.statusCode
     })
@@ -140,13 +153,21 @@ export class Browser {
       show: false,
       width: 1280,
       height: 900,
-      webPreferences: { session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false }
+      webPreferences: {
+        session: ses,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        spellcheck: false,
+        disableDialogs: true
+      }
     })
     const contents = win.webContents
     contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
     contents.setWindowOpenHandler(() => ({ action: 'deny' }))
     contents.on('console-message', (event) => {
-      if (consoleLines.length < MAX_CONSOLE) consoleLines.push(clip(`${event.level}: ${event.message}`))
+      if (consoleLines.length < MAX_CONSOLE && !isNoModalsWarning(event.message))
+        consoleLines.push(clip(`${event.level}: ${event.message}`))
     })
 
     let stop: (reason: string) => void = () => undefined
