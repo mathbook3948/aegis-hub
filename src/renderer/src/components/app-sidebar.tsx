@@ -1,4 +1,4 @@
-import { Bug, Cpu, LayoutDashboard, Settings, ShieldCheck, Target, type LucideIcon } from 'lucide-react'
+import { Bug, Cpu, LayoutDashboard, Settings, Target, type LucideIcon } from 'lucide-react'
 import { useI18n } from '@renderer/i18n'
 import { type Navigate, type PageId, toPage } from '@renderer/lib/route'
 import {
@@ -30,14 +30,7 @@ export function AppSidebar({ current, navigate }: { current: PageId; navigate: N
   const { t } = useI18n()
   return (
     <Sidebar variant="inset">
-      <SidebarHeader className="app-drag mac:pt-10">
-        <div className="flex items-center gap-2 px-2 py-1.5">
-          <div className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <ShieldCheck className="size-4" />
-          </div>
-          <h1 className="text-base font-semibold tracking-tight">Aegis Hub</h1>
-        </div>
-      </SidebarHeader>
+      <SidebarHeader className="app-drag hidden mac:block mac:h-9" />
       <SidebarContent>
         {GROUPS.map((group) => (
           <SidebarGroup key={group.label}>

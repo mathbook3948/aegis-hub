@@ -83,7 +83,6 @@ describe('targets', () => {
       h['target.update']({
         id: target.id,
         ratePerMin: 10,
-        maxRequestsPerScan: 10,
         allowWriteMethods: true,
         note: ''
       })
@@ -105,12 +104,12 @@ describe('target settings', () => {
   test('updates limits and the note, and validates them', async () => {
     const h = handlers()
     const target = await h['target.create']({ kind: 'host', value: 'app.example.com', ownerConfirmed: true })
-    const base = { id: target.id, ratePerMin: 30, maxRequestsPerScan: 200, allowWriteMethods: true, note: ' staging ' }
+    const base = { id: target.id, ratePerMin: 30, allowWriteMethods: true, note: ' staging ' }
     const updated = await h['target.update'](base)
     expect(updated).toMatchObject({ ...base, note: 'staging' })
     expect((await h['target.list']())[0]).toEqual(updated)
     await expect(h['target.update']({ ...base, ratePerMin: 0 })).rejects.toThrow(/from 1 to 600/)
-    await expect(h['target.update']({ ...base, maxRequestsPerScan: 1.5 })).rejects.toThrow(/whole number/)
+    await expect(h['target.update']({ ...base, ratePerMin: 1.5 })).rejects.toThrow(/whole number/)
     await expect(h['target.update']({ ...base, id: 999 })).rejects.toThrow(/does not exist/)
     expect(await h['target.assets']({ id: target.id, kind: 'url' })).toEqual({ items: [], next: null })
   })

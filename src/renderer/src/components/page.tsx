@@ -69,12 +69,22 @@ export function StatCard({
   )
 }
 
-export function Panel({ title, actions, children }: { title?: string; actions?: ReactNode; children: ReactNode }) {
+export function Panel({
+  title,
+  actions,
+  fill = false,
+  children
+}: {
+  title?: string
+  actions?: ReactNode
+  fill?: boolean
+  children: ReactNode
+}) {
   return (
-    <section className="overflow-hidden rounded-xl border bg-card">
+    <section className={cn('overflow-hidden rounded-xl border bg-card', fill && 'flex min-h-48 flex-1 flex-col')}>
       {title && (
         <div className="flex items-center justify-between border-b px-4 py-3">
-          <h3 className="text-sm font-medium">{title}</h3>
+          <h3 className="truncate text-sm font-medium">{title}</h3>
           {actions}
         </div>
       )}

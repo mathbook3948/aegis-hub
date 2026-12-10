@@ -34,7 +34,7 @@ export async function playwright(
     if (action.type === 'fill' && action.value.length > MAX_VALUE) throw new GuardError(message('guard.value_too_long'))
   }
   if (guard.requestsLeft === 0) {
-    throw new BudgetExhaustedError(message('guard.budget_used', { max: guard.policy.maxRequests }))
+    throw new BudgetExhaustedError(message('guard.budget_used', { max: guard.policy.maxRequests ?? 0 }))
   }
   const timeoutMs = Math.min(Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1000), MAX_TIMEOUT_MS)
   const deadline = Date.now() + timeoutMs

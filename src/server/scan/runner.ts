@@ -30,6 +30,7 @@ import { message } from '@shared/i18n/messages'
 export interface ScanRunnerOptions {
   resolveLlm(): Promise<ScanModels>
   onUpdate(scanId: number, status: ScanStatus): void
+  onActivity?(scanId: number, agents: AgentActivity[]): void
   fetchImpl?: Fetch
   portProbe?: PortProbe
   tlsProbe?: TlsProbe
@@ -56,7 +57,7 @@ const MAX_RESUMES = 3
 
 export class ScanRunner {
   readonly store: ScanStore
-  readonly activity = new ActivityBoard()
+  readonly activity = new ActivityBoard(undefined, (scanId) => this.options.onActivity?.(scanId, this.agents(scanId)))
   private readonly running = new Map<number, AbortController>()
   private readonly intentRuns = new Map<number, Map<number, AbortController>>()
   private readonly closing = new Set<number>()
@@ -379,8 +380,11 @@ export class ScanRunner {
           !met &&
           plannerRounds < MAX_PLANNER_ROUNDS
         if (failures >= MAX_PLANNER_FAILURES || plannerRounds >= MAX_PLANNER_ROUNDS || met) this.planned.delete(scanId)
-        if (ready) this.plannerReady.add(scanId)
-        else this.plannerReady.delete(scanId)
+        if (ready !== this.plannerReady.has(scanId)) {
+          if (ready) this.plannerReady.add(scanId)
+          else this.plannerReady.delete(scanId)
+          this.options.onActivity?.(scanId, this.agents(scanId))
+        }
         const idle = active.size === 0 && this.store.openIntents(scanId).length === 0
         const heartbeat = active.size > 0 && Date.now() - lastRoundAt >= heartbeatMs
         const asked = this.store.ownerMessages(scanId, goalId).some((m) => m.deliveredAt === null)
@@ -467,6 +471,7 @@ export class ScanRunner {
       controller.abort(toAppMessage(error))
     }
     this.closing.add(scanId)
+    this.options.onActivity?.(scanId, this.agents(scanId))
     await Promise.allSettled([...active, ...(planning ? [planning] : [])])
     try {
       const stopped = controller.signal.aborted

@@ -122,7 +122,10 @@
     -webkit-app-region: drag;
   }
   .app-drag :where(button, a, input, select, textarea, [role="button"]),
-  .app-no-drag {
+  .app-no-drag,
+  [data-slot$="-overlay"],
+  [data-slot$="-content"],
+  [data-radix-popper-content-wrapper] {
     -webkit-app-region: no-drag;
   }
   [data-slot="scroll-area-viewport"] > div {

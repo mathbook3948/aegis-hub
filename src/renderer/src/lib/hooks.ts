@@ -16,6 +16,20 @@ export function useServerEvent<E extends EventName>(event: E): ServerEvents[E] |
   return useSyncExternalStore(subscribe, () => lastEvents[event] ?? null)
 }
 
+const lastActivity = new Map<number, ServerEvents['scan.activity']>()
+
+export function useScanActivity(scanId: number): ServerEvents['scan.activity'] | null {
+  const subscribe = useCallback(
+    (notify: () => void) =>
+      server.on('scan.activity', (payload) => {
+        lastActivity.set(payload.scanId, payload)
+        if (payload.scanId === scanId) notify()
+      }),
+    [scanId]
+  )
+  return useSyncExternalStore(subscribe, () => lastActivity.get(scanId) ?? null)
+}
+
 function useLoad(reload: () => Promise<void>, refreshOn: EventName | undefined): void {
   useEffect(() => {
     void reload()

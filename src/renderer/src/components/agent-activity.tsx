@@ -4,10 +4,10 @@ import { useCallback } from 'react'
 import { EmptyRow, LinkRow, type Tone, ToneBadge, useNodeTitle, useNow } from '@renderer/components/page'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
 import { useI18n } from '@renderer/i18n'
-import { usePolling, useQuery } from '@renderer/lib/hooks'
+import { usePolling, useQuery, useScanActivity } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
 
-const POLL_MS = 1000
+const POLL_MS = 5000
 
 const PHASE_TONE: Record<AgentPhase, Tone> = {
   idle: 'muted',
@@ -17,13 +17,16 @@ const PHASE_TONE: Record<AgentPhase, Tone> = {
 }
 
 export function useAgents(scanId: number, active: boolean) {
-  const load = useCallback(
-    () => (active ? server.call('scan.activity', { scanId }) : Promise.resolve([])),
-    [scanId, active]
-  )
+  const load = useCallback(async () => {
+    const at = Date.now()
+    return { at, agents: active ? await server.call('scan.activity', { scanId }) : [] }
+  }, [scanId, active])
   const query = useQuery(load, 'scan.updated')
+  const pushed = useScanActivity(scanId)
   usePolling(query.reload, active, POLL_MS)
-  return active ? (query.data ?? []) : []
+  if (!active) return []
+  const fresh = pushed !== null && pushed.at >= (query.data?.at ?? 0)
+  return fresh ? pushed.agents : (query.data?.agents ?? [])
 }
 
 export function AgentsTable({

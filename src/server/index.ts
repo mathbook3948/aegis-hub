@@ -6,6 +6,7 @@ import { attachClient, broadcast } from './rpc'
 import { createHandlers } from './handlers'
 import { resolveScanModels } from './llm'
 import { ScanRunner } from './scan/runner'
+import type { AgentActivity } from '@shared/api'
 
 const parentPort = process.parentPort
 if (!parentPort) {
@@ -18,8 +19,23 @@ const browser = new MainBrowser((request) => parentPort.postMessage(request))
 const runner = new ScanRunner(db, {
   resolveLlm: () => resolveScanModels(db, secrets),
   browse: browser.browse,
-  onUpdate: (scanId, status) => broadcast('scan.updated', { scanId, status })
+  onUpdate: (scanId, status) => broadcast('scan.updated', { scanId, status }),
+  onActivity: (scanId, agents) => pushActivity(scanId, agents)
 })
+
+const ACTIVITY_MS = 50
+const pendingActivity = new Map<number, AgentActivity[]>()
+
+function pushActivity(scanId: number, agents: AgentActivity[]): void {
+  const waiting = pendingActivity.has(scanId)
+  pendingActivity.set(scanId, agents)
+  if (waiting) return
+  setTimeout(() => {
+    const latest = pendingActivity.get(scanId) ?? []
+    pendingActivity.delete(scanId)
+    broadcast('scan.activity', { scanId, agents: latest, at: Date.now() })
+  }, ACTIVITY_MS)
+}
 const handlers = createHandlers(db, runner, secrets)
 runner.resumeInterrupted()
 
