@@ -1,7 +1,6 @@
 import type { AegisDb } from '../db'
 import { exportFindings } from '../finding-export'
 import { getFinding, pageFindings, summarizeFindings, updateFinding } from '../findings'
-import { buildReport } from '../report'
 import type { HandlerMap } from '../rpc'
 import type { ScanRunner } from '../scan/runner'
 import { getTarget } from '../targets'
@@ -14,7 +13,6 @@ type FindingMethods =
   | 'finding.update'
   | 'finding.export'
   | 'finding.verify'
-  | 'scan.report'
 
 export function findingHandlers(db: AegisDb, runner: ScanRunner): Pick<HandlerMap, FindingMethods> {
   return {
@@ -26,7 +24,6 @@ export function findingHandlers(db: AegisDb, runner: ScanRunner): Pick<HandlerMa
     'finding.verify': async ({ findingId, locale }) => {
       const finding = getFinding(db, findingId)
       return runner.verify(getTarget(db, finding.targetId), finding, isLocale(locale) ? locale : 'en')
-    },
-    'scan.report': async ({ scanId, locale }) => buildReport(db, runner.store, scanId, locale)
+    }
   }
 }

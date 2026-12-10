@@ -178,11 +178,6 @@ export interface Finding {
   verification: Verification | null
 }
 
-export interface ScanReport {
-  fileName: string
-  markdown: string
-}
-
 export interface ScanNode {
   id: number
   kind: NodeKind
@@ -516,7 +511,6 @@ export interface ServerMethods {
   'scan.message': { params: { scanId: number; nodeId: number | null; text: string }; result: OwnerMessage }
   'scan.chat': { params: PageParams & { scanId: number; nodeId: number | null }; result: Page<ChatEntry> }
   'scan.activity': { params: { scanId: number }; result: AgentActivity[] }
-  'scan.report': { params: { scanId: number; locale?: Locale }; result: ScanReport }
   'finding.page': { params: FindingQuery; result: Page<Finding> }
   'finding.summary': { params: { targetId?: number }; result: FindingSummary }
   'finding.get': { params: { findingId: number }; result: Finding }

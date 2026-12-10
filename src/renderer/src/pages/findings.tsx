@@ -1,13 +1,6 @@
 import { type ReactNode, useCallback, useState } from 'react'
 import { AlertTriangle, ArrowLeft, Bug, Download, Info, RotateCcw, Search, ShieldAlert } from 'lucide-react'
-import {
-  type ExportFormat,
-  FINDING_STATUSES,
-  type Finding,
-  type FindingFilter,
-  type PageParams,
-  type Severity
-} from '@shared/api'
+import { FINDING_STATUSES, type Finding, type FindingFilter, type PageParams, type Severity } from '@shared/api'
 import { message } from '@shared/i18n/messages'
 import {
   ErrorText,
@@ -32,19 +25,14 @@ import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
 import { VirtualTable } from '@renderer/components/virtual-list'
 import { Textarea } from '@renderer/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
-import { type Locale, useI18n } from '@renderer/i18n'
+import { useI18n } from '@renderer/i18n'
 import { loadTargets } from '@renderer/lib/data'
 import { useCursorList, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
+import { downloadFindings, EXPORT_OPTIONS } from '@renderer/lib/export'
 import { server } from '@renderer/lib/server'
 
 const loadSummary = () => server.call('finding.summary', {})
-
-const FORMATS: { format: ExportFormat; label: string }[] = [
-  { format: 'md', label: 'Markdown' },
-  { format: 'csv', label: 'CSV' },
-  { format: 'json', label: 'JSON' }
-]
 
 export function Findings({ findingId, navigate }: { findingId: number | null; navigate: Navigate }) {
   return findingId === null ? (
@@ -52,16 +40,6 @@ export function Findings({ findingId, navigate }: { findingId: number | null; na
   ) : (
     <FindingView findingId={findingId} navigate={navigate} />
   )
-}
-
-async function download(format: ExportFormat, targetId: number | undefined, locale: Locale): Promise<void> {
-  const file = await server.call('finding.export', { format, targetId, locale })
-  const url = URL.createObjectURL(new Blob([file.content], { type: file.mime }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = file.fileName
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 function FindingList({ navigate }: { navigate: Navigate }) {
@@ -105,11 +83,11 @@ function FindingList({ navigate }: { navigate: Navigate }) {
       <PageHeader
         title={t.nav.findings}
         description={t.findings.description}
-        actions={FORMATS.map(({ format, label }) => (
+        actions={EXPORT_OPTIONS.map(({ format, label }) => (
           <Button
             key={format}
             variant="outline"
-            onClick={() => download(format, scope, locale).catch(setError)}
+            onClick={() => downloadFindings(format, scope, locale).catch(setError)}
             aria-label={t.findings.exportAs(label)}
           >
             <Download />

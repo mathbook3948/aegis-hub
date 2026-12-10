@@ -1,6 +1,6 @@
-# Finding 관리와 보고서
+# Finding 관리와 내보내기
 
-대상 그래프에 쌓인 finding을 어떻게 모아 보여 주고, 다시 확인하고, 보고서로 내보내는지 정한다.
+대상 그래프에 쌓인 finding을 어떻게 모아 보여 주고, 다시 확인하고, 파일로 내보내는지 정한다.
 
 ## 배경
 
@@ -16,6 +16,9 @@
 - 사용자가 심각도를 바꾸면 덮어쓴 값만 저장하고, 에이전트가 매긴 원래 심각도는 노드에 그대로 둔다.
 - finding마다 메모를 4000자까지 남길 수 있다.
 - finding 목록은 Markdown, CSV, JSON으로 내보낼 수 있고, 대상 하나로 좁힐 수 있다.
+- 내보내기 버튼은 Findings 화면과 대상 상세의 취약점 탭에 있고, 취약점 탭에서는 그 대상의 finding만 내보낸다.
+- 스캔 전체를 정리한 보고서는 두지 않으며, 결과 공유는 finding 내보내기로 한다.
+- Markdown 내보내기의 한 줄 필드는 공백을 합치고 Markdown 기호를 escape하며, finding의 설명과 근거는 코드 블록에 넣는다.
 - CSV는 Excel이 UTF-8로 읽도록 BOM을 붙이고, `=`, `+`, `-`, `@`, 탭, CR로 시작하는 칸은 앞에 작은따옴표를 붙여 수식으로 실행되지 않게 한다.
 - finding이 기록되면 같은 그래프에 그 finding을 재현하는 확인 intent를 바로 만들고, finding에서 spawns로 잇는다.
 - 확인 intent는 payload의 verifies에 finding id를 두고, 재현 확인 역할의 모델로 돈다.
@@ -24,12 +27,8 @@
 - 확인 worker도 guard 안에서 읽기 요청만 보내고, 익스플로잇 코드나 쓰기 요청은 만들지 않는다.
 - finding의 재현 상태는 가장 최근 확인 intent로 정하며, 열려 있거나 돌면 checking, verdict가 있으면 reproduced 또는 not_reproduced, 없으면 inconclusive다.
 - 사용자는 finding을 다시 확인할 수 있고, 작업이 멈춰 있으면 planner 없이 확인 intent만 돈다.
-- 보고서는 대상 하나의 그래프 전체를 Markdown으로 만들고, renderer가 파일로 내려받게 한다.
-- 보고서에는 대상, 목표 상태와 요약, 실행 횟수, 심각도별 개수, finding과 근거, 재현 단계, 체크 결과, 관찰한 fact를 넣는다.
-- 보고서의 심각도별 개수와 Findings 절은 confirmed finding만 다루고, dismissed finding은 따로 Dismissed findings 절에 둔다.
-- 보고서의 한 줄 필드는 공백을 합치고 Markdown 기호를 escape하며, finding의 설명과 근거는 코드 블록에 넣는다.
 
 ## 미정
 
-- PDF나 HTML 같은 다른 보고서 형식
+- PDF나 HTML 같은 다른 내보내기 형식
 - 다시 확인에서 not_reproduced가 나왔을 때 상태를 자동으로 fixed로 바꿀지 여부

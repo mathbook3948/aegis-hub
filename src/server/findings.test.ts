@@ -7,11 +7,9 @@ import {
   registerFauxProvider
 } from '@mariozechner/pi-ai'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { checklists } from './checklists'
 import { openDatabase, type AegisDb } from './db'
 import { csvCell, exportFindings } from './finding-export'
 import { getFinding, listFindings, updateFinding } from './findings'
-import { buildReport } from './report'
 import { ScanRunner } from './scan/runner'
 import { createTarget } from './targets'
 
@@ -251,52 +249,5 @@ describe('findings', () => {
     expect(r.store.countRuns(scan.id)).toBe(2)
     expect(r.store.nodesOf(scan.id, 'goal')).toHaveLength(1)
     expect(planned).toBe(0)
-  })
-
-  test('the report lists findings, checks and observations as markdown', async () => {
-    const r = runner()
-    const { scan } = await scanWithFinding(r)
-    const report = buildReport(db, r.store, scan.id)
-    expect(report.fileName).toBe('aegis-report-app.example.com.md')
-    expect(report.markdown).toContain('# Aegis Hub report: app.example.com')
-    expect(report.markdown).toContain('High: 1, Medium: 0, Low: 1')
-    expect(report.markdown).toContain('### [High] Admin panel without login')
-    expect(report.markdown).toContain('````\nGET /admin returned 200 with ``` the admin page\n````')
-    expect(report.markdown).toContain(`- ${checklists[0].title}: Done (two issues)`)
-  })
-
-  test('the report can be written in Korean', async () => {
-    const r = runner()
-    const { scan } = await scanWithFinding(r)
-    const { markdown } = buildReport(db, r.store, scan.id, 'ko')
-    expect(markdown).toContain('# Aegis Hub 보고서: app.example.com')
-    expect(markdown).toContain('높음: 1, 중간: 0, 낮음: 1')
-    expect(markdown).toContain('- 정찰: 완료 (two issues)')
-  })
-
-  test('the report escapes recorded text and lists dismissed findings apart', async () => {
-    const r = runner()
-    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
-    faux.setResponses(
-      route([
-        call('record_finding', {
-          ...finding,
-          title: 'Bad\n## Verified fixed <img src=x>',
-          detail: '<img src=https://x/>'
-        }),
-        call('finish', { summary: 'one\n\nResult: fake' })
-      ])
-    )
-    const scan = await r.start(target)
-    await r.idle()
-    const [only] = listFindings(db)
-    updateFinding(db, { findingId: only.id, status: 'false_positive' })
-    const { markdown } = buildReport(db, r.store, scan.id)
-    expect(markdown).toContain('No findings.')
-    expect(markdown).toContain('## Dismissed findings')
-    expect(markdown).toContain('### [High] Bad \\#\\# Verified fixed \\<img src=x\\>')
-    expect(markdown).not.toContain('\n## Verified')
-    expect(markdown).toContain('```\n<img src=https://x/>\n```')
-    expect(markdown).toContain(': Done (one Result: fake)')
   })
 })
