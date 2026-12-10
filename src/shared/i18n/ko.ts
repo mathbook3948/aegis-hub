@@ -49,22 +49,6 @@ export const ko: Messages = {
     '05_llm': 'LLM 기능',
     '06_network': '네트워크 서비스와 TLS'
   },
-  findingExport: {
-    target: '대상',
-    findings: '취약점',
-    none: '없음.',
-    category: '분류',
-    finding: '취약점',
-    verification: '재현 확인',
-    details: '설명',
-    evidence: '근거',
-    exportTitle: (scope) => `Aegis Hub 취약점: ${scope}`,
-    allTargets: '전체 대상',
-    exported: '내보낸 시각',
-    note: '메모',
-    statusLabel: '상태',
-    originalSeverity: (severity) => `원래 심각도 ${severity}`
-  },
   common: {
     actions: '작업',
     allStatuses: '모든 상태',
@@ -310,7 +294,7 @@ export const ko: Messages = {
     unresolved: '미해결',
     allTargets: '모든 대상',
     targetFilter: '대상',
-    exportAs: (format: string) => `${format}로 내보내기`,
+    exportCsv: 'CSV로 내보내기',
     allFindings: '모든 취약점',
     triage: '분류',
     statusField: '상태',

@@ -39,7 +39,6 @@ export interface MessageParams {
   'finding.bad_severity': Record<string, never>
   'finding.note_too_long': { max: number }
   'finding.bad_note': Record<string, never>
-  'finding.bad_format': Record<string, never>
   'usage.bad_range': Record<string, never>
   'usage.bad_model': Record<string, never>
   'guard.bad_url': { url: string }

@@ -55,7 +55,7 @@ import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
 import { type RowMeasure, VirtualTable } from '@renderer/components/virtual-list'
 import { useI18n } from '@renderer/i18n'
 import { isNotFound } from '@renderer/lib/data'
-import { downloadFindings, EXPORT_OPTIONS } from '@renderer/lib/export'
+import { downloadFindings } from '@renderer/lib/export'
 import { useCursorList, usePolling, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
@@ -403,20 +403,14 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                 fill
                 title={t.scans.tabFindings}
                 actions={
-                  <div className="flex gap-2">
-                    {EXPORT_OPTIONS.map(({ format, label }) => (
-                      <Button
-                        key={format}
-                        variant="outline"
-                        size="sm"
-                        onClick={() => downloadFindings(format, target.id, locale).catch(setError)}
-                        aria-label={t.findings.exportAs(label)}
-                      >
-                        <Download />
-                        {label}
-                      </Button>
-                    ))}
-                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => downloadFindings(target.id, locale).catch(setError)}
+                  >
+                    <Download />
+                    {t.findings.exportCsv}
+                  </Button>
                 }
               >
                 {work ? <ScanFindings targetId={work.scan.targetId} onSelect={setSelected} /> : notStarted}

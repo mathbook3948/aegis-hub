@@ -132,9 +132,6 @@ export type FindingStatus = 'open' | 'in_progress' | 'fixed' | 'accepted' | 'fal
 
 export const FINDING_STATUSES: FindingStatus[] = ['open', 'in_progress', 'fixed', 'accepted', 'false_positive']
 
-export const EXPORT_FORMATS = ['md', 'csv', 'json'] as const
-export type ExportFormat = (typeof EXPORT_FORMATS)[number]
-
 export interface FindingUpdate {
   findingId: number
   status?: FindingStatus
@@ -518,7 +515,7 @@ export interface ServerMethods {
   'finding.summary': { params: { targetId?: number }; result: FindingSummary }
   'finding.get': { params: { findingId: number }; result: Finding }
   'finding.update': { params: FindingUpdate; result: Finding }
-  'finding.export': { params: { targetId?: number; format: ExportFormat; locale?: Locale }; result: FindingExport }
+  'finding.export': { params: { targetId?: number; locale?: Locale }; result: FindingExport }
   'finding.verify': { params: { findingId: number; locale?: Locale }; result: Scan }
   'llm.overview': { params: void; result: LlmOverview }
   'llm.models': { params: LlmModelQuery; result: LlmModelInfo[] }

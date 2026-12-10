@@ -29,7 +29,7 @@ import { useI18n } from '@renderer/i18n'
 import { loadTargets } from '@renderer/lib/data'
 import { useCursorList, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
-import { downloadFindings, EXPORT_OPTIONS } from '@renderer/lib/export'
+import { downloadFindings } from '@renderer/lib/export'
 import { server } from '@renderer/lib/server'
 
 const loadSummary = () => server.call('finding.summary', {})
@@ -82,17 +82,12 @@ function FindingList({ navigate }: { navigate: Navigate }) {
     <>
       <PageHeader
         title={t.nav.findings}
-        actions={EXPORT_OPTIONS.map(({ format, label }) => (
-          <Button
-            key={format}
-            variant="outline"
-            onClick={() => downloadFindings(format, scope, locale).catch(setError)}
-            aria-label={t.findings.exportAs(label)}
-          >
+        actions={
+          <Button variant="outline" onClick={() => downloadFindings(scope, locale).catch(setError)}>
             <Download />
-            {label}
+            {t.findings.exportCsv}
           </Button>
-        ))}
+        }
       />
       <div className="mb-6 grid grid-cols-5 gap-3">
         <StatCard label={t.findings.open} value={openCount} icon={Bug} />

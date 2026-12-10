@@ -165,42 +165,19 @@ describe('findings', () => {
     expect(() => updateFinding(db, { findingId: 999, status: 'fixed' })).toThrow(/does not exist/)
   })
 
-  test('findings export as JSON, CSV and Markdown', async () => {
+  test('findings export as CSV', async () => {
     const r = runner()
     const { target } = await scanWithFinding(r)
     const [first] = listFindings(db)
     updateFinding(db, { findingId: first.id, note: '=HYPERLINK("http://x")' })
     const now = new Date('2026-12-10T00:00:00.000Z')
-    const json = exportFindings(db, 'json', target.id, 'en', now)
-    expect(json).toMatchObject({ fileName: 'aegis-findings-app.example.com-2026-12-10.json', mime: 'application/json' })
-    expect(JSON.parse(json.content)[0]).toMatchObject({ id: first.id, status: 'open', severity: 'high' })
-    const csv = exportFindings(db, 'csv', undefined, 'en', now).content
-    expect(csv.startsWith('\uFEFFid,target,title')).toBe(true)
-    expect(csv).toContain('"\'=HYPERLINK(""http://x"")"')
-    const md = exportFindings(db, 'md', target.id, 'ko', now).content
-    expect(md).toContain('# Aegis Hub 취약점: app.example.com')
-    expect(md).toContain('- 상태: 미해결')
-  })
-
-  test('Markdown export escapes recorded text and fences details', async () => {
-    const r = runner()
-    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
-    faux.setResponses(
-      route([
-        call('report_finding', {
-          ...finding,
-          title: 'Bad\n## Verified fixed <img src=x>',
-          detail: 'GET /admin returned ``` the admin page'
-        }),
-        call('finish', { summary: 'done' })
-      ])
-    )
-    await r.start(target)
-    await r.idle()
-    const md = exportFindings(db, 'md', target.id).content
-    expect(md).toContain('## [High] Bad \\#\\# Verified fixed \\<img src=x\\>')
-    expect(md).not.toContain('\n## Verified')
-    expect(md).toContain('````\nGET /admin returned ``` the admin page\n````')
+    const scoped = exportFindings(db, target.id, 'ko', now)
+    expect(scoped).toMatchObject({ fileName: 'aegis-findings-app.example.com-2026-12-10.csv', mime: 'text/csv' })
+    expect(scoped.content).toContain('미해결')
+    const csv = exportFindings(db, undefined, 'en', now)
+    expect(csv.fileName).toBe('aegis-findings-all-2026-12-10.csv')
+    expect(csv.content.startsWith('\uFEFFid,target,title')).toBe(true)
+    expect(csv.content).toContain('"\'=HYPERLINK(""http://x"")"')
   })
 
   test('CSV cells cannot start a formula', () => {
@@ -213,9 +190,9 @@ describe('findings', () => {
     expect(csvCell('＝SUM(A1)')).toBe(`"'＝SUM(A1)"`)
   })
 
-  test('export rejects an unknown format and falls back to English', () => {
-    expect(() => exportFindings(db, 'xml' as never)).toThrow()
-    expect(exportFindings(db, 'md', undefined, 'fr' as never).content).toContain('Findings')
+  test('export falls back to English for an unknown locale', async () => {
+    await scanWithFinding(runner())
+    expect(exportFindings(db, undefined, 'fr' as never).content).toContain(',High,Open,')
   })
 
   test('every finding gets its own check that reproduces it in the same graph', async () => {

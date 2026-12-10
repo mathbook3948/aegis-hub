@@ -61,7 +61,7 @@ renderer 화면을 어떤 컴포넌트와 스타일로 만드는지 정한다.
 - 메모는 설정 탭에서만 보여 준다.
 - shadcn ScrollArea 안쪽 div는 `main.css`에서 `display: block`으로 고정해 표가 화면 폭을 넘지 않게 한다.
 - 타임라인과 도구 호출 표의 행을 누르면 그 일을 한 노드의 상세가 열린다.
-- 보고서 탭은 두지 않고, 취약점 탭 위쪽에 Markdown, CSV, JSON 내보내기 버튼을 둔다.
+- 보고서 탭은 두지 않고, 취약점 탭 위쪽에 CSV 내보내기 버튼 하나를 둔다.
 - 가져온 shadcn 파일에서는 주석만 지운다.
 - 가져온 shadcn 파일에 걸리는 oxlint 규칙은 `.oxlintrc.json`에서 `components/ui`와 `hooks`에만 끈다.
 

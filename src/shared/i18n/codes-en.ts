@@ -43,7 +43,6 @@ export const codesEn: MessageCatalog = {
   'finding.bad_severity': () => 'That is not a severity.',
   'finding.note_too_long': ({ max }) => `The note can be at most ${max} characters.`,
   'finding.bad_note': () => 'The note must be text.',
-  'finding.bad_format': () => 'That export format is not supported.',
   'usage.bad_range': () => 'That usage period is not supported.',
   'usage.bad_model': () => 'That model name is not valid.',
   'guard.bad_url': ({ url }) => `Not a valid URL: ${url}`,

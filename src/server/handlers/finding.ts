@@ -20,7 +20,7 @@ export function findingHandlers(db: AegisDb, runner: ScanRunner): Pick<HandlerMa
     'finding.summary': async ({ targetId }) => summarizeFindings(db, targetId),
     'finding.get': async ({ findingId }) => getFinding(db, findingId),
     'finding.update': async (input) => updateFinding(db, input),
-    'finding.export': async ({ targetId, format, locale }) => exportFindings(db, format, targetId, locale),
+    'finding.export': async ({ targetId, locale }) => exportFindings(db, targetId, locale),
     'finding.verify': async ({ findingId, locale }) => {
       const finding = getFinding(db, findingId)
       return runner.verify(getTarget(db, finding.targetId), finding, isLocale(locale) ? locale : 'en')
