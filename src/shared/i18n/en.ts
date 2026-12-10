@@ -206,8 +206,7 @@ export const en = {
     allowWriteHint: 'Allows POST, PUT, DELETE and more. Off for production.',
     otherSection: 'Other',
     noteHint: 'Owner, test window and so on.',
-    saved: 'Saved',
-    reset: 'Reset'
+    saved: 'Saved'
   },
   scans: {
     checksSummary: (running: number, open: number, done: number) => `${running} running, ${open} waiting, ${done} done`,
@@ -361,8 +360,6 @@ export const en = {
     severityHint: (original: string) => `The agent rated this ${original}.`,
     noteField: 'Note',
     noteHint: 'Fix owner, ticket or why the risk is accepted.',
-    saved: 'Saved',
-    reset: 'Reset',
     description2: 'Description',
     evidence: 'Evidence',
     info: 'Details',
