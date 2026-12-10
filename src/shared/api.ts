@@ -23,7 +23,6 @@ export interface Target {
   ratePerMin: number
   maxRequestsPerScan: number
   allowWriteMethods: boolean
-  excludedPaths: string[]
   note: string
   createdAt: string
 }
@@ -33,7 +32,6 @@ export interface TargetSettings {
   ratePerMin: number
   maxRequestsPerScan: number
   allowWriteMethods: boolean
-  excludedPaths: string[]
   note: string
 }
 

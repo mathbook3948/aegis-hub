@@ -30,10 +30,7 @@ export interface MessageParams {
   'scan.max_turns': { turns: number }
   'scan.no_finish': Record<string, never>
   'target.bad_number': { field: 'rate_per_min' | 'max_requests'; min: number; max: number }
-  'target.bad_path': { path: string }
-  'target.too_many_paths': { max: number }
   'target.note_too_long': { max: number }
-  'guard.path_excluded': { path: string }
   'finding.not_found': { id: number }
   'finding.bad_status': Record<string, never>
   'finding.bad_severity': Record<string, never>

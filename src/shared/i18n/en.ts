@@ -172,8 +172,6 @@ export const en = {
     settingsTab: 'Settings',
     note: 'Note',
     noNote: 'No note',
-    excludedPaths: 'Excluded paths',
-    noExcluded: 'None',
     ports: 'Open ports',
     port: 'Port',
     banner: 'Banner',
@@ -201,8 +199,7 @@ export const en = {
     maxRequestsHint: 'A scan stops sending requests once it reaches this number.',
     allowWrite: 'Allow write methods',
     allowWriteHint: 'Allows POST, PUT, DELETE and more. Off for production.',
-    scopeSection: 'Scope',
-    excludedHint: 'One per line. Blocks the path and everything under it.',
+    otherSection: 'Other',
     noteHint: 'Owner, test window and so on.',
     saved: 'Saved',
     reset: 'Reset'

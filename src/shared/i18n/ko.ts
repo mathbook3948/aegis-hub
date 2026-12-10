@@ -161,8 +161,6 @@ export const ko: Messages = {
     settingsTab: '설정',
     note: '메모',
     noNote: '메모 없음',
-    excludedPaths: '제외 경로',
-    noExcluded: '없음',
     ports: '열린 포트',
     port: '포트',
     banner: '배너',
@@ -190,8 +188,7 @@ export const ko: Messages = {
     maxRequestsHint: '스캔이 이 수에 도달하면 더는 요청을 보내지 않습니다.',
     allowWrite: '쓰기 메서드 허용',
     allowWriteHint: 'POST, PUT, DELETE 등을 허용합니다. 운영 호스트는 끄세요.',
-    scopeSection: '범위',
-    excludedHint: '한 줄에 하나씩, 하위 경로까지 막습니다.',
+    otherSection: '기타',
     noteHint: '담당자, 점검 가능 시간 등',
     saved: '저장됨',
     reset: '되돌리기'

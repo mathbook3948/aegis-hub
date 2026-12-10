@@ -35,10 +35,7 @@ export const codesEn: MessageCatalog = {
   'scan.no_finish': () => 'The agent stopped without calling finish.',
   'target.bad_number': ({ field, min, max }) =>
     `${field === 'rate_per_min' ? 'Requests per minute' : 'Requests per scan'} must be a whole number from ${min} to ${max}.`,
-  'target.bad_path': ({ path }) => `Excluded paths must start with / and have no spaces: ${path}`,
-  'target.too_many_paths': ({ max }) => `No more than ${max} excluded paths.`,
   'target.note_too_long': ({ max }) => `The note can be at most ${max} characters.`,
-  'guard.path_excluded': ({ path }) => `The path ${path} is excluded for this target.`,
   'finding.not_found': ({ id }) => `Finding ${id} does not exist.`,
   'finding.bad_status': () => 'That is not a finding status.',
   'finding.bad_severity': () => 'That is not a severity.',
