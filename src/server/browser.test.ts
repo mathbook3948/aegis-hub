@@ -4,7 +4,7 @@ import type { Ticket } from './browser'
 import { MainBrowser } from './browser'
 
 const job: BrowseJob = {
-  host: 'app.example.com',
+  scope: { kind: 'origin', host: 'app.example.com', origin: 'https://app.example.com', port: 443 },
   url: 'https://app.example.com/',
   actions: [],
   maxRequests: 10,

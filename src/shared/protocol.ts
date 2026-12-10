@@ -1,3 +1,4 @@
+import type { Scope } from './scope'
 import type { AppMessage } from './i18n/messages'
 
 export interface RpcRequest {
@@ -46,7 +47,7 @@ export const SERVER_FATAL_EXIT_CODE = 78
 export type BrowseAction = { type: 'click'; selector: string } | { type: 'fill'; selector: string; value: string }
 
 export interface BrowseJob {
-  host: string
+  scope: Scope
   url: string
   actions: BrowseAction[]
   maxRequests: number

@@ -1,4 +1,5 @@
 import type { TargetKind } from '@shared/api'
+import type { Scope } from '@shared/scope'
 import { AppError } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
 
@@ -7,6 +8,7 @@ export class InvalidTargetError extends AppError {}
 export interface NormalizedTarget {
   value: string
   host: string
+  scope: Scope
 }
 
 const WEB_PROTOCOLS = new Set(['http:', 'https:'])
@@ -22,7 +24,12 @@ function normalizeUrl(input: string): NormalizedTarget {
   if (!url || !WEB_PROTOCOLS.has(url.protocol))
     throw new InvalidTargetError(message('target.bad_url', { value: input }))
   if (url.username || url.password) throw new InvalidTargetError(message('target.url_credentials'))
-  return { value: url.href, host: url.hostname }
+  const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80)
+  return {
+    value: url.href,
+    host: url.hostname,
+    scope: { kind: 'origin', host: url.hostname, origin: url.origin, port }
+  }
 }
 
 function normalizeHost(raw: string): NormalizedTarget {
@@ -35,7 +42,7 @@ function normalizeHost(raw: string): NormalizedTarget {
   if (url.hostname !== bare) {
     throw new InvalidTargetError(message('target.bad_host', { value: raw }))
   }
-  return { value: url.hostname, host: url.hostname }
+  return { value: url.hostname, host: url.hostname, scope: { kind: 'host', host: url.hostname } }
 }
 
 function parse(input: string): URL | null {

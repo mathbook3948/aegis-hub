@@ -46,6 +46,8 @@ export interface MessageParams {
   'guard.protocol': { protocol: string }
   'guard.url_credentials': Record<string, never>
   'guard.host_denied': { host: string; target: string }
+  'guard.origin_denied': { origin: string; target: string }
+  'guard.port_denied': { port: number; target: string }
   'guard.method_disabled': { method: string }
   'guard.method_denied': { method: string }
   'guard.budget_used': { max: number }
