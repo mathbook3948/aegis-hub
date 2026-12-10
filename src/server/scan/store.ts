@@ -27,6 +27,7 @@ import type {
 } from '@shared/api'
 import type { AegisDb } from '../db'
 import { AppError } from '@shared/i18n/errors'
+import { isLocale, type Locale } from '@shared/i18n/locale'
 import { isAppMessage, message } from '@shared/i18n/messages'
 import { addUsage } from '../usage'
 import { decodeCursor, pageLimit, toPage } from '../paging'
@@ -65,6 +66,14 @@ export interface NewNode {
   title: string
   detail?: string
   payload?: Record<string, unknown>
+}
+
+export interface InterruptedRun {
+  scanId: number
+  targetId: number
+  locale: Locale
+  planned: boolean
+  resumes: number
 }
 
 export interface NewAttempt {
@@ -168,13 +177,15 @@ export class ScanStore {
     return (this.db.prepare('SELECT COUNT(*) AS n FROM scan_run WHERE scan_id = ?').get(scanId) as { n: number }).n
   }
 
-  markRunning(id: number): void {
+  markRunning(id: number, locale: Locale, planned: boolean): void {
     this.db
       .prepare(
         `UPDATE scan SET status = 'running', error = NULL, started_at = ${NOW}, finished_at = NULL, paused_at = NULL WHERE id = ?`
       )
       .run(id)
-    this.db.prepare(`INSERT INTO scan_run (scan_id, started_at) VALUES (?, ${NOW})`).run(id)
+    this.db
+      .prepare('INSERT INTO scan_run (scan_id, locale, planned, started_at) VALUES (?, ?, ?, ?)')
+      .run(id, locale, planned ? 1 : 0, this.stamp())
   }
 
   finish(id: number, status: Exclude<ScanStatus, 'queued' | 'running'>, error: AppMessage | null = null): void {
@@ -183,10 +194,8 @@ export class ScanStore {
       .prepare(`UPDATE scan SET status = ?, error = ?, finished_at = ${NOW}, paused_at = NULL WHERE id = ?`)
       .run(status, json, id)
     this.db
-      .prepare(
-        `UPDATE scan_run SET status = ?, error = ?, finished_at = ${NOW} WHERE scan_id = ? AND status = 'running'`
-      )
-      .run(status, json, id)
+      .prepare(`UPDATE scan_run SET status = ?, error = ?, finished_at = ? WHERE scan_id = ? AND status = 'running'`)
+      .run(status, json, this.stamp(), id)
   }
 
   goalOf(scanId: number): ScanNode | null {
@@ -224,7 +233,7 @@ export class ScanStore {
   reopenIntent(nodeId: number): void {
     this.db
       .prepare(
-        `UPDATE node SET state = 'open', payload_json = json_remove(payload_json, '$.outcome', '$.verdict'), updated_at = ${NOW}
+        `UPDATE node SET state = 'open', payload_json = json_remove(payload_json, '$.outcome', '$.verdict', '$.resume'), updated_at = ${NOW}
          WHERE id = ? AND kind = 'intent' AND state IN ('done', 'blocked')`
       )
       .run(nodeId)
@@ -309,23 +318,52 @@ export class ScanStore {
     return { inputTokens: row.i, outputTokens: row.o, cacheReadTokens: row.c, messages: row.n }
   }
 
-  failInterrupted(): number {
-    const reason = JSON.stringify(message('scan.interrupted'))
+  interruptedRuns(): InterruptedRun[] {
+    const rows = this.db
+      .prepare(
+        `SELECT s.id, s.target_id, COALESCE(r.locale, 'en') AS locale, COALESCE(r.planned, 1) AS planned, COALESCE(r.resumes, 0) AS resumes
+         FROM scan s LEFT JOIN scan_run r ON r.scan_id = s.id AND r.status = 'running'
+         WHERE s.status IN ('queued', 'running') ORDER BY s.id`
+      )
+      .all() as { id: number; target_id: number; locale: string; planned: number; resumes: number }[]
+    return rows.map((r) => ({
+      scanId: r.id,
+      targetId: r.target_id,
+      locale: isLocale(r.locale) ? r.locale : 'en',
+      planned: r.planned === 1,
+      resumes: r.resumes
+    }))
+  }
+
+  requeueInterrupted(scanId: number): void {
     this.db
       .prepare(
-        `UPDATE node SET state = 'blocked', payload_json = json_set(payload_json, '$.outcome', json(?)), updated_at = ${NOW}
-         WHERE kind = 'intent' AND state = 'running'`
+        `UPDATE node SET state = 'open', payload_json = json_set(payload_json, '$.resume', json('true')), updated_at = ${NOW}
+         WHERE scan_id = ? AND kind = 'intent' AND state = 'running'`
       )
-      .run(JSON.stringify({ kind: 'stopped', reason: message('scan.interrupted') }))
-    this.db
-      .prepare(`UPDATE scan_run SET status = 'failed', error = ?, finished_at = ${NOW} WHERE status = 'running'`)
-      .run(reason)
-    const result = this.db
+      .run(scanId)
+    this.db.prepare(`UPDATE scan_run SET resumes = resumes + 1 WHERE scan_id = ? AND status = 'running'`).run(scanId)
+  }
+
+  markProgress(scanId: number): void {
+    this.db.prepare(`UPDATE scan_run SET resumes = 0 WHERE scan_id = ? AND status = 'running'`).run(scanId)
+  }
+
+  lastAttempts(scanId: number, nodeId: number, limit: number): ScanAttempt[] {
+    const rows = this.db
+      .prepare('SELECT * FROM attempt WHERE scan_id = ? AND node_id = ? ORDER BY id DESC LIMIT ?')
+      .all(scanId, nodeId, limit) as unknown as AttemptRow[]
+    return rows.reverse().map(toAttempt)
+  }
+
+  factsOf(intentId: number): ScanNode[] {
+    const rows = this.db
       .prepare(
-        `UPDATE scan SET status = 'failed', error = ?, finished_at = ${NOW}, paused_at = NULL WHERE status IN ('queued', 'running')`
+        `SELECT n.* FROM node n JOIN edge e ON e.dst_id = n.id
+         WHERE e.src_id = ? AND e.rel = 'yields' AND n.kind = 'fact' ORDER BY n.id`
       )
-      .run(reason)
-    return Number(result.changes)
+      .all(intentId)
+    return rows.map((row) => toNode(row as unknown as NodeRow))
   }
 
   addNode(scanId: number, node: NewNode): number {

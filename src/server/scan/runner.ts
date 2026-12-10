@@ -12,16 +12,16 @@ import { checklists } from '../checklists'
 import type { AegisDb } from '../db'
 import { Guard } from '../guard/guard'
 import type { ScanModels } from '../llm'
-import { guardPolicy } from '../targets'
+import { getTarget, guardPolicy } from '../targets'
 import type { Fetch } from '../tools/curl'
 import type { PortProbe } from '../tools/nmap'
 import type { TlsProbe } from '../tools/sslscan'
 import type { Browse } from '../browser'
 import { ActivityBoard } from './activity'
 import { runPlanner, snapshot } from './planner'
-import { ScanStore } from './store'
+import { type InterruptedRun, ScanStore } from './store'
 import { addVerifyIntent, type FindingToVerify, verifiesOf } from './verify'
-import { runWorker, type WorkerResult } from './worker'
+import { resumeSection, runWorker, type WorkerResult } from './worker'
 import type { AppMessage } from '@shared/api'
 import { AppError, englishText, toAppMessage } from '@shared/i18n/errors'
 import type { Locale } from '@shared/i18n/locale'
@@ -52,6 +52,7 @@ const DEFAULT_PLANNER_HEARTBEAT_MS = 10 * 60 * 1000
 const PLANNED_PER_ROUND = 5
 const MAX_IDLE_ROUNDS = 2
 const DEFAULT_TIME_LIMIT_MS = 60 * 60 * 1000
+const MAX_RESUMES = 3
 
 export class ScanRunner {
   readonly store: ScanStore
@@ -65,11 +66,41 @@ export class ScanRunner {
   private readonly wakers = new Map<number, { promise: Promise<void>; resolve: () => void }>()
 
   constructor(
-    db: AegisDb,
+    private readonly db: AegisDb,
     private readonly options: ScanRunnerOptions
   ) {
     this.store = new ScanStore(db)
-    this.store.failInterrupted()
+  }
+
+  resumeInterrupted(): void {
+    for (const run of this.store.interruptedRuns()) {
+      this.store.requeueInterrupted(run.scanId)
+      if (run.resumes >= MAX_RESUMES) {
+        this.store.finish(run.scanId, 'failed', message('scan.restart_loop', { times: run.resumes + 1 }))
+        this.options.onUpdate(run.scanId, 'failed')
+        continue
+      }
+      const controller = new AbortController()
+      this.running.set(run.scanId, controller)
+      void this.relaunch(run, controller)
+    }
+  }
+
+  private async relaunch(run: InterruptedRun, controller: AbortController): Promise<void> {
+    let start: { target: Target; models: ScanModels; goalId: number }
+    try {
+      const target = getTarget(this.db, run.targetId)
+      const models = await this.options.resolveLlm()
+      const goal = this.store.goalOf(run.scanId)
+      if (!goal) throw new AppError(message('scan.not_found', { id: run.scanId }))
+      start = { target, models, goalId: goal.id }
+    } catch (error) {
+      this.running.delete(run.scanId)
+      this.store.finish(run.scanId, 'failed', toAppMessage(error))
+      this.options.onUpdate(run.scanId, 'failed')
+      return
+    }
+    await this.run(run.scanId, start.goalId, start.target, start.models, run.locale, controller, run.planned)
   }
 
   start(target: Target, locale: Locale = 'en'): Promise<Scan> {
@@ -97,7 +128,7 @@ export class ScanRunner {
     }
     const { scan, goalId } = this.store.transaction(() => {
       const created = this.store.ensureScan(target.id)
-      this.store.markRunning(created.id)
+      this.store.markRunning(created.id, locale, finding === null)
       const existing = this.store.goalOf(created.id)
       const goal =
         existing?.id ??
@@ -483,6 +514,7 @@ export class ScanRunner {
     runs.set(intent.id, own)
     const key = this.activity.start(scanId, 'worker', intent.id, intent.title)
     const verifies = verifiesOf(intent.payload)
+    const resume = intent.payload.resume === true ? resumeSection(this.store, scanId, intent.id) : null
     try {
       result = await runWorker({
         observe: this.activity.observe(scanId, key),
@@ -498,6 +530,7 @@ export class ScanRunner {
         host: target.host,
         locale,
         intent,
+        resume,
         maxTurns: this.options.maxTurns ?? DEFAULT_MAX_TURNS,
         signal: AbortSignal.any([controller.signal, own.signal]),
         context: {
@@ -523,12 +556,13 @@ export class ScanRunner {
     }
     if (result.kind === 'finished') {
       tally.finished += 1
-      this.store.setNodeState(intent.id, 'done', { outcome: result })
+      this.store.setNodeState(intent.id, 'done', { outcome: result, resume: null })
     } else {
       tally.lastStop = result.reason
-      this.store.setNodeState(intent.id, 'blocked', { outcome: result })
+      this.store.setNodeState(intent.id, 'blocked', { outcome: result, resume: null })
     }
     tally.settled += 1
+    this.store.markProgress(scanId)
     const missed = this.store.ownerMessages(scanId, intent.id).some((m) => m.deliveredAt === null)
     if (missed && !own.signal.aborted && !controller.signal.aborted && !this.closing.has(scanId))
       this.reopen(scanId, intent.id)
