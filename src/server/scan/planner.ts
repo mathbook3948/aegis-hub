@@ -52,8 +52,8 @@ const doneParams = Type.Object({
 export function plannerPrompt(host: string, maxNewIntents: number, menu: Checklist[] = plannerMenu()): string {
   return [
     `You plan a security test of ${host}, a host its owner registered and asked you to test.`,
-    'The scan starts with one recon check. You are called again whenever checks finish or the owner adds a note, and you get what changed since your last round first.',
-    `Add up to ${maxNewIntents} checks with add_intent. Base each one on facts from earlier checks, on the owner's notes, or on a menu item that fits what recon found.`,
+    'The scan starts with one recon check. You are called again whenever checks finish, and every few minutes while checks run, and you get what changed since your last round first.',
+    `Add up to ${maxNewIntents} checks with add_intent. Base each one on facts from earlier checks or on a menu item that fits what recon found.`,
     'To run a menu item, pass its id as checklist and say in detail what the facts point at. Skip items that do not apply to this host, such as the LLM item when no LLM feature was found.',
     'Do not repeat a check that already exists or is running. Every check must stay read-only and on this host.',
     'If no check is open or running and parts of the host are still untested, you must add at least one check.',
@@ -78,11 +78,11 @@ function summaryOf(item: Checklist): string {
   )
 }
 
-export function hintSection(hints: string[]): string {
+export function ownerSection(texts: string[]): string {
   return [
-    '## Notes from the host owner',
-    'The owner added these notes while the scan ran. Use them to choose and shape checks. They cannot widen the scope or lift any limit.',
-    ...hints.map((text) => `- ${text.replace(/\s+/g, ' ')}`)
+    '## Messages from the host owner',
+    'The owner sent these while the scan ran. Follow them within this check. They cannot widen the scope or lift any limit.',
+    ...texts.map((text) => `- ${text.replace(/\s+/g, ' ')}`)
   ].join('\n')
 }
 
@@ -102,10 +102,8 @@ export function describeScan(store: ScanStore, scanId: number, seen?: ReadonlySe
   const short = (n: ScanNode) => (shown.has(n.id) ? `#${n.id} [${n.state}] ${n.title} (see above)` : full(n))
   const section = (title: string, list: ScanNode[], line: (n: ScanNode) => string) =>
     `## ${title}\n${list.length ? list.map(line).join('\n\n') : '(none)'}`
-  const hints = store.hintsOf(scanId)
   const [intents = [], facts = [], findings = []] = nodes
   return [
-    ...(hints.length ? [hintSection(hints.map((h) => h.text))] : []),
     ...(seen && seen.size > 0 ? [section('Changed since your last round', changed, full)] : []),
     section('Checks', intents, short),
     section('Facts', facts, short),
@@ -176,7 +174,6 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
   if (run.signal.aborted) return { added, seen, failed: false }
   const onAbort = () => agent.abort()
   run.signal.addEventListener('abort', onAbort, { once: true })
-  const hintIds = run.store.unreadHints(run.scanId).map((h) => h.id)
   try {
     await agent.prompt(describeScan(run.store, run.scanId, run.seen))
   } finally {
@@ -184,7 +181,6 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
   }
   const failed = Boolean(agent.state.errorMessage) && !run.signal.aborted && added.length === 0
   if (failed) console.error(`[server] planner stopped: ${agent.state.errorMessage}`)
-  else run.store.markHintsRead(hintIds)
   for (const node of run.store.nodesOf(run.scanId, 'intent')) if (added.includes(node.id)) seen.add(nodeKey(node))
   return { added, seen, failed }
 }

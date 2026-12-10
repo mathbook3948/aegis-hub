@@ -16,7 +16,7 @@ type ScanMethods =
   | 'scan.resume'
   | 'scan.cancelIntent'
   | 'scan.rerunIntent'
-  | 'scan.hint'
+  | 'scan.message'
   | 'scan.activity'
 
 export function scanHandlers(db: AegisDb, runner: ScanRunner): Pick<HandlerMap, ScanMethods> {
@@ -33,7 +33,7 @@ export function scanHandlers(db: AegisDb, runner: ScanRunner): Pick<HandlerMap, 
     'scan.resume': async ({ scanId }) => ({ resumed: runner.resume(scanId) }),
     'scan.cancelIntent': async ({ scanId, nodeId }) => ({ cancelled: runner.cancelIntent(scanId, nodeId) }),
     'scan.rerunIntent': async ({ scanId, nodeId }) => ({ queued: runner.rerunIntent(scanId, nodeId) }),
-    'scan.hint': async ({ scanId, text }) => runner.hint(scanId, text),
+    'scan.message': async ({ scanId, nodeId, text }) => runner.message(scanId, nodeId, text),
     'scan.activity': async ({ scanId }) => runner.agents(scanId)
   }
 }

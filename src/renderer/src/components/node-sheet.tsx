@@ -4,6 +4,7 @@ import type { AgentMessage, AppMessage, EdgeRel, ScanAttempt, ScanDetail, ScanNo
 import { isAppMessage } from '@shared/i18n/messages'
 import { ErrorText, ToneBadge, useNodeTitle } from '@renderer/components/page'
 import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-graph'
+import { AgentChat } from '@renderer/components/owner-messages'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Separator } from '@renderer/components/ui/separator'
@@ -19,19 +20,30 @@ export function NodeSheet({
   active,
   nodeId,
   onSelect,
-  onClose
+  onClose,
+  onChanged
 }: {
   detail: ScanDetail
   active: boolean
   nodeId: number | null
   onSelect: (id: number) => void
   onClose: () => void
+  onChanged: () => void
 }) {
   const node = detail.nodes.find((n) => n.id === nodeId) ?? null
   return (
     <Sheet open={node !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-        {node && <NodeBody key={node.id} detail={detail} active={active} node={node} onSelect={onSelect} />}
+        {node && (
+          <NodeBody
+            key={node.id}
+            detail={detail}
+            active={active}
+            node={node}
+            onSelect={onSelect}
+            onChanged={onChanged}
+          />
+        )}
       </SheetContent>
     </Sheet>
   )
@@ -41,12 +53,14 @@ function NodeBody({
   detail,
   active,
   node,
-  onSelect
+  onSelect,
+  onChanged
 }: {
   detail: ScanDetail
   active: boolean
   node: ScanNode
   onSelect: (id: number) => void
+  onChanged: () => void
 }) {
   const { t, time, say } = useI18n()
   const title = useNodeTitle()
@@ -79,6 +93,15 @@ function NodeBody({
       </SheetHeader>
       <div className="flex flex-col gap-5 px-4 pb-6">
         {node.kind === 'intent' && active && <IntentControls scanId={detail.scan.id} node={node} />}
+        {node.kind === 'intent' && (
+          <AgentChat
+            scanId={detail.scan.id}
+            nodeId={node.id}
+            messages={detail.messages.filter((m) => m.nodeId === node.id)}
+            active={active}
+            onSent={onChanged}
+          />
+        )}
         {node.detail.trim() !== '' && (
           <Section title={t.scans.nodeDescription}>
             <p className="whitespace-pre-wrap break-words text-sm">{node.detail}</p>

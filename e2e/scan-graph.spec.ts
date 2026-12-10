@@ -47,8 +47,8 @@ function seed(file: string) {
     "INSERT INTO agent_message (scan_id, node_id, agent, model, text, tool_calls_json, stop_reason, input_tokens, output_tokens) VALUES (?, ?, 'worker', 'demo-model', 'Fetching the home page first.', ?, 'toolUse', 1200, 80)"
   ).run(scan, recon, JSON.stringify([{ name: 'curl', args: '{"url":"https://app.example.com/"}' }]))
   db.prepare(
-    "INSERT INTO scan_hint (scan_id, text, created_at, read_at) VALUES (?, 'Also look at /api/v2.', '2026-01-01T00:01:00.000Z', '2026-01-01T00:02:00.000Z')"
-  ).run(scan)
+    "INSERT INTO owner_message (scan_id, node_id, text, created_at, delivered_at) VALUES (?, ?, 'Also look at /api/v2.', '2026-01-01T00:01:00.000Z', '2026-01-01T00:02:00.000Z')"
+  ).run(scan, recon)
   db.close()
 }
 
@@ -82,6 +82,9 @@ test('a scan shows its nodes as a graph and a node opens its details and tool ca
       await sheet.getByText('Fetching the home page first.').first().click()
       await expect(sheet.getByText('"url": "https://app.example.com/"')).toHaveCount(2)
       await expect(sheet.getByRole('button', { name: 'Run again' })).toHaveCount(0)
+      await expect(sheet.getByText('Also look at /api/v2.')).toBeVisible()
+      await expect(sheet.getByText('Delivered')).toBeVisible()
+      await expect(sheet.getByRole('button', { name: 'Send message' })).toHaveCount(0)
 
       await sheet.getByRole('button', { name: /Server header reveals nginx/ }).click()
       await expect(sheet.getByRole('heading', { name: 'Server header reveals nginx' })).toBeVisible()
@@ -95,9 +98,6 @@ test('a scan shows its nodes as a graph and a node opens its details and tool ca
 
       await page.getByRole('tab', { name: 'Overview' }).click()
       await expect(page.getByRole('row', { name: 'Open Recon' }).getByText('Mapped the site')).toBeVisible()
-      await expect(page.getByText('Also look at /api/v2.')).toBeVisible()
-      await expect(page.getByText('Read by planner')).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Send hint' })).toHaveCount(0)
       await page.getByRole('tab', { name: 'Timeline' }).click()
       await expect(page.getByText('Scan created')).toBeVisible()
       await expect(page.getByText('Also look at /api/v2.')).toBeVisible()
