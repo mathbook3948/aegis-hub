@@ -10,6 +10,7 @@ aegis-hub를 어떤 프로세스로 나눠 실행하고, 프로세스끼리 어�
 
 - 무거운 작업은 utilityProcess로 띄운 백그라운드 서버에 둔다.
 - main은 창과 프로세스 관리만 맡는다.
+- 개발 서버 없이 띄운 앱(빌드, 배포)은 메뉴에서 새로고침과 개발자 도구를 빼고 DevTools를 끈다.
 - renderer와 서버는 main이 건네준 MessagePort로 직접 통신한다.
 - 기능을 늘릴 때 `ipcMain` 채널을 추가하지 않는다.
 - preload는 서버와 말하는 통로만 노출하고, Node와 Electron API는 노출하지 않는다.
