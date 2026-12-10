@@ -450,10 +450,7 @@ export const en = {
     saved: 'Saved.'
   },
   status: {
-    connecting: 'Connecting',
-    online: 'Connected',
-    offline: 'Not responding',
-    lastHeartbeat: (time: string) => `Last heartbeat ${time}`
+    offline: 'The background server is not responding. If this lasts, restart the app.'
   },
   settings: {
     general: 'General',

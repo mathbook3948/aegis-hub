@@ -5,11 +5,11 @@ When the background server process dies, the app starts a new one and the UI kee
 ## Sub-features
 
 - `recover-new-pid` shows a different PID after the server is killed and `Refresh` is chosen.
-- `recover-status` shows `Connected` in the header again after the restart.
+- `recover-status` shows no server alert after the restart.
 
 ## How to get to it (user POV)
 
-- The server dies while the app is open. The user chooses `Refresh` on the Settings page and reads the header status.
+- The server dies while the app is open. The user chooses `Refresh` on the Settings page and checks that no server alert appears.
 
 ## Driving it with scripts/app.ts
 
@@ -23,8 +23,8 @@ Preconditions:
 - **Wait for restart.** Main restarts the server after about 1 second. Run `sleep 3`.
 - **New pid.** Run `node scripts/app.ts click 'role=button[name="Refresh"]'` then `node scripts/app.ts text 'div:has(> dt:text-is("PID")) > dd'`. The value differs from OLD. If Refresh showed an error, repeat once.
 - **RPC works.** Run `node scripts/app.ts call echo.say '{"text":"after restart"}'`. Output contains `after restart`.
-- **Header status.** Run `node scripts/app.ts wait '[data-server-state="online"]' 10000`. It prints `visible`.
-- **Proof.** Run `node scripts/app.ts shot`. It shows the new PID and `Connected` in the header.
+- **No alert.** Run `node scripts/app.ts eval 'document.querySelectorAll("[role=alert]").length'`. Output is `0`.
+- **Proof.** Run `node scripts/app.ts shot`. It shows the new PID and no red bar under the header.
 
 ## Gotchas
 

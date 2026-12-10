@@ -435,10 +435,7 @@ export const ko: Messages = {
     saved: '저장했습니다.'
   },
   status: {
-    connecting: '연결 중',
-    online: '연결됨',
-    offline: '응답 없음',
-    lastHeartbeat: (time) => `마지막 응답 ${time}`
+    offline: '백그라운드 서버가 응답하지 않습니다. 계속되면 앱을 다시 시작하세요.'
   },
   settings: {
     general: '일반',

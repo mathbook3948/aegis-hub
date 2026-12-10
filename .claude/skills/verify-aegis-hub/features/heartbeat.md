@@ -1,15 +1,16 @@
 # Heartbeat
 
-The header status shows whether heartbeats from the server reach the UI, and its tooltip gives the time of the latest one.
+The server sends a heartbeat every 5 seconds, and the UI shows a red alert under the header only when no beat has arrived for 15 seconds.
 
 ## Sub-features
 
-- `heartbeat-first` turns the status from `Connecting` to `Connected` within about 5 seconds.
-- `heartbeat-update` changes the tooltip time again on the next beat.
+- `heartbeat-quiet` shows no connection status in the header while beats arrive.
+- `heartbeat-alert` shows the alert while the server is frozen and hides it once beats resume.
 
 ## How to get to it (user POV)
 
-- Open the app and read the server status at the right end of the header. It reads `Connected` once a heartbeat arrives, and its tooltip gives the time of the last one.
+- Open the app. Nothing about the server appears while it answers.
+- If the server stops answering, a red bar under the header says the background server is not responding.
 
 ## Driving it with scripts/app.ts
 
@@ -17,13 +18,14 @@ Preconditions:
 
 - `node scripts/app.ts doctor` passes.
 
-- **First beat.** Run `node scripts/app.ts wait '[data-server-state="online"]' 10000`. It prints `visible`.
-- **Read it.** Run `node scripts/app.ts eval 'document.querySelector("[data-server-state]").title'`. Output is `Last heartbeat <time>`. Call it T1.
-- **Next beat.** Run `sleep 6`, then the same `eval` command. The time differs from T1.
-- **Proof.** Run `node scripts/app.ts shot`. The screenshot shows `Connected` at the right end of the header.
+- **Quiet.** Run `node scripts/app.ts eval 'document.querySelectorAll("[role=alert]").length'`. Output is `0`.
+- **Record the pid.** Run `node scripts/app.ts call system.info '{}'` and read `pid`. Call it PID.
+- **Freeze.** Run `kill -STOP PID`, then `node scripts/app.ts wait 'role=alert' 30000`. It prints `visible`.
+- **Proof.** Run `node scripts/app.ts shot`. The red bar sits under the header.
+- **Resume.** Run `kill -CONT PID`, wait 10 seconds, then the Quiet step again. Output is `0`.
 
 ## Gotchas
 
-- The time uses the machine locale, so it may not be Latin digits. Compare for change, not format.
-- The status turns `Disconnected` when no beat arrives for 15 seconds.
-- The interval is 5 seconds. A fixed `sleep` shorter than that can read the same value.
+- The `call` in Freeze cannot answer while the server is stopped, so read the pid before freezing.
+- Always send `kill -CONT` after `kill -STOP`, or the app stays frozen.
+- The page checks the clock every 5 seconds, so the alert can take up to 20 seconds to appear.
