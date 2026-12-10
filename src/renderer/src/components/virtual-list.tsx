@@ -32,10 +32,10 @@ function useVirtualRows<T>(list: CursorList<T>, estimate: number, getKey: (item:
   })
   const rows = virtualizer.getVirtualItems()
   const last = rows.at(-1)?.index ?? -1
-  const { hasMore, loadMore, items } = list
+  const { hasMore, loadMore, items, loading, page } = list
   useEffect(() => {
-    if (hasMore && last >= items.length - NEAR_END) loadMore()
-  }, [hasMore, loadMore, last, items.length])
+    if (hasMore && !loading && page !== null && last >= items.length - NEAR_END) loadMore()
+  }, [hasMore, loadMore, last, items.length, loading, page])
   const top = rows[0]?.start ?? 0
   const bottom = Math.max(0, virtualizer.getTotalSize() - (rows.at(-1)?.end ?? 0))
   const measure = (index: number): RowMeasure => ({ ref: virtualizer.measureElement, 'data-index': index })

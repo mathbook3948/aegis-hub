@@ -81,7 +81,8 @@ function useLive<T, P extends Page<T>>(load: (params: PageParams) => Promise<P>,
 }
 
 function eventKey(event: TimelineEvent): string {
-  return `${event.kind}-${'id' in event ? event.id : 'nodeId' in event ? event.nodeId : ''}-${event.at}`
+  if (event.kind === 'scan') return `scan-${event.phase}-${event.runId}`
+  return `${event.kind}-${'id' in event ? event.id : event.nodeId}-${event.at}`
 }
 
 export function Timeline({

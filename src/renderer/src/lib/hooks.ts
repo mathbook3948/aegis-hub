@@ -96,14 +96,17 @@ export function useCursorList<T, P extends Page<T> = Page<T>>(
 
   const reload = useCallback(async () => {
     const request = ++generation.current
-    const fresh = source.current !== load
-    source.current = load
-    const want = fresh ? PAGE_SIZE : Math.max(current.current.items.length, PAGE_SIZE)
-    const limit = Math.min(want, MAX_PAGE_SIZE)
+    if (source.current !== load) {
+      source.current = load
+      commit({ items: [], next: null, page: null })
+    }
+    const wanted = () => Math.max(current.current.items.length, PAGE_SIZE)
+    const limit = Math.min(wanted(), MAX_PAGE_SIZE)
     try {
       let page = await load({ limit })
+      if (request !== generation.current) return
       const items = [...page.items]
-      while (page.next !== null && items.length < want) {
+      while (page.next !== null && items.length < wanted()) {
         page = await load({ cursor: page.next, limit })
         if (request !== generation.current) return
         items.push(...page.items)

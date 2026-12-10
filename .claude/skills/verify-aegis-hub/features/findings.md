@@ -24,7 +24,7 @@ Preconditions:
 
 - **Open the page.** Choose a page in the left sidebar with `node scripts/app.ts click '[data-sidebar="menu-button"]:has-text("Findings")'`.
 - **Empty state.** Output of `text` contains `No findings yet.` on a fresh profile.
-- **List.** Run `node scripts/app.ts call finding.list '{}'` to read the findings the table shows.
+- **List.** Run `node scripts/app.ts call finding.page '{"status":"all"}'` to read the first page of findings the table shows, and pass the returned `next` as `cursor` for the next page.
 - **Report.** Run `node scripts/app.ts call scan.report '{"scanId":1}'` and read `markdown`.
 - **Proof.** Run `node scripts/app.ts shot` and open the file with the Read tool.
 
