@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { expect, launchApp, test } from './fixture.ts'
+import { expect, launchApp, readServerPid, test } from './fixture.ts'
 
 function seed(file: string) {
   const db = new DatabaseSync(file)
@@ -57,7 +57,7 @@ test('a target shows its graph and a node opens its details and tool calls', asy
   const profile = mkdtempSync(join(tmpdir(), 'aegis-e2e-'))
   try {
     const first = await launchApp(profile)
-    await expect((await first.firstWindow()).locator('[data-server-state="online"]')).toBeVisible({ timeout: 20_000 })
+    await readServerPid(await first.firstWindow())
     await first.close()
     seed(join(profile, 'aegis.db'))
 

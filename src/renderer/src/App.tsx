@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AppSidebar } from './components/app-sidebar'
-import { ServerIndicator } from './components/server-indicator'
+import { ServerAlert } from './components/server-alert'
 import { Separator } from './components/ui/separator'
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from './components/ui/sidebar'
 import { useI18n } from './i18n'
@@ -21,7 +21,6 @@ function AppHeader({ title }: { title: string }) {
       <SidebarTrigger className="app-no-drag -ml-1" />
       <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
       <span className="text-sm text-muted-foreground">{title}</span>
-      <ServerIndicator />
     </header>
   )
 }
@@ -35,6 +34,7 @@ export default function App() {
       <AppSidebar current={route.page} navigate={setRoute} />
       <SidebarInset className="h-svh min-w-0 overflow-hidden md:peer-data-[variant=inset]:h-[calc(100svh-1rem)]">
         <AppHeader title={t.nav[route.page]} />
+        <ServerAlert />
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto p-6">
           <PageView route={route} navigate={setRoute} />
         </main>

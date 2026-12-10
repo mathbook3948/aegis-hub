@@ -13,5 +13,4 @@ test('after the server is killed a new pid appears and it answers calls again', 
 
   const reply = await invoke(page, 'echo.say', { text: 'after restart' })
   expect(reply).toEqual({ ok: true, result: { text: 'server says: after restart' } })
-  await expect(page.locator('[data-server-state]')).toHaveAttribute('data-server-state', 'online', { timeout: 10_000 })
 })
