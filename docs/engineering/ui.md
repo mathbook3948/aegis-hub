@@ -78,6 +78,9 @@ renderer 화면을 어떤 컴포넌트와 스타일로 만드는지 정한다.
 - 가상 스크롤 표에서 너비가 정해지지 않은 열이 남은 폭을 나눠 갖고, 넘치는 글은 말줄임으로 자른다.
 - 보고서 탭은 두지 않고, 취약점 탭 위쪽에 CSV 내보내기 버튼 하나를 둔다.
 - 가져온 shadcn 파일에서는 주석만 지운다.
+- 눌리는 요소는 모두 손가락 커서를 보이고, 비활성 요소는 기본 커서를 둔다.
+- 버튼, 링크, 탭, 체크박스 같은 역할의 커서는 `main.css`의 base 규칙 하나로 정하고, shadcn 파일이 `cursor-default`를 박아 둔 곳은 쓰는 쪽에서 `cursor-pointer`를 넘긴다.
+- `e2e/pointer-cursor.spec.ts`가 화면마다 눌리는 요소의 커서를 확인한다.
 - 가져온 shadcn 파일에 걸리는 oxlint 규칙은 `.oxlintrc.json`에서 `components/ui`와 `hooks`에만 끈다.
 
 ## 미정
