@@ -286,14 +286,13 @@ export function plannerInput(
   store: ScanStore,
   scanId: number,
   seen: ReadonlySet<string> | undefined,
-  todos: readonly PlannerTodo[],
-  maxNewIntents: number
+  todos: readonly PlannerTodo[]
 ): string {
   const triggers = triggerSection(store, scanId, seen)
   const active = store.nodesOf(scanId, 'intent').some((n) => n.state === 'open' || n.state === 'running')
   const lead = triggers
     ? 'Something concrete just changed (see the section on what changed below). Plan the next step from it:'
-    : active || maxNewIntents === 0
+    : active
       ? 'This round is a **scheduled check (heartbeat)** wake with no concrete change signal, so the graph may not have changed. Also review the running intents: correct one that made no progress for a long time or drifted with steer_work, and stop one whose whole direction is wrong with kill_work. Then judge the goal and decide whether to add directions:'
       : 'This round is a **scheduled check (heartbeat)** wake, and there is **no open or running intent at all**: no worker runs and no direction is queued, so exploration has stalled. You **must** produce one or more new intents this round that move toward the goal and **do not repeat** existing intents in the graph (0 intents is not allowed). First judge from the situation below whether the goal is met; when it is not, add directions now:'
   return [
@@ -301,9 +300,7 @@ export function plannerInput(
     ...(triggers ? [triggers] : []),
     '## Situation this round (graph overview, prefetched; call node_detail or list_facts for more detail)',
     JSON.stringify(graphOverview(store, scanId)),
-    maxNewIntents === 0
-      ? 'The intent budget of this run is used up, so add_intent is refused this round and the hard floor does not apply. Judge the goal and steer running work only.'
-      : 'Judge the goal from the situation above. When the goal is **truly met**, call complete_goal. **Hard floor: whenever the goal is not met and there is no open or running intent (frontier_open=0 and running_intents is empty), this round must produce at least one intent that moves toward the goal: with no running work to wait for and no queued direction, 0 intents stalls the task. Only when open or running intents are moving, or the goal is met, may this round produce no new intent.**',
+    'Judge the goal from the situation above. When the goal is **truly met**, call complete_goal. **Hard floor: whenever the goal is not met and there is no open or running intent (frontier_open=0 and running_intents is empty), this round must produce at least one intent that moves toward the goal: with no running work to wait for and no queued direction, 0 intents stalls the task. Only when open or running intents are moving, or the goal is met, may this round produce no new intent.**',
     ...(todos.length ? [todoSection(todos)] : [])
   ].join('\n\n')
 }
@@ -580,7 +577,7 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
   run.signal.addEventListener('abort', onAbort, { once: true })
   try {
     const asked = run.store.ownerMessages(run.scanId, run.goalId).filter((m) => m.deliveredAt === null)
-    await agent.prompt(plannerInput(run.store, run.scanId, run.seen, todos, run.maxNewIntents))
+    await agent.prompt(plannerInput(run.store, run.scanId, run.seen, todos))
     if ((outOfTurns || !agent.state.errorMessage) && !run.signal.aborted)
       run.store.markDelivered(asked.map((m) => m.id))
   } finally {
