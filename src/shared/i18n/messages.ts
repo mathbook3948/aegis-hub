@@ -22,6 +22,8 @@ export interface MessageParams {
   'scan.bad_hint': { max: number }
   'scan.hint_not_running': Record<string, never>
   'scan.too_many_hints': { max: number }
+  'scan.hint_retest': Record<string, never>
+  'scan.hint_no_room': { max: number }
   'scan.nothing_finished': { reason: AppMessage }
   'scan.nothing_ran': Record<string, never>
   'scan.goal': { host: string }

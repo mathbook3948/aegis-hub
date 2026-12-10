@@ -276,7 +276,9 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
                     {t.scans.resume}
                   </Button>
                 ))}
-              {isActive(scan.status) && <HintButton scanId={scanId} onSent={() => void detail.reload()} />}
+              {isActive(scan.status) && scan.retestOf === null && (
+                <HintButton scanId={scanId} onSent={() => void detail.reload()} />
+              )}
               {isActive(scan.status) && (
                 <Button variant="outline" onClick={() => server.call('scan.cancel', { scanId }).catch(setError)}>
                   <Square />
