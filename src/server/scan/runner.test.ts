@@ -189,6 +189,59 @@ describe('ScanRunner', () => {
     expect(updates.at(-1)).toBe('done')
   })
 
+  test('a long response is cut for the model and searchable by its call id', async () => {
+    const target = createTarget(db, { kind: 'url', value: 'https://app.example.com/', ownerConfirmed: true })
+    const body = [...Array.from({ length: 3000 }, (_, i) => `<p>row ${i}</p>`), 'api_key=sk-live-123', '</html>'].join(
+      '\n'
+    )
+    const seen: string[] = []
+    const lastText = (context: Context) => {
+      const last = context.messages.at(-1)
+      if (last?.role !== 'toolResult') return ''
+      return last.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
+    }
+    const worker = [
+      () =>
+        fauxAssistantMessage([fauxToolCall('curl', { url: 'https://app.example.com/big' })], { stopReason: 'toolUse' }),
+      (context: Context) => {
+        seen.push(lastText(context))
+        const id = Number(/call_id=(\d+)/.exec(seen[0])?.[1])
+        return fauxAssistantMessage([fauxToolCall('grep_output', { call_id: id, pattern: 'api_key', context: 1 })], {
+          stopReason: 'toolUse'
+        })
+      },
+      (context: Context) => {
+        seen.push(lastText(context))
+        return finishMessage()
+      }
+    ]
+    faux.setResponses(
+      Array.from({ length: 40 }, () => (context: Context) => {
+        if (context.systemPrompt?.startsWith('You are the "planner"')) return fauxAssistantMessage([fauxText('done')])
+        return (worker.shift() ?? finishMessage)(context)
+      })
+    )
+    const r = new ScanRunner(db, {
+      concurrency: 1,
+      resolveLlm: async () => fauxModels(),
+      onUpdate: () => {},
+      fetchImpl: async () => new Response(body, { status: 200 }),
+      maxTurns: 10,
+      plannerDelayMs: 0
+    })
+    const scan = await r.start(target)
+    await r.idle()
+
+    expect(seen[0].length).toBeLessThan(body.length)
+    expect(seen[0]).not.toContain('api_key')
+    expect(seen[0]).toMatch(/\[Output too large: .* saved as call \d+\./)
+    expect(seen[1]).toMatch(/\d+-<p>row 2999<\/p>\n +\d+:api_key=sk-live-123\n +\d+-<\/html>/)
+    expect(seen[1]).toContain('[1 matching lines in call')
+    const [call] = r.store.toolCallsOf(scan.id).items
+    expect(r.store.toolOutput(scan.id, call.id)).toContain(body)
+    expect(r.store.toolCall(scan.id, call.id)).toMatchObject({ outputCut: true })
+  })
+
   test('refuses a second scan of the same target while one runs', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     faux.setResponses(respond())
@@ -1142,7 +1195,7 @@ describe('ScanRunner', () => {
       nodeId: stuck,
       tool: 'curl',
       request: { method: 'GET', url: 'https://app.example.com/login' },
-      responseExcerpt: 'HTTP 200 login form',
+      output: 'HTTP 200 login form',
       error: null,
       durationMs: 5
     })

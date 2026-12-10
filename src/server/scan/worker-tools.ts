@@ -13,6 +13,16 @@ import { AppError, englishText } from '@shared/i18n/errors'
 import { isAppMessage, message } from '@shared/i18n/messages'
 import type { TlsAsset, UrlAsset } from '@shared/api'
 import { inScope } from '@shared/scope'
+import {
+  curlText,
+  forModel,
+  GREP_MATCHES,
+  grepOutput,
+  MAX_CONTEXT,
+  playwrightText,
+  READ_LINES,
+  readOutput
+} from './tool-output'
 
 export interface WorkerContext {
   store: ScanStore
@@ -33,7 +43,6 @@ export interface WorkerOutcome {
   wrappingUp: boolean
 }
 
-const BODY_FOR_MODEL = 8 * 1024
 const MAX_VERDICT_TEXT = 8000
 
 const curlParams = Type.Object({
@@ -147,6 +156,35 @@ const playwrightParams = Type.Object({
   )
 })
 
+const callIdField = Type.Integer({
+  description: 'The call id named in the note at the end of a cut tool result.'
+})
+
+const readOutputParams = Type.Object({
+  call_id: callIdField,
+  offset: Type.Optional(Type.Integer({ minimum: 1, description: '1-based line to start from. Defaults to 1.' })),
+  limit: Type.Optional(Type.Integer({ minimum: 1, description: `Max lines to read. Defaults to ${READ_LINES}.` }))
+})
+
+const grepOutputParams = Type.Object({
+  call_id: callIdField,
+  pattern: Type.String({ description: 'JavaScript regular expression matched against each line.' }),
+  ignore_case: Type.Optional(Type.Boolean({ description: 'Case-insensitive match.' })),
+  context: Type.Optional(
+    Type.Integer({
+      minimum: 0,
+      maximum: MAX_CONTEXT,
+      description: 'Lines to show before and after each match. Defaults to 0.'
+    })
+  ),
+  head_limit: Type.Optional(
+    Type.Integer({ minimum: 1, description: `Max matches to show. Defaults to ${GREP_MATCHES}.` })
+  ),
+  offset: Type.Optional(
+    Type.Integer({ minimum: 0, description: 'Skip the first N matches before head_limit (paging). Defaults to 0.' })
+  )
+})
+
 const finishParams = Type.Object({
   summary: Type.String({ description: 'One sentence on what you did and which facts you wrote back.' })
 })
@@ -157,30 +195,31 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     request: unknown,
     signal: AbortSignal | undefined,
     run: () => Promise<T>,
-    excerpt: (result: T) => string
-  ): Promise<T> {
+    render: (result: T) => string
+  ): Promise<{ result: T; text: string }> {
     signal?.throwIfAborted()
     if (outcome.wrappingUp) throw new AppError(message('scan.wrapping_up'))
     const started = Date.now()
     try {
       const result = await run()
-      ctx.store.addAttempt({
+      const output = render(result)
+      const callId = ctx.store.addAttempt({
         scanId: ctx.scanId,
         nodeId: ctx.intentId,
         tool,
         request,
-        responseExcerpt: excerpt(result).slice(0, 2048),
+        output,
         error: null,
         durationMs: Date.now() - started
       })
-      return result
+      return { result, text: forModel(callId, output) }
     } catch (error) {
       ctx.store.addAttempt({
         scanId: ctx.scanId,
         nodeId: ctx.intentId,
         tool,
         request,
-        responseExcerpt: '',
+        output: '',
         error: describeError(error),
         durationMs: Date.now() - started
       })
@@ -198,24 +237,18 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     name: 'curl',
     label: 'curl',
     description:
-      'Send one HTTP request inside the authorized scope, like curl. Requests outside it are refused. The response body is cut to 8 KiB.',
+      'Send one HTTP request inside the authorized scope, like curl -i. Requests outside it are refused. Returns the status line, the headers and the body as text.',
     parameters: curlParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
-      const result = await recorded(
+      const { result, text } = await recorded(
         'curl',
         params,
         signal,
         () => curl(params, ctx.guard, ctx.fetchImpl, signal),
-        (r) => `${r.status}\n${r.body.slice(0, 2048)}`
+        curlText
       )
       recordUrl(ctx, result.url, result.method, result.status, 'curl')
-      const body = result.body.slice(0, BODY_FOR_MODEL)
-      const text = JSON.stringify({
-        ...result,
-        body,
-        truncated: result.truncated || result.body.length > BODY_FOR_MODEL
-      })
       return { content: [{ type: 'text', text }], details: { status: result.status } }
     }
   }
@@ -228,21 +261,17 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     parameters: nmapParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
-      const result = await recorded(
+      const { result, text } = await recorded(
         'nmap',
         params,
         signal,
         async () => exhausted(await nmap(params, ctx.guard, ctx.portProbe, signal)),
-        (r) =>
-          [
-            ...r.ports.filter((p) => p.state === 'open').map((p) => `${p.port} open ${p.banner}`),
-            ...(r.stoppedEarly ? [`stopped early: ${r.stoppedEarly}`] : [])
-          ].join('\n')
+        pretty
       )
       for (const p of result.ports.filter((port) => port.state === 'open')) {
         ctx.store.recordAsset(ctx.scanId, 'port', String(p.port), { port: p.port, banner: p.banner.slice(0, 200) })
       }
-      return { content: [{ type: 'text', text: JSON.stringify(result) }], details: {} }
+      return { content: [{ type: 'text', text }], details: {} }
     }
   }
 
@@ -254,21 +283,15 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     parameters: sslscanParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
-      const result = await recorded(
+      const { result, text } = await recorded(
         'sslscan',
         params,
         signal,
         async () => exhausted(await sslscan(params, ctx.guard, ctx.tlsProbe, signal)),
-        (r) =>
-          JSON.stringify({
-            versions: r.versions,
-            error: r.error,
-            protocol: r.handshake?.protocol,
-            stoppedEarly: r.stoppedEarly
-          })
+        pretty
       )
       recordTls(ctx, result)
-      return { content: [{ type: 'text', text: JSON.stringify(result) }], details: {} }
+      return { content: [{ type: 'text', text }], details: {} }
     }
   }
 
@@ -282,15 +305,49 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     execute: async (_id, params, signal) => {
       const browse = ctx.browse
       if (!browse) throw new AppError(message('tool.browser_unavailable'))
-      const result = await recorded(
+      const { result, text } = await recorded(
         'playwright',
         params,
         signal,
         async () => exhausted(await playwright(params, ctx.guard, browse, signal)),
-        (r) => `${r.status ?? '-'} ${r.finalUrl}\n${r.error ?? ''}\n${r.text.slice(0, 1500)}`
+        playwrightText
       )
       if (result.finalUrl) recordUrl(ctx, result.finalUrl, 'GET', result.status, 'playwright')
-      return { content: [{ type: 'text', text: JSON.stringify(result) }], details: { status: result.status } }
+      return { content: [{ type: 'text', text }], details: { status: result.status } }
+    }
+  }
+
+  const readOutputTool: AgentTool<typeof readOutputParams> = {
+    name: 'read_output',
+    label: 'Read output',
+    description:
+      'Read the full saved output of an earlier curl, nmap, sslscan or playwright call by line range, with line numbers. Use it when a result was cut. It sends no request to the target.',
+    parameters: readOutputParams,
+    execute: async (_id, params) => {
+      const output = ctx.store.toolOutput(ctx.scanId, params.call_id)
+      return {
+        content: [{ type: 'text', text: readOutput(params.call_id, output, params.offset, params.limit) }],
+        details: {}
+      }
+    }
+  }
+
+  const grepOutputTool: AgentTool<typeof grepOutputParams> = {
+    name: 'grep_output',
+    label: 'Search output',
+    description:
+      'Search the full saved output of an earlier curl, nmap, sslscan or playwright call with a regular expression, like grep -n. Returns the matching lines with their line numbers; read around them with read_output. It sends no request to the target.',
+    parameters: grepOutputParams,
+    execute: async (_id, params) => {
+      const output = ctx.store.toolOutput(ctx.scanId, params.call_id)
+      const text = grepOutput(params.call_id, output, {
+        pattern: params.pattern,
+        ignoreCase: params.ignore_case,
+        context: params.context,
+        headLimit: params.head_limit,
+        offset: params.offset
+      })
+      return { content: [{ type: 'text', text }], details: {} }
     }
   }
 
@@ -394,7 +451,21 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
   }
 
   const record = ctx.verifies === null ? findingTool : verificationTool
-  return [curlTool, nmapTool, sslscanTool, playwrightTool, factTool, record, finishTool] as AgentTool[]
+  return [
+    curlTool,
+    nmapTool,
+    sslscanTool,
+    playwrightTool,
+    readOutputTool,
+    grepOutputTool,
+    factTool,
+    record,
+    finishTool
+  ] as AgentTool[]
+}
+
+function pretty(result: object): string {
+  return JSON.stringify(result, null, 2)
 }
 
 function describeError(error: unknown): string {

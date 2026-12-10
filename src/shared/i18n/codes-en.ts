@@ -63,6 +63,8 @@ export const codesEn: MessageCatalog = {
   'guard.bad_selector': () => 'The selector is empty or too long.',
   'guard.value_too_long': () => 'The value is too long.',
   'tool.browser_unavailable': () => 'The browser is not available.',
+  'tool.bad_pattern': ({ max }) =>
+    `The search pattern must be a valid regular expression of at most ${max} characters.`,
   'scan.bad_message': ({ max }) => `A message must be 1 to ${max} characters.`,
   'scan.message_not_running': () => 'Messages can only be sent while the scan runs.',
   'scan.message_no_check': () => 'That check is not part of this scan.',
