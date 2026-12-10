@@ -980,6 +980,38 @@ describe('ScanRunner', () => {
     }
   })
 
+  test('counts checks finished before the restart when the resumed check stops', async () => {
+    const target = fastTarget()
+    const store = runner().store
+    const id = store.ensureScan(target.id).id
+    store.markRunning(id, 'en', false)
+    store.addNode(id, { kind: 'goal', state: 'open', title: 'goal' })
+    store.addNode(id, { kind: 'intent', state: 'done', title: 'finished earlier' })
+    const stuck = store.addNode(id, { kind: 'intent', state: 'running', title: 'cut off' })
+    faux.setResponses(Array.from({ length: 10 }, () => fauxAssistantMessage([fauxText('gave up')])))
+    const r = runner()
+    r.resumeInterrupted()
+    await r.idle()
+    expect(store.intentOf(id, stuck)?.state).toBe('blocked')
+    expect(store.getScan(id)).toMatchObject({ status: 'done', error: null })
+  })
+
+  test('does not count a restart against a scan that had no check running', async () => {
+    const target = fastTarget()
+    const store = runner().store
+    const id = store.ensureScan(target.id).id
+    store.markRunning(id, 'en', false)
+    store.addNode(id, { kind: 'goal', state: 'open', title: 'goal' })
+    const waiting = store.addNode(id, { kind: 'intent', state: 'open', title: 'not started' })
+    db.prepare('UPDATE scan_run SET resumes = 3 WHERE scan_id = ?').run(id)
+    faux.setResponses(respond())
+    const r = runner()
+    r.resumeInterrupted()
+    await r.idle()
+    expect(store.getScan(id).status).toBe('done')
+    expect(store.intentOf(id, waiting)?.state).toBe('done')
+  })
+
   test('records a real failure when an interrupted scan cannot resume', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     const store = runner().store

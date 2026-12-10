@@ -74,8 +74,8 @@ export class ScanRunner {
 
   resumeInterrupted(): void {
     for (const run of this.store.interruptedRuns()) {
-      this.store.requeueInterrupted(run.scanId)
-      if (run.resumes >= MAX_RESUMES) {
+      const requeued = this.store.requeueInterrupted(run.scanId)
+      if (requeued && run.resumes >= MAX_RESUMES) {
         this.store.finish(run.scanId, 'failed', message('scan.restart_loop', { times: run.resumes + 1 }))
         this.options.onUpdate(run.scanId, 'failed')
         continue
@@ -96,11 +96,15 @@ export class ScanRunner {
       start = { target, models, goalId: goal.id }
     } catch (error) {
       this.running.delete(run.scanId)
-      this.store.finish(run.scanId, 'failed', toAppMessage(error))
-      this.options.onUpdate(run.scanId, 'failed')
+      const [status, reason] = controller.signal.aborted
+        ? outcomeOf(controller.signal, 0, null)
+        : (['failed', toAppMessage(error)] as const)
+      this.store.finish(run.scanId, status, reason)
+      this.options.onUpdate(run.scanId, status)
       return
     }
-    await this.run(run.scanId, start.goalId, start.target, start.models, run.locale, controller, run.planned)
+    const finished = this.store.nodesOf(run.scanId, 'intent').filter((n) => n.state === 'done').length
+    await this.run(run.scanId, start.goalId, start.target, start.models, run.locale, controller, run.planned, finished)
   }
 
   start(target: Target, locale: Locale = 'en'): Promise<Scan> {
@@ -318,14 +322,15 @@ export class ScanRunner {
     models: ScanModels,
     locale: Locale,
     controller: AbortController,
-    planned: boolean
+    planned: boolean,
+    finishedBefore = 0
   ): Promise<void> {
     const timer = setTimeout(
       () => controller.abort(message('scan.time_limit')),
       this.options.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS
     )
     controller.signal.addEventListener('abort', () => this.wake(scanId), { once: true })
-    const tally = { finished: 0, settled: 0, lastStop: null as AppMessage | null }
+    const tally = { finished: finishedBefore, settled: 0, lastStop: null as AppMessage | null }
     const active = new Set<Promise<void>>()
     let planning: Promise<void> | null = null
     let fatal: unknown = null
@@ -557,12 +562,12 @@ export class ScanRunner {
     if (result.kind === 'finished') {
       tally.finished += 1
       this.store.setNodeState(intent.id, 'done', { outcome: result, resume: null })
+      this.store.markProgress(scanId)
     } else {
       tally.lastStop = result.reason
       this.store.setNodeState(intent.id, 'blocked', { outcome: result, resume: null })
     }
     tally.settled += 1
-    this.store.markProgress(scanId)
     const missed = this.store.ownerMessages(scanId, intent.id).some((m) => m.deliveredAt === null)
     if (missed && !own.signal.aborted && !controller.signal.aborted && !this.closing.has(scanId))
       this.reopen(scanId, intent.id)

@@ -322,7 +322,7 @@ export class ScanStore {
     const rows = this.db
       .prepare(
         `SELECT s.id, s.target_id, COALESCE(r.locale, 'en') AS locale, COALESCE(r.planned, 1) AS planned, COALESCE(r.resumes, 0) AS resumes
-         FROM scan s LEFT JOIN scan_run r ON r.scan_id = s.id AND r.status = 'running'
+         FROM scan s LEFT JOIN scan_run r ON r.id = (SELECT MAX(id) FROM scan_run WHERE scan_id = s.id AND status = 'running')
          WHERE s.status IN ('queued', 'running') ORDER BY s.id`
       )
       .all() as { id: number; target_id: number; locale: string; planned: number; resumes: number }[]
@@ -335,14 +335,16 @@ export class ScanStore {
     }))
   }
 
-  requeueInterrupted(scanId: number): void {
-    this.db
+  requeueInterrupted(scanId: number): boolean {
+    const result = this.db
       .prepare(
         `UPDATE node SET state = 'open', payload_json = json_set(payload_json, '$.resume', json('true')), updated_at = ${NOW}
          WHERE scan_id = ? AND kind = 'intent' AND state = 'running'`
       )
       .run(scanId)
+    if (Number(result.changes) === 0) return false
     this.db.prepare(`UPDATE scan_run SET resumes = resumes + 1 WHERE scan_id = ? AND status = 'running'`).run(scanId)
+    return true
   }
 
   markProgress(scanId: number): void {
