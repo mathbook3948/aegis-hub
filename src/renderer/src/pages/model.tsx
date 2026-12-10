@@ -155,7 +155,6 @@ export function ModelSettings() {
                           />
                           <IconAction
                             icon={Trash2}
-                            variant="ghost"
                             destructive
                             tip={t.model.remove}
                             label={t.model.removeLabel(c.name)}

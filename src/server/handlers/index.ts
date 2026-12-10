@@ -14,7 +14,7 @@ export function createHandlers(db: AegisDb, runner: ScanRunner, secrets: Secrets
   return {
     ...systemHandlers,
     ...echoHandlers,
-    ...targetHandlers(db, runner.store, fetchImpl),
+    ...targetHandlers(db, runner.store),
     ...scanHandlers(db, runner),
     ...llmHandlers(db, secrets, fetchImpl),
     ...findingHandlers(db, runner)

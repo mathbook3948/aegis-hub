@@ -97,33 +97,8 @@ describe('targets', () => {
     ).rejects.toThrow(/own this host/)
   })
 
-  test('tests a target only through its own host', async () => {
-    const seen: string[] = []
-    const fake: typeof fetch = async (input) => {
-      seen.push(String(input))
-      return new Response('pong', { status: 200 })
-    }
-    const h = handlers(fake)
-    const target = await h['target.create']({ kind: 'url', value: 'https://example.com/health', ownerConfirmed: true })
-    expect(await h['target.test']({ id: target.id })).toMatchObject({ status: 200, body: 'pong' })
-    expect(seen).toEqual(['https://example.com/health'])
-  })
-
-  test('falls back to http when https fails for a host target', async () => {
-    const seen: string[] = []
-    const fake: typeof fetch = async (input) => {
-      seen.push(String(input))
-      if (String(input).startsWith('https:')) throw new Error('connection refused')
-      return new Response('plain', { status: 200 })
-    }
-    const h = handlers(fake)
-    const target = await h['target.create']({ kind: 'host', value: '10.0.0.5', ownerConfirmed: true })
-    expect(await h['target.test']({ id: target.id })).toMatchObject({ status: 200 })
-    expect(seen).toEqual(['https://10.0.0.5/', 'http://10.0.0.5/'])
-  })
-
   test('reports an unknown target id', async () => {
-    await expect(handlers()['target.test']({ id: 42 })).rejects.toThrow(/does not exist/)
+    await expect(handlers()['target.get']({ id: 42 })).rejects.toThrow(/does not exist/)
   })
 })
 

@@ -115,6 +115,8 @@
   }
 }
 
+@custom-variant mac (&:where([data-platform="darwin"] *));
+
 @layer components {
   .app-drag {
     -webkit-app-region: drag;
@@ -123,10 +125,7 @@
   .app-no-drag {
     -webkit-app-region: no-drag;
   }
-  [data-platform="darwin"] .app-titlebar {
-    padding-top: 2.5rem;
-  }
-  [data-platform="darwin"] header[data-sidebar-state="collapsed"] {
-    padding-left: 5.5rem;
+  [data-slot="scroll-area-viewport"] > div {
+    display: block !important;
   }
 }

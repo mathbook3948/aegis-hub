@@ -25,24 +25,20 @@ test('a target is added only after ownership is confirmed', async ({ page }) => 
   await expect(page.getByRole('cell', { name: origin, exact: true })).toBeVisible()
 })
 
-test('testing a target shows its HTTP status and removing it clears the list', async ({ page }) => {
+test('removing a target clears it from the list', async ({ page }) => {
   await addTarget(page, origin)
-  await page.getByRole('button', { name: `Test ${origin}` }).click()
-  await expect(page.getByText('HTTP 200')).toBeVisible()
   await page.getByRole('button', { name: `Remove ${origin}` }).click()
   await expect(page.getByText(origin, { exact: true })).toHaveCount(0)
 })
 
-test('clicking a target row opens its work view with the last test', async ({ page }) => {
+test('clicking a target row opens its work view', async ({ page }) => {
   await addTarget(page, origin)
-  await page.getByRole('button', { name: `Test ${origin}` }).click()
-  await expect(page.getByText('HTTP 200')).toBeVisible()
   await page.getByRole('row', { name: `Open ${origin}` }).click()
   await expect(page.getByRole('heading', { level: 2, name: origin })).toBeVisible()
   await expect(page.getByText('Not started. Start to build the graph.')).toBeVisible()
   await page.getByRole('tab', { name: 'Overview' }).click()
   await expect(page.getByText('Not started yet.').first()).toBeVisible()
-  await expect(page.getByText('HTTP 200')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Test/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'All targets' }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Targets' })).toBeVisible()
 })

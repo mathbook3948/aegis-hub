@@ -602,6 +602,67 @@ describe('ScanRunner', () => {
     expect(() => r.message(scan.id, recon?.id ?? 0, 'too late')).toThrow(/only be sent while/)
   })
 
+  test('a message to the planner reaches its next round and every agent has its own chat', async () => {
+    const target = fastTarget()
+    const plannerPrompts: string[] = []
+    let release = () => undefined as void
+    let started = false
+    faux.setResponses(
+      Array.from(
+        { length: 30 },
+        () =>
+          ((context) => {
+            if (context.systemPrompt?.startsWith('You plan')) {
+              plannerPrompts.push(userText(context))
+              return fauxAssistantMessage([fauxToolCall('done', { reason: 'enough' })], { stopReason: 'toolUse' })
+            }
+            const turns = context.messages.filter((m) => m.role === 'assistant').length
+            if (turns === 0)
+              return fauxAssistantMessage([fauxToolCall('curl', { url: 'https://app.example.com/' })], {
+                stopReason: 'toolUse'
+              })
+            return finishMessage()
+          }) as FauxResponseFactory
+      )
+    )
+    const r = new ScanRunner(db, {
+      concurrency: 1,
+      plannerDelayMs: 0,
+      resolveLlm: async () => fauxModels(),
+      onUpdate: () => undefined,
+      fetchImpl: async () => {
+        started = true
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return new Response('ok')
+      }
+    })
+    const scan = await r.start(target)
+    await until(() => started)
+    const sent = r.message(scan.id, null, 'Focus on the admin pages.')
+    expect(sent).toMatchObject({ nodeId: r.store.goalOf(scan.id)?.id, deliveredAt: null })
+    release()
+    await r.idle()
+    expect(plannerPrompts.some((p) => p.includes('Focus on the admin pages.'))).toBe(true)
+    const planner = r.store.chat(scan.id, null).items
+    expect(planner[planner.length - 1]).toMatchObject({
+      kind: 'owner',
+      text: 'Focus on the admin pages.',
+      delivered: true
+    })
+    expect(planner.some((e) => e.kind === 'agent')).toBe(true)
+    expect(planner.some((e) => e.kind === 'tool')).toBe(false)
+    const recon = r.store.nodesOf(scan.id, 'intent')[0]
+    const worker = r.store.chat(scan.id, recon?.id ?? 0).items
+    expect(worker.map((e) => e.kind)).toEqual(['agent', 'tool', 'agent'])
+    expect(worker[1]).toMatchObject({ tool: 'curl', request: { url: 'https://app.example.com/' }, error: null })
+    const paged = r.store.chat(scan.id, recon?.id ?? 0, { limit: 1 })
+    expect(paged.items).toEqual([worker[0]])
+    expect(r.store.chat(scan.id, recon?.id ?? 0, { cursor: paged.next, limit: 5 }).items).toEqual(worker.slice(1))
+    expect(() => r.message(scan.id, null, 'too late')).toThrow(/only be sent while/)
+  })
+
   test('a message to a finished check runs it again with the message', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     const prompts: string[] = []

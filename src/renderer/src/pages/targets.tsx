@@ -1,9 +1,8 @@
 import { type ReactNode, useCallback, useState } from 'react'
-import { ArrowLeft, Download, Pause, Play, Plus, Search, Square, Trash2, Wifi } from 'lucide-react'
+import { ArrowLeft, Download, Pause, Play, Plus, Search, Square, Trash2 } from 'lucide-react'
 import type {
   AnyAsset,
   AssetKind,
-  Finding,
   PageParams,
   ScanSummary,
   Target,
@@ -12,11 +11,11 @@ import type {
   TlsAsset
 } from '@shared/api'
 import { message } from '@shared/i18n/messages'
-import { AgentsTable, useAgents } from '@renderer/components/agent-activity'
+import { useAgents } from '@renderer/components/agent-activity'
+import { AgentsView } from '@renderer/components/agent-chat'
 import { NodeSheet } from '@renderer/components/node-sheet'
 import {
   ErrorText,
-  FindingStatus,
   FormRow,
   FormSection,
   GoalBadge,
@@ -28,14 +27,13 @@ import {
   Panel,
   RowActions,
   SelectField,
-  SeverityBadge,
   SeverityCounts,
   type Tone,
   ToneBadge
 } from '@renderer/components/page'
 import { ScanGraph } from '@renderer/components/scan-graph'
-import { ChecksTable, ReportView, ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
-import { downloadReport, NodeTable, RunsTable, WorkStats } from '@renderer/components/target-work'
+import { ReportView, ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
+import { downloadReport, GoalPanel, NodeTable, WorkStats } from '@renderer/components/target-work'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
@@ -60,7 +58,6 @@ import { isNotFound } from '@renderer/lib/data'
 import { useCursorList, usePolling, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
-import { forgetTargetTest, type TestState, testTarget, useTargetTest } from '@renderer/lib/target-tests'
 
 const PLACEHOLDER: Record<TargetKind, string> = {
   url: 'https://app.example.com',
@@ -100,7 +97,6 @@ function useTargetActions(onRemoved: () => Promise<void> | void) {
     remove: (id: number) =>
       run(async () => {
         await server.call('target.remove', { id })
-        forgetTargetTest(id)
         await onRemoved()
       }),
     run
@@ -140,7 +136,7 @@ function TargetList({ navigate }: { navigate: Navigate }) {
         </div>
         <VirtualTable
           list={rows}
-          colSpan={6}
+          colSpan={4}
           empty={needle ? t.targets.noMatch : t.targets.empty}
           getKey={(row) => row.target.id}
           maxHeight="calc(100svh - 17rem)"
@@ -149,9 +145,7 @@ function TargetList({ navigate }: { navigate: Navigate }) {
             <TableRow>
               <TableHead className="pl-4">{t.targets.target}</TableHead>
               <TableHead className="w-28">{t.targets.statusColumn}</TableHead>
-              <TableHead className="hidden w-48 lg:table-cell">{t.targets.findingsColumn}</TableHead>
-              <TableHead className="hidden w-36 2xl:table-cell">{t.targets.limits}</TableHead>
-              <TableHead className="w-36">{t.targets.lastTest}</TableHead>
+              <TableHead className="w-48">{t.targets.findingsColumn}</TableHead>
               <TableHead className="w-32 pr-4 text-right">{t.common.actions}</TableHead>
             </TableRow>
           }
@@ -193,32 +187,18 @@ function TargetRow({
   remove: () => void
 }) {
   const { t } = useI18n()
-  const test = useTargetTest(target.id)
   return (
     <LinkRow measure={measure} open={open} label={t.targets.openLabel(target.value)}>
       <TableCell className="max-w-0 truncate pl-4 font-medium" title={target.value}>
         {target.value}
       </TableCell>
       <TableCell>{scan ? <GoalBadge scan={scan} /> : <NotStartedBadge />}</TableCell>
-      <TableCell className="hidden lg:table-cell">
-        {scan ? <SeverityCounts findings={scan.stats.findings} /> : <span className="text-muted-foreground">-</span>}
-      </TableCell>
-      <TableCell className="hidden text-xs text-muted-foreground tabular-nums 2xl:table-cell">
-        {t.targets.limitValue(target.ratePerMin, target.maxRequestsPerScan)}
-      </TableCell>
       <TableCell>
-        <TestBadge state={test} />
+        {scan ? <SeverityCounts findings={scan.stats.findings} /> : <span className="text-muted-foreground">-</span>}
       </TableCell>
       <RowActions>
         <IconAction
-          icon={Wifi}
-          tip={t.targets.test}
-          label={t.targets.testLabel(target.value)}
-          onClick={() => void testTarget(target.id)}
-        />
-        <IconAction
           icon={Play}
-          variant="default"
           tip={t.targets.scan}
           label={t.targets.scanLabel(target.value)}
           disabled={scan !== null && isActive(scan.status)}
@@ -226,7 +206,6 @@ function TargetRow({
         />
         <IconAction
           icon={Trash2}
-          variant="ghost"
           destructive
           tip={t.targets.remove}
           label={t.targets.removeLabel(target.value)}
@@ -244,38 +223,6 @@ function statusTone(status: number): Tone {
   return 'success'
 }
 
-function TestBadge({ state }: { state: TestState | undefined }) {
-  const { t } = useI18n()
-  if (state === undefined) return <span className="text-xs text-muted-foreground">{t.targets.notTested}</span>
-  if (state.kind === 'testing') return <ToneBadge tone="info">{t.targets.testing}</ToneBadge>
-  if (state.kind === 'error') return <ToneBadge tone="danger">{t.targets.testFailed}</ToneBadge>
-  return (
-    <span className="flex items-center gap-2 whitespace-nowrap">
-      <ToneBadge tone={statusTone(state.result.status)}>HTTP {state.result.status}</ToneBadge>
-      <span className="text-xs text-muted-foreground tabular-nums">{t.targets.ms(state.result.durationMs)}</span>
-    </span>
-  )
-}
-
-function TestDetail({ state }: { state: TestState | undefined }) {
-  const { t, sayError } = useI18n()
-  if (state === undefined || state.kind === 'testing') return <TestBadge state={state} />
-  if (state.kind === 'error') return <p className="text-sm text-destructive">{sayError(state.error)}</p>
-  const { result } = state
-  return (
-    <div className="grid gap-1 text-sm">
-      <TestBadge state={state} />
-      <span className="break-all text-muted-foreground">{result.url}</span>
-      {result.redirects.length > 0 && (
-        <span className="text-xs text-muted-foreground">{t.targets.redirects(result.redirects.length)}</span>
-      )}
-      {result.blockedRedirect && (
-        <span className="text-xs text-warning">{t.targets.blockedRedirect(result.blockedRedirect)}</span>
-      )}
-    </div>
-  )
-}
-
 function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: number | null; navigate: Navigate }) {
   const { t, time, say, locale } = useI18n()
   const loadTarget = useCallback(() => server.call('target.get', { id: targetId }), [targetId])
@@ -288,18 +235,12 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
     [scanId]
   )
   const detail = useQuery(loadDetail, 'scan.updated')
-  const loadOpen = useCallback(
-    (params: PageParams) => server.call('finding.page', { ...params, targetId, status: 'unresolved' }),
-    [targetId]
-  )
-  const open = useCursorList<Finding>(loadOpen, 'scan.updated')
-  const test = useTargetTest(targetId)
   const back = () => navigate({ page: 'targets', targetId: null })
   const actions = useTargetActions(back)
   const [error, setError] = useState<unknown>(null)
   const [selected, setSelected] = useState<number | null>(nodeId)
   const [view, setView] = useState<'graph' | 'list'>('graph')
-  const [tab, setTab] = useState<TargetTab>('graph')
+  const [tab, setTab] = useState<TargetTab>('agents')
   const target = targets.data ?? undefined
   const missing = isNotFound(targets.error)
   const scan = summary.data
@@ -329,10 +270,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
         actions={
           target && (
             <>
-              <Button variant="outline" onClick={() => void testTarget(target.id)}>
-                <Wifi />
-                {t.targets.test}
-              </Button>
               {scan &&
                 scanId !== null &&
                 scan.status === 'running' &&
@@ -358,15 +295,8 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                   {scanId === null ? t.targets.scan : t.targets.continue}
                 </Button>
               )}
-              {scanId !== null && (
-                <Button variant="outline" onClick={() => downloadReport(scanId, locale).catch(setError)}>
-                  <Download />
-                  {t.scans.report}
-                </Button>
-              )}
               <IconAction
                 icon={Trash2}
-                variant="ghost"
                 destructive
                 tip={t.targets.remove}
                 label={t.targets.removeLabel(target.value)}
@@ -376,18 +306,11 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
           )
         }
       />
-      <ErrorText
-        error={
-          error ?? actions.error ?? (missing ? null : targets.error) ?? summary.error ?? detail.error ?? open.error
-        }
-      />
+      <ErrorText error={error ?? actions.error ?? (missing ? null : targets.error) ?? summary.error ?? detail.error} />
       {target && (
         <>
-          <WorkStats summary={scan ?? null} detail={work ?? null} />
           <Tabs value={tab} onValueChange={(value) => setTab(value as TargetTab)} aria-label={t.scans.sections}>
-            <TabsList>
-              <TabsTrigger value="graph">{t.scans.graph}</TabsTrigger>
-              <TabsTrigger value="overview">{t.targets.overview}</TabsTrigger>
+            <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
               <TabsTrigger value="agents">
                 {t.scans.tabAgents}
                 {busyAgents > 0 && (
@@ -396,11 +319,13 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                   </span>
                 )}
               </TabsTrigger>
+              <TabsTrigger value="overview">{t.targets.overview}</TabsTrigger>
+              <TabsTrigger value="graph">{t.scans.graph}</TabsTrigger>
+              <TabsTrigger value="findings">{t.scans.tabFindings}</TabsTrigger>
+              <TabsTrigger value="assets">{t.targets.assetsTab}</TabsTrigger>
+              <TabsTrigger value="report">{t.scans.tabReport}</TabsTrigger>
               <TabsTrigger value="timeline">{t.scans.tabTimeline}</TabsTrigger>
               <TabsTrigger value="calls">{t.scans.attempts}</TabsTrigger>
-              <TabsTrigger value="findings">{t.scans.tabFindings}</TabsTrigger>
-              <TabsTrigger value="report">{t.scans.tabReport}</TabsTrigger>
-              <TabsTrigger value="assets">{t.targets.assetsTab}</TabsTrigger>
               <TabsTrigger value="settings">{t.targets.settingsTab}</TabsTrigger>
             </TabsList>
             <TabsContent value="graph" className="mt-2">
@@ -430,8 +355,10 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               </Panel>
             </TabsContent>
             <TabsContent value="overview" className="mt-2">
-              <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-                <Panel title={t.targets.overview}>
+              <WorkStats summary={scan ?? null} detail={work ?? null} />
+              <div className="grid gap-4 xl:grid-cols-2">
+                <GoalPanel summary={scan ?? null} detail={work ?? null} />
+                <Panel title={t.targets.settingsSummary}>
                   <dl className="grid gap-4 p-4 text-sm">
                     <Field label={t.targets.kind}>
                       <Badge variant="outline">{t.targetKind[target.kind]}</Badge>
@@ -467,65 +394,16 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                     </Field>
                     <Field label={t.targets.ownerConfirmed}>{time(target.ownerConfirmedAt)}</Field>
                     <Field label={t.targets.added}>{time(target.createdAt)}</Field>
-                    <Field label={t.targets.lastTest}>
-                      <TestDetail state={test} />
-                    </Field>
                   </dl>
                 </Panel>
-                <div className="grid content-start gap-4">
-                  {work && (
-                    <Panel title={t.scans.checks}>
-                      <ChecksTable detail={work} onSelect={setSelected} />
-                    </Panel>
-                  )}
-                  <Panel title={t.targets.openFindings}>
-                    <VirtualTable
-                      list={open}
-                      colSpan={4}
-                      empty={t.dashboard.noFindings}
-                      getKey={(f) => f.id}
-                      maxHeight="20rem"
-                      head={
-                        <TableRow>
-                          <TableHead className="pl-4">{t.scans.severity}</TableHead>
-                          <TableHead className="w-full">{t.findings.finding}</TableHead>
-                          <TableHead>{t.findings.statusColumn}</TableHead>
-                          <TableHead className="pr-4">{t.findings.found}</TableHead>
-                        </TableRow>
-                      }
-                      renderRow={(f, measure) => (
-                        <LinkRow
-                          key={f.id}
-                          measure={measure}
-                          open={() => navigate({ page: 'findings', findingId: f.id })}
-                          label={t.findings.detailsLabel(f.title)}
-                        >
-                          <TableCell className="pl-4">
-                            <SeverityBadge severity={f.severity} />
-                          </TableCell>
-                          <TableCell className="max-w-0 w-full truncate font-medium" title={f.title}>
-                            {f.title}
-                          </TableCell>
-                          <TableCell>
-                            <FindingStatus finding={f} />
-                          </TableCell>
-                          <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">
-                            {time(f.createdAt)}
-                          </TableCell>
-                        </LinkRow>
-                      )}
-                    />
-                  </Panel>
-                  <Panel title={t.targets.runs}>
-                    <RunsTable scanId={scanId} />
-                  </Panel>
-                </div>
               </div>
             </TabsContent>
             <TabsContent value="agents" className="mt-2">
-              <Panel title={t.scans.tabAgents}>
-                {work ? <AgentsTable agents={agents} detail={work} onSelect={setSelected} /> : notStarted}
-              </Panel>
+              {work ? (
+                <AgentsView detail={work} agents={agents} active={active} />
+              ) : (
+                <Panel title={t.scans.tabAgents}>{notStarted}</Panel>
+              )}
             </TabsContent>
             <TabsContent value="timeline" className="mt-2">
               <Panel title={t.scans.tabTimeline}>
@@ -543,7 +421,17 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               </Panel>
             </TabsContent>
             <TabsContent value="report" className="mt-2">
-              <Panel title={t.scans.tabReport}>
+              <Panel
+                title={t.scans.tabReport}
+                actions={
+                  scanId !== null && (
+                    <Button variant="outline" size="sm" onClick={() => downloadReport(scanId, locale).catch(setError)}>
+                      <Download />
+                      {t.scans.report}
+                    </Button>
+                  )
+                }
+              >
                 {scanId !== null ? <ReportView scanId={scanId} locale={locale} /> : notStarted}
               </Panel>
             </TabsContent>

@@ -7,6 +7,7 @@ import type {
   AgentToolCall,
   AppMessage,
   AssetKind,
+  ChatEntry,
   EdgeRel,
   IntentState,
   NodeKind,
@@ -77,7 +78,14 @@ export interface NewAttempt {
 }
 
 export class ScanStore {
+  private lastStamp = 0
+
   constructor(private readonly db: AegisDb) {}
+
+  private stamp(): string {
+    this.lastStamp = Math.max(Date.now(), this.lastStamp + 1)
+    return new Date(this.lastStamp).toISOString()
+  }
 
   transaction<T>(work: () => T): T {
     this.db.exec('BEGIN')
@@ -225,8 +233,8 @@ export class ScanStore {
   recordMessage(scanId: number, nodeId: number | null, agent: AgentName, entry: NewAgentMessage): void {
     this.db
       .prepare(
-        `INSERT INTO agent_message (scan_id, node_id, agent, model, text, tool_calls_json, stop_reason, input_tokens, output_tokens, cache_read_tokens)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        `INSERT INTO agent_message (scan_id, node_id, agent, model, text, tool_calls_json, stop_reason, input_tokens, output_tokens, cache_read_tokens, created_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE (SELECT COUNT(*) FROM agent_message WHERE scan_id = ? AND created_at >= (SELECT started_at FROM scan WHERE id = ?)) < ?`
       )
       .run(
@@ -244,6 +252,7 @@ export class ScanStore {
         tokens(entry.inputTokens),
         tokens(entry.outputTokens),
         tokens(entry.cacheReadTokens),
+        this.stamp(),
         scanId,
         scanId,
         MAX_MESSAGES_PER_RUN
@@ -371,7 +380,7 @@ export class ScanStore {
   addAttempt(attempt: NewAttempt): void {
     this.db
       .prepare(
-        'INSERT INTO attempt (scan_id, node_id, tool, request_json, response_excerpt, error, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO attempt (scan_id, node_id, tool, request_json, response_excerpt, error, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
       )
       .run(
         attempt.scanId,
@@ -380,7 +389,8 @@ export class ScanStore {
         JSON.stringify(attempt.request),
         attempt.responseExcerpt,
         attempt.error,
-        attempt.durationMs
+        attempt.durationMs,
+        this.stamp()
       )
   }
 
@@ -439,8 +449,9 @@ export class ScanStore {
 
   addOwnerMessage(scanId: number, nodeId: number, text: string): OwnerMessage {
     const id = Number(
-      this.db.prepare('INSERT INTO owner_message (scan_id, node_id, text) VALUES (?, ?, ?)').run(scanId, nodeId, text)
-        .lastInsertRowid
+      this.db
+        .prepare('INSERT INTO owner_message (scan_id, node_id, text, created_at) VALUES (?, ?, ?, ?)')
+        .run(scanId, nodeId, text, this.stamp()).lastInsertRowid
     )
     const saved = this.ownerMessages(scanId).find((m) => m.id === id)
     if (!saved) throw new Error('message was not saved')
@@ -515,6 +526,41 @@ export class ScanStore {
     return toPage(rows, limit, toEvent, (row) => [row.at, row.r, row.id])
   }
 
+  chat(scanId: number, nodeId: number | null, params: PageParams = {}): Page<ChatEntry> {
+    this.getScan(scanId)
+    const limit = pageLimit(params)
+    const after = decodeCursor(params.cursor, ['string', 'number', 'number'])
+    const owner = nodeId ?? this.goalOf(scanId)?.id ?? null
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM (
+           SELECT 'owner' AS k, 0 AS r, id, created_at AS at, NULL AS a, text AS b, NULL AS c, NULL AS d,
+                  delivered_at IS NOT NULL AS n1, 0 AS n2, 0 AS n3
+             FROM owner_message WHERE scan_id = $scan AND node_id IS $owner
+           UNION ALL
+           SELECT 'agent', 1, id, created_at, model, text, tool_calls_json, NULL,
+                  input_tokens + cache_read_tokens, output_tokens, 0
+             FROM agent_message WHERE scan_id = $scan AND node_id IS $node
+           UNION ALL
+           SELECT 'tool', 2, id, created_at, tool, response_excerpt, request_json, error, duration_ms, 0, 0
+             FROM attempt WHERE scan_id = $scan AND $node IS NOT NULL AND node_id = $node
+         )
+         WHERE $at IS NULL OR (at, r, id) < ($at, $r, $id)
+         ORDER BY at DESC, r DESC, id DESC
+         LIMIT $limit`
+      )
+      .all({
+        scan: scanId,
+        owner,
+        node: nodeId,
+        at: after === null ? null : String(after[0]),
+        r: after === null ? 0 : Number(after[1]),
+        id: after === null ? 0 : Number(after[2]),
+        limit: limit + 1
+      }) as unknown as ChatRow[]
+    return toPage(rows, limit, toChat, (row) => [row.at, row.r, row.id])
+  }
+
   recordAsset(scanId: number, kind: AssetKind, key: string, detail: object): void {
     const clipped = key.slice(0, MAX_ASSET_KEY)
     const json = JSON.stringify(detail)
@@ -581,6 +627,44 @@ const ATTEMPT_SUMMARY = `substr(trim(
   COALESCE(json_extract(request_json, '$.url'), json_extract(request_json, '$.host'),
            json_extract(request_json, '$.target'), substr(request_json, 1, ${SUMMARY_CHARS}))
 ), 1, ${SUMMARY_CHARS})`
+
+interface ChatRow {
+  k: 'owner' | 'agent' | 'tool'
+  r: number
+  id: number
+  at: string
+  a: string | null
+  b: string | null
+  c: string | null
+  d: string | null
+  n1: number
+  n2: number
+}
+
+function toChat(row: ChatRow): ChatEntry {
+  if (row.k === 'owner') return { kind: 'owner', id: row.id, at: row.at, text: row.b ?? '', delivered: row.n1 === 1 }
+  if (row.k === 'agent')
+    return {
+      kind: 'agent',
+      id: row.id,
+      at: row.at,
+      text: row.b ?? '',
+      toolCalls: JSON.parse(row.c ?? '[]') as AgentToolCall[],
+      model: row.a ?? '',
+      inputTokens: row.n1,
+      outputTokens: row.n2
+    }
+  return {
+    kind: 'tool',
+    id: row.id,
+    at: row.at,
+    tool: row.a ?? '',
+    request: JSON.parse(row.c ?? 'null') as unknown,
+    response: row.b ?? '',
+    error: row.d,
+    durationMs: row.n1
+  }
+}
 
 interface TimelineRow {
   k: 'started' | 'node' | 'owner' | 'message' | 'attempt' | 'finished'
