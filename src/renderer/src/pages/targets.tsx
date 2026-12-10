@@ -699,7 +699,7 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
           <Textarea
             id="target-note"
             rows={4}
-            className="resize-none"
+            className="max-h-40 resize-none"
             value={draft.note}
             onChange={(e) => set('note', e.target.value)}
           />

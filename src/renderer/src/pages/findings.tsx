@@ -431,7 +431,7 @@ function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Pro
           <Textarea
             id="finding-note"
             rows={4}
-            className="resize-none"
+            className="max-h-40 resize-none"
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
