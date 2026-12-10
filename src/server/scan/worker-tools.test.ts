@@ -1,0 +1,62 @@
+import type { AgentTool } from '@mariozechner/pi-agent-core'
+import { afterEach, expect, test } from 'vitest'
+import { type AegisDb, openDatabase } from '../db'
+import { Guard } from '../guard/guard'
+import { createTarget } from '../targets'
+import { ScanStore } from './store'
+import { workerTools } from './worker-tools'
+
+const dbs: AegisDb[] = []
+
+afterEach(() => {
+  for (const db of dbs.splice(0)) db.close()
+})
+
+function setup() {
+  const db = openDatabase(':memory:')
+  dbs.push(db)
+  const store = new ScanStore(db)
+  const target = createTarget(db, { kind: 'url', value: 'http://localhost/', ownerConfirmed: true })
+  const scanId = store.ensureScan(target.id).id
+  const intentId = store.addNode(scanId, { kind: 'intent', state: 'running', title: 'XSS' })
+  const scope = { kind: 'origin', host: 'localhost', origin: 'http://localhost', port: 80 } as const
+  const guard = new Guard({ scope, ratePerMin: 600, allowWriteMethods: false })
+  const tools = workerTools(
+    { store, guard, scanId, intentId, verifies: null, onBudgetExhausted: () => undefined },
+    { summary: null, wrappingUp: false },
+    scope
+  )
+  const report = tools.find((t) => t.name === 'report_finding') as AgentTool
+  const call = (params: Record<string, unknown>) => report.execute('call', params as never)
+  return { store, scanId, call }
+}
+
+const storedXss = {
+  title: 'Stored XSS',
+  severity: 'medium',
+  category: 'A03',
+  evidence: 'POST /vulnerabilities/xss_s/ stored <script>',
+  detail: 'Escape the message.',
+  urls: ['http://localhost/vulnerabilities/xss_s/']
+}
+
+test('a second report on an endpoint that already has a finding is refused and names it', async () => {
+  const { store, scanId, call } = setup()
+  await call(storedXss)
+  const [first] = store.nodesOf(scanId, 'finding')
+  await expect(call({ ...storedXss, title: 'Stored XSS reproduced' })).rejects.toThrow(`#${first?.id} Stored XSS`)
+  expect(store.nodesOf(scanId, 'finding')).toHaveLength(1)
+})
+
+test('a different vulnerability on the same endpoint is recorded once the existing one is listed', async () => {
+  const { store, scanId, call } = setup()
+  await call(storedXss)
+  const [first] = store.nodesOf(scanId, 'finding')
+  await call({ ...storedXss, title: 'Missing CSRF token', category: 'A01', distinct_from: [first?.id] })
+  await call({ ...storedXss, title: 'Other page', urls: ['http://localhost/vulnerabilities/xss_r/?name=x'] })
+  expect(store.nodesOf(scanId, 'finding').map((n) => n.title)).toEqual([
+    'Stored XSS',
+    'Missing CSRF token',
+    'Other page'
+  ])
+})

@@ -7,6 +7,7 @@ const job: BrowseJob = {
   scope: { kind: 'origin', host: 'app.example.com', origin: 'https://app.example.com', port: 443 },
   url: 'https://app.example.com/',
   actions: [],
+  cookies: [],
   maxRequests: 10,
   allowWriteMethods: false,
   proxyPort: 1,

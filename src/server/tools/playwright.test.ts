@@ -34,6 +34,8 @@ function fakePage(requests: number, jobs: BrowseJob[] = []): Browse {
       requests: granted,
       blocked,
       actionErrors: [],
+      evaluations: [],
+      cookies: [{ name: 'sid', value: 'after' }],
       error: null
     } satisfies BrowseResult
   }
@@ -90,6 +92,30 @@ describe('playwright', () => {
     await playwright({ url: 'https://app.example.com/' }, g, page)
     expect(await late).toBe('the page call is over')
     expect(g.requestsUsed).toBe(1)
+  })
+
+  test('opens the page with the cookies of the run and keeps the cookies it ends with', async () => {
+    const jobs: BrowseJob[] = []
+    const jar = new Map([
+      ['sid', 'before'],
+      ['gone', 'x']
+    ])
+    await playwright({ url: 'https://app.example.com/' }, guard(), fakePage(1, jobs), undefined, jar)
+    expect(jobs[0].cookies).toEqual([
+      { name: 'sid', value: 'before' },
+      { name: 'gone', value: 'x' }
+    ])
+    expect([...jar]).toEqual([['sid', 'after']])
+  })
+
+  test('refuses an empty evaluate expression', async () => {
+    await expect(
+      playwright(
+        { url: 'https://app.example.com/', actions: [{ type: 'evaluate', expression: '' }] },
+        guard(),
+        fakePage(1)
+      )
+    ).rejects.toBeInstanceOf(GuardError)
   })
 
   test('refuses too many actions and empty selectors', async () => {

@@ -15,6 +15,10 @@ beforeAll(async () => {
     if (req.url === '/port') return res.writeHead(302, { location: 'http://127.0.0.1:1/' }).end()
     if (req.url === '/away') return res.writeHead(302, { location: 'http://elsewhere.test/' }).end()
     if (req.url === '/post') return res.writeHead(303, { location: '/final' }).end()
+    if (req.url === '/login')
+      return res.writeHead(302, { location: '/whoami', 'set-cookie': ['sid=abc; Path=/; HttpOnly', 'lang=ko'] }).end()
+    if (req.url === '/logout') return res.writeHead(200, { 'set-cookie': 'sid=gone; Max-Age=0' }).end('bye')
+    if (req.url === '/whoami') return res.end(`cookie ${req.headers.cookie ?? '-'}`)
     if (req.url === '/big') return res.end('x'.repeat(MAX_BODY_BYTES + 1024))
     res.setHeader('x-method', req.method ?? '')
     res.end(`hello ${req.url}`)
@@ -37,6 +41,24 @@ describe('curl', () => {
     const result = await curl({ url: `${origin}/ok` }, guard())
     expect(result).toMatchObject({ status: 200, body: 'hello /ok', truncated: false, redirects: [] })
     expect(result.headers['x-method']).toBe('GET')
+  })
+
+  test('keeps cookies across redirects and later calls of the same jar, like curl -b -c', async () => {
+    const jar = new Map<string, string>()
+    const login = await curl({ url: `${origin}/login` }, guard(), fetch, undefined, jar)
+    expect(login.body).toBe('cookie sid=abc; lang=ko')
+    const later = await curl(
+      { url: `${origin}/whoami`, headers: { cookie: 'lang=en; extra=1' } },
+      guard(),
+      fetch,
+      undefined,
+      jar
+    )
+    expect(later.body).toBe('cookie sid=abc; lang=en; extra=1')
+    const anonymous = await curl({ url: `${origin}/whoami`, cookies: false }, guard(), fetch, undefined, jar)
+    expect(anonymous.body).toBe('cookie -')
+    await curl({ url: `${origin}/logout` }, guard(), fetch, undefined, jar)
+    expect([...jar.keys()]).toEqual(['lang'])
   })
 
   test('follows a redirect on the same host', async () => {
