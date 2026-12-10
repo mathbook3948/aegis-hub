@@ -3,7 +3,6 @@ import { ArrowLeft, Download, Pause, Play, Plus, Search, Square, Trash2 } from '
 import type {
   AnyAsset,
   AssetKind,
-  Finding,
   PageParams,
   ScanSummary,
   Target,
@@ -12,11 +11,11 @@ import type {
   TlsAsset
 } from '@shared/api'
 import { message } from '@shared/i18n/messages'
-import { AgentsTable, useAgents } from '@renderer/components/agent-activity'
+import { useAgents } from '@renderer/components/agent-activity'
+import { AgentsView } from '@renderer/components/agent-chat'
 import { NodeSheet } from '@renderer/components/node-sheet'
 import {
   ErrorText,
-  FindingStatus,
   FormRow,
   FormSection,
   GoalBadge,
@@ -28,14 +27,13 @@ import {
   Panel,
   RowActions,
   SelectField,
-  SeverityBadge,
   SeverityCounts,
   type Tone,
   ToneBadge
 } from '@renderer/components/page'
 import { ScanGraph } from '@renderer/components/scan-graph'
-import { ChecksTable, ReportView, ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
-import { downloadReport, NodeTable, RunsTable, WorkStats } from '@renderer/components/target-work'
+import { ReportView, ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
+import { downloadReport, GoalPanel, NodeTable, WorkStats } from '@renderer/components/target-work'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
@@ -138,7 +136,7 @@ function TargetList({ navigate }: { navigate: Navigate }) {
         </div>
         <VirtualTable
           list={rows}
-          colSpan={6}
+          colSpan={4}
           empty={needle ? t.targets.noMatch : t.targets.empty}
           getKey={(row) => row.target.id}
           maxHeight="calc(100svh - 17rem)"
@@ -147,8 +145,7 @@ function TargetList({ navigate }: { navigate: Navigate }) {
             <TableRow>
               <TableHead className="pl-4">{t.targets.target}</TableHead>
               <TableHead className="w-28">{t.targets.statusColumn}</TableHead>
-              <TableHead className="hidden w-48 lg:table-cell">{t.targets.findingsColumn}</TableHead>
-              <TableHead className="hidden w-36 2xl:table-cell">{t.targets.limits}</TableHead>
+              <TableHead className="w-48">{t.targets.findingsColumn}</TableHead>
               <TableHead className="w-32 pr-4 text-right">{t.common.actions}</TableHead>
             </TableRow>
           }
@@ -196,11 +193,8 @@ function TargetRow({
         {target.value}
       </TableCell>
       <TableCell>{scan ? <GoalBadge scan={scan} /> : <NotStartedBadge />}</TableCell>
-      <TableCell className="hidden lg:table-cell">
+      <TableCell>
         {scan ? <SeverityCounts findings={scan.stats.findings} /> : <span className="text-muted-foreground">-</span>}
-      </TableCell>
-      <TableCell className="hidden text-xs text-muted-foreground tabular-nums 2xl:table-cell">
-        {t.targets.limitValue(target.ratePerMin, target.maxRequestsPerScan)}
       </TableCell>
       <RowActions>
         <IconAction
@@ -241,17 +235,12 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
     [scanId]
   )
   const detail = useQuery(loadDetail, 'scan.updated')
-  const loadOpen = useCallback(
-    (params: PageParams) => server.call('finding.page', { ...params, targetId, status: 'unresolved' }),
-    [targetId]
-  )
-  const open = useCursorList<Finding>(loadOpen, 'scan.updated')
   const back = () => navigate({ page: 'targets', targetId: null })
   const actions = useTargetActions(back)
   const [error, setError] = useState<unknown>(null)
   const [selected, setSelected] = useState<number | null>(nodeId)
   const [view, setView] = useState<'graph' | 'list'>('graph')
-  const [tab, setTab] = useState<TargetTab>('graph')
+  const [tab, setTab] = useState<TargetTab>('agents')
   const target = targets.data ?? undefined
   const missing = isNotFound(targets.error)
   const scan = summary.data
@@ -317,18 +306,11 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
           )
         }
       />
-      <ErrorText
-        error={
-          error ?? actions.error ?? (missing ? null : targets.error) ?? summary.error ?? detail.error ?? open.error
-        }
-      />
+      <ErrorText error={error ?? actions.error ?? (missing ? null : targets.error) ?? summary.error ?? detail.error} />
       {target && (
         <>
-          <WorkStats summary={scan ?? null} detail={work ?? null} />
           <Tabs value={tab} onValueChange={(value) => setTab(value as TargetTab)} aria-label={t.scans.sections}>
-            <TabsList>
-              <TabsTrigger value="graph">{t.scans.graph}</TabsTrigger>
-              <TabsTrigger value="overview">{t.targets.overview}</TabsTrigger>
+            <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
               <TabsTrigger value="agents">
                 {t.scans.tabAgents}
                 {busyAgents > 0 && (
@@ -337,11 +319,13 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                   </span>
                 )}
               </TabsTrigger>
+              <TabsTrigger value="overview">{t.targets.overview}</TabsTrigger>
+              <TabsTrigger value="graph">{t.scans.graph}</TabsTrigger>
+              <TabsTrigger value="findings">{t.scans.tabFindings}</TabsTrigger>
+              <TabsTrigger value="assets">{t.targets.assetsTab}</TabsTrigger>
+              <TabsTrigger value="report">{t.scans.tabReport}</TabsTrigger>
               <TabsTrigger value="timeline">{t.scans.tabTimeline}</TabsTrigger>
               <TabsTrigger value="calls">{t.scans.attempts}</TabsTrigger>
-              <TabsTrigger value="findings">{t.scans.tabFindings}</TabsTrigger>
-              <TabsTrigger value="report">{t.scans.tabReport}</TabsTrigger>
-              <TabsTrigger value="assets">{t.targets.assetsTab}</TabsTrigger>
               <TabsTrigger value="settings">{t.targets.settingsTab}</TabsTrigger>
             </TabsList>
             <TabsContent value="graph" className="mt-2">
@@ -371,8 +355,10 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               </Panel>
             </TabsContent>
             <TabsContent value="overview" className="mt-2">
-              <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-                <Panel title={t.targets.overview}>
+              <WorkStats summary={scan ?? null} detail={work ?? null} />
+              <div className="grid gap-4 xl:grid-cols-2">
+                <GoalPanel summary={scan ?? null} detail={work ?? null} />
+                <Panel title={t.targets.settingsSummary}>
                   <dl className="grid gap-4 p-4 text-sm">
                     <Field label={t.targets.kind}>
                       <Badge variant="outline">{t.targetKind[target.kind]}</Badge>
@@ -410,60 +396,14 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                     <Field label={t.targets.added}>{time(target.createdAt)}</Field>
                   </dl>
                 </Panel>
-                <div className="grid content-start gap-4">
-                  {work && (
-                    <Panel title={t.scans.checks}>
-                      <ChecksTable detail={work} onSelect={setSelected} />
-                    </Panel>
-                  )}
-                  <Panel title={t.targets.openFindings}>
-                    <VirtualTable
-                      list={open}
-                      colSpan={4}
-                      empty={t.dashboard.noFindings}
-                      getKey={(f) => f.id}
-                      maxHeight="20rem"
-                      head={
-                        <TableRow>
-                          <TableHead className="pl-4">{t.scans.severity}</TableHead>
-                          <TableHead className="w-full">{t.findings.finding}</TableHead>
-                          <TableHead>{t.findings.statusColumn}</TableHead>
-                          <TableHead className="pr-4">{t.findings.found}</TableHead>
-                        </TableRow>
-                      }
-                      renderRow={(f, measure) => (
-                        <LinkRow
-                          key={f.id}
-                          measure={measure}
-                          open={() => navigate({ page: 'findings', findingId: f.id })}
-                          label={t.findings.detailsLabel(f.title)}
-                        >
-                          <TableCell className="pl-4">
-                            <SeverityBadge severity={f.severity} />
-                          </TableCell>
-                          <TableCell className="max-w-0 w-full truncate font-medium" title={f.title}>
-                            {f.title}
-                          </TableCell>
-                          <TableCell>
-                            <FindingStatus finding={f} />
-                          </TableCell>
-                          <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">
-                            {time(f.createdAt)}
-                          </TableCell>
-                        </LinkRow>
-                      )}
-                    />
-                  </Panel>
-                  <Panel title={t.targets.runs}>
-                    <RunsTable scanId={scanId} />
-                  </Panel>
-                </div>
               </div>
             </TabsContent>
             <TabsContent value="agents" className="mt-2">
-              <Panel title={t.scans.tabAgents}>
-                {work ? <AgentsTable agents={agents} detail={work} onSelect={setSelected} /> : notStarted}
-              </Panel>
+              {work ? (
+                <AgentsView detail={work} agents={agents} active={active} />
+              ) : (
+                <Panel title={t.scans.tabAgents}>{notStarted}</Panel>
+              )}
             </TabsContent>
             <TabsContent value="timeline" className="mt-2">
               <Panel title={t.scans.tabTimeline}>

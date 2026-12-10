@@ -383,6 +383,29 @@ export interface TokenUsage {
 export const MAX_MESSAGE_LENGTH = 1000
 export const MAX_MESSAGES_PER_CHECK = 10
 
+export type ChatEntry =
+  | { kind: 'owner'; id: number; at: string; text: string; delivered: boolean }
+  | {
+      kind: 'agent'
+      id: number
+      at: string
+      text: string
+      toolCalls: AgentToolCall[]
+      model: string
+      inputTokens: number
+      outputTokens: number
+    }
+  | {
+      kind: 'tool'
+      id: number
+      at: string
+      tool: string
+      request: unknown
+      response: string
+      error: string | null
+      durationMs: number
+    }
+
 export interface OwnerMessage {
   id: number
   scanId: number
@@ -490,7 +513,8 @@ export interface ServerMethods {
   'scan.resume': { params: { scanId: number }; result: { resumed: boolean } }
   'scan.cancelIntent': { params: { scanId: number; nodeId: number }; result: { cancelled: boolean } }
   'scan.rerunIntent': { params: { scanId: number; nodeId: number }; result: { queued: boolean } }
-  'scan.message': { params: { scanId: number; nodeId: number; text: string }; result: OwnerMessage }
+  'scan.message': { params: { scanId: number; nodeId: number | null; text: string }; result: OwnerMessage }
+  'scan.chat': { params: PageParams & { scanId: number; nodeId: number | null }; result: Page<ChatEntry> }
   'scan.activity': { params: { scanId: number }; result: AgentActivity[] }
   'scan.report': { params: { scanId: number; locale?: Locale }; result: ScanReport }
   'finding.page': { params: FindingQuery; result: Page<Finding> }

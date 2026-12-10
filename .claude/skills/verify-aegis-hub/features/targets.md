@@ -21,7 +21,6 @@ Preconditions:
 
 - **Open the page.** Choose a page in the left sidebar with `node scripts/app.ts click '[data-sidebar="menu-button"]:has-text("Targets")'`.
 - **Add.** Run `node scripts/app.ts click 'role=button[name="Add target"]'`, then `node scripts/app.ts fill 'role=textbox[name="Target"]' 'http://127.0.0.1:8765/'`, `node scripts/app.ts click 'role=checkbox'`, then `node scripts/app.ts click 'role=button[name="Add"s]'`. Output of `text` contains `http://127.0.0.1:8765/`.
-- **Test.** Run `node scripts/app.ts click 'role=button[name="Test http://127.0.0.1:8765/"]'` and `node scripts/app.ts wait 'text=HTTP 200 in'`.
 - **Remove.** Run `node scripts/app.ts click 'role=button[name="Remove http://127.0.0.1:8765/"]'`. Output of `text` no longer contains the URL.
 - **Proof.** Run `node scripts/app.ts shot` and open the file with the Read tool.
 

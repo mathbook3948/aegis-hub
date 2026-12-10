@@ -125,4 +125,7 @@
   .app-no-drag {
     -webkit-app-region: no-drag;
   }
+  [data-slot="scroll-area-viewport"] > div {
+    display: block !important;
+  }
 }

@@ -65,6 +65,7 @@ export const codesKo: MessageCatalog = {
   'scan.bad_message': ({ max }) => `메시지는 1자에서 ${max}자 사이여야 합니다.`,
   'scan.message_not_running': () => '메시지는 스캔이 도는 동안에만 보낼 수 있습니다.',
   'scan.message_no_check': () => '이 스캔의 점검이 아닙니다.',
+  'scan.message_no_planner': () => '이번 실행에서는 플래너가 동작하지 않습니다.',
   'scan.too_many_messages': ({ max }) => `점검 하나에 메시지는 ${max}개까지 보낼 수 있습니다.`,
   'planner.too_many_checks': ({ max }) => `점검은 최대 ${max}개까지 추가할 수 있습니다.`,
   'planner.unknown_checklist': ({ id }) => `${id} 항목은 메뉴에 없습니다.`,

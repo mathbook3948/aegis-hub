@@ -61,6 +61,7 @@ export class ScanRunner {
   private readonly closing = new Set<number>()
   private readonly deliver = new Map<number, Map<number, (message: OwnerMessage) => void>>()
   private readonly plannerReady = new Set<number>()
+  private readonly planned = new Set<number>()
   private readonly wakers = new Map<number, { promise: Promise<void>; resolve: () => void }>()
 
   constructor(
@@ -177,7 +178,7 @@ export class ScanRunner {
     return true
   }
 
-  message(scanId: number, nodeId: number, raw: unknown): OwnerMessage {
+  message(scanId: number, nodeId: number | null, raw: unknown): OwnerMessage {
     const text = typeof raw === 'string' ? raw.trim() : ''
     if (text.length === 0 || text.length > MAX_MESSAGE_LENGTH) {
       throw new AppError(message('scan.bad_message', { max: MAX_MESSAGE_LENGTH }))
@@ -186,6 +187,7 @@ export class ScanRunner {
     if (!controller || controller.signal.aborted || this.closing.has(scanId)) {
       throw new AppError(message('scan.message_not_running'))
     }
+    if (nodeId === null) return this.messagePlanner(scanId, text)
     const intent = this.store.intentOf(scanId, nodeId)
     if (!intent) throw new AppError(message('scan.message_no_check'))
     if (this.store.ownerMessages(scanId, nodeId).length >= MAX_MESSAGES_PER_CHECK) {
@@ -195,6 +197,18 @@ export class ScanRunner {
     const live = this.deliver.get(scanId)?.get(nodeId)
     if (live) live(saved)
     else if (intent.state === 'done' || intent.state === 'blocked') this.reopen(scanId, nodeId)
+    this.wake(scanId)
+    this.options.onUpdate(scanId, 'running')
+    return saved
+  }
+
+  private messagePlanner(scanId: number, text: string): OwnerMessage {
+    const goal = this.store.goalOf(scanId)
+    if (!goal || !this.planned.has(scanId)) throw new AppError(message('scan.message_no_planner'))
+    if (this.store.ownerMessages(scanId, goal.id).length >= MAX_MESSAGES_PER_CHECK) {
+      throw new AppError(message('scan.too_many_messages', { max: MAX_MESSAGES_PER_CHECK }))
+    }
+    const saved = this.store.addOwnerMessage(scanId, goal.id, text)
     this.wake(scanId)
     this.options.onUpdate(scanId, 'running')
     return saved
@@ -285,6 +299,7 @@ export class ScanRunner {
     let planning: Promise<void> | null = null
     let fatal: unknown = null
     let plannerError: AppMessage | null = null
+    if (planned) this.planned.add(scanId)
     try {
       const guard = new Guard(guardPolicy(target))
       this.options.onUpdate(scanId, 'running')
@@ -331,7 +346,8 @@ export class ScanRunner {
         else this.plannerReady.delete(scanId)
         const idle = active.size === 0 && this.store.openIntents(scanId).length === 0
         const heartbeat = active.size > 0 && Date.now() - lastRoundAt >= heartbeatMs
-        const due = tally.settled > plannedAt || heartbeat || (idle && idleRounds < MAX_IDLE_ROUNDS)
+        const asked = this.store.ownerMessages(scanId, goalId).some((m) => m.deliveredAt === null)
+        const due = tally.settled > plannedAt || heartbeat || asked || (idle && idleRounds < MAX_IDLE_ROUNDS)
         if (ready && planning === null && due) {
           lastRoundAt = Date.now()
           plannerRounds += 1
@@ -435,6 +451,7 @@ export class ScanRunner {
       this.intentRuns.delete(scanId)
       this.closing.delete(scanId)
       this.plannerReady.delete(scanId)
+      this.planned.delete(scanId)
       this.deliver.delete(scanId)
       this.activity.clear(scanId)
       this.wakers.delete(scanId)

@@ -33,9 +33,9 @@ export default function App() {
   return (
     <SidebarProvider>
       <AppSidebar current={route.page} navigate={setRoute} />
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         <AppHeader title={t.nav[route.page]} />
-        <main className="flex-1 overflow-auto p-6">
+        <main className="min-w-0 flex-1 overflow-auto p-6">
           <PageView route={route} navigate={setRoute} />
         </main>
       </SidebarInset>
