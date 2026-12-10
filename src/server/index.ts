@@ -21,6 +21,7 @@ const runner = new ScanRunner(db, {
   onUpdate: (scanId, status) => broadcast('scan.updated', { scanId, status })
 })
 const handlers = createHandlers(db, runner, secrets)
+runner.resumeInterrupted()
 
 function openOrExit(path: string | undefined): AegisDb {
   try {

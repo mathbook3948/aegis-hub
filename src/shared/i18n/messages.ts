@@ -19,6 +19,7 @@ export interface MessageParams {
   'scan.intent_cancelled': Record<string, never>
   'scan.budget_used': Record<string, never>
   'scan.interrupted': Record<string, never>
+  'scan.restart_loop': { times: number }
   'scan.nothing_finished': { reason: AppMessage }
   'scan.planner_failed': Record<string, never>
   'page.bad_cursor': Record<string, never>
