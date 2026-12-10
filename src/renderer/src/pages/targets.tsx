@@ -1,15 +1,6 @@
 import { type ReactNode, useCallback, useState } from 'react'
 import { ArrowLeft, Download, Pause, Play, Plus, Search, Square, Trash2 } from 'lucide-react'
-import type {
-  AnyAsset,
-  AssetKind,
-  PageParams,
-  ScanSummary,
-  Target,
-  TargetKind,
-  TargetRow as TargetRowData,
-  TlsAsset
-} from '@shared/api'
+import type { PageParams, ScanSummary, Target, TargetKind, TargetRow as TargetRowData } from '@shared/api'
 import { message } from '@shared/i18n/messages'
 import { useAgents } from '@renderer/components/agent-activity'
 import { AgentsView } from '@renderer/components/agent-chat'
@@ -27,13 +18,12 @@ import {
   Panel,
   RowActions,
   SelectField,
-  SeverityCounts,
-  type Tone,
-  ToneBadge
+  SeverityCounts
 } from '@renderer/components/page'
 import { ScanGraph } from '@renderer/components/scan-graph'
+import { TargetAssets } from '@renderer/components/target-assets'
 import { ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
-import { GoalPanel, NodeTable, WorkStats } from '@renderer/components/target-work'
+import { NodeTable, WorkStats } from '@renderer/components/target-work'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
@@ -215,13 +205,6 @@ function TargetRow({
   )
 }
 
-function statusTone(status: number): Tone {
-  if (status >= 500) return 'danger'
-  if (status >= 400) return 'warning'
-  if (status >= 300) return 'info'
-  return 'success'
-}
-
 function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: number | null; navigate: Navigate }) {
   const { t, time, say, locale } = useI18n()
   const loadTarget = useCallback(() => server.call('target.get', { id: targetId }), [targetId])
@@ -265,6 +248,8 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
       </Button>
       <PageHeader
         title={target?.value ?? (missing ? say(message('target.not_found', { id: targetId })) : t.scans.loading)}
+        badge={target && (scan ? <GoalBadge scan={scan} /> : <NotStartedBadge />)}
+        description={scan?.error ? say(scan.error) : undefined}
         actions={
           target && (
             <>
@@ -359,32 +344,22 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
             </TabsContent>
             <TabsContent value="overview" className="mt-2 min-h-0 overflow-y-auto">
               <WorkStats summary={scan ?? null} detail={work ?? null} />
-              <div className="grid gap-4 xl:grid-cols-2">
-                <GoalPanel summary={scan ?? null} detail={work ?? null} />
-                <Panel title={t.targets.settingsSummary}>
-                  <dl className="grid gap-4 p-4 text-sm">
-                    <Field label={t.targets.kind}>
-                      <Badge variant="outline">{t.targetKind[target.kind]}</Badge>
-                    </Field>
-                    <Field label={t.targets.host}>
-                      <span className="font-mono">{target.host}</span>
-                    </Field>
-                    <Field label={t.targets.limits}>{t.targets.limitValue(target.ratePerMin)}</Field>
-                    <Field label={t.targets.writeMethods}>
-                      {target.allowWriteMethods ? t.targets.writeAllowed : t.targets.readOnly}
-                    </Field>
-                    <Field label={t.targets.note}>
-                      {target.note ? (
-                        <span className="whitespace-pre-wrap">{target.note}</span>
-                      ) : (
-                        <span className="text-muted-foreground">{t.targets.noNote}</span>
-                      )}
-                    </Field>
-                    <Field label={t.targets.ownerConfirmed}>{time(target.ownerConfirmedAt)}</Field>
-                    <Field label={t.targets.added}>{time(target.createdAt)}</Field>
-                  </dl>
-                </Panel>
-              </div>
+              <Panel title={t.targets.settingsSummary}>
+                <dl className="grid gap-4 p-4 text-sm">
+                  <Field label={t.targets.kind}>
+                    <Badge variant="outline">{t.targetKind[target.kind]}</Badge>
+                  </Field>
+                  <Field label={t.targets.host}>
+                    <span className="break-all font-mono">{target.value}</span>
+                  </Field>
+                  <Field label={t.targets.limits}>{t.targets.limitValue(target.ratePerMin)}</Field>
+                  <Field label={t.targets.writeMethods}>
+                    {target.allowWriteMethods ? t.targets.writeAllowed : t.targets.readOnly}
+                  </Field>
+                  <Field label={t.targets.ownerConfirmed}>{time(target.ownerConfirmedAt)}</Field>
+                  <Field label={t.targets.added}>{time(target.createdAt)}</Field>
+                </dl>
+              </Panel>
             </TabsContent>
             <TabsContent value="agents" className="mt-2 flex min-h-0 flex-col">
               {work ? (
@@ -434,7 +409,7 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               </Panel>
             </TabsContent>
             <TabsContent value="assets" className="mt-2 flex min-h-0 flex-col">
-              <TargetAssetsView targetId={target.id} />
+              <TargetAssets target={target} onSelectFinding={setSelected} />
             </TabsContent>
             <TabsContent value="settings" className="mt-2 min-h-0 overflow-y-auto">
               <TargetSettingsForm key={target.id} target={target} onSaved={targets.reload} />
@@ -447,7 +422,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               nodeId={selected}
               onSelect={setSelected}
               onClose={() => setSelected(null)}
-              onChanged={() => void detail.reload()}
             />
           )}
         </>
@@ -459,159 +433,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
 type TargetTab = 'graph' | 'overview' | 'agents' | 'timeline' | 'calls' | 'findings' | 'assets' | 'settings'
 
 const POLL_MS = 2000
-
-function useAssets(targetId: number, kind: AssetKind) {
-  const load = useCallback(
-    (params: PageParams) => server.call('target.assets', { ...params, id: targetId, kind }),
-    [targetId, kind]
-  )
-  return useCursorList<AnyAsset>(load, 'scan.updated')
-}
-
-function TargetAssetsView({ targetId }: { targetId: number }) {
-  const { t, time } = useI18n()
-  const ports = useAssets(targetId, 'port')
-  const tls = useAssets(targetId, 'tls')
-  const urls = useAssets(targetId, 'url')
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="grid shrink-0 gap-4 xl:grid-cols-2">
-        <Panel title={t.targets.ports}>
-          <VirtualTable
-            list={ports}
-            colSpan={3}
-            empty={t.targets.noPorts}
-            getKey={(asset) => asset.id}
-            maxHeight="12rem"
-            head={
-              <TableRow>
-                <TableHead className="w-20 pl-4">{t.targets.port}</TableHead>
-                <TableHead>{t.targets.banner}</TableHead>
-                <TableHead className="w-36 pr-4">{t.targets.lastSeen}</TableHead>
-              </TableRow>
-            }
-            renderRow={(asset, measure) =>
-              asset.kind === 'port' && (
-                <TableRow key={asset.id} {...measure}>
-                  <TableCell className="pl-4 font-mono">{asset.detail.port}</TableCell>
-                  <TableCell className="max-w-0 truncate font-mono text-xs" title={asset.detail.banner}>
-                    {asset.detail.banner || <span className="text-muted-foreground">-</span>}
-                  </TableCell>
-                  <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">
-                    {time(asset.lastSeenAt)}
-                  </TableCell>
-                </TableRow>
-              )
-            }
-          />
-        </Panel>
-        <Panel title={t.targets.tls}>
-          <VirtualTable
-            list={tls}
-            colSpan={4}
-            empty={t.targets.noTls}
-            getKey={(asset) => asset.id}
-            maxHeight="12rem"
-            head={
-              <TableRow>
-                <TableHead className="w-20 pl-4">{t.targets.port}</TableHead>
-                <TableHead className="w-24">{t.targets.protocol}</TableHead>
-                <TableHead>{t.targets.certificate}</TableHead>
-                <TableHead className="w-40 pr-4">{t.targets.expires}</TableHead>
-              </TableRow>
-            }
-            renderRow={(asset, measure) =>
-              asset.kind === 'tls' && (
-                <TableRow key={asset.id} {...measure}>
-                  <TableCell className="pl-4 font-mono">{asset.detail.port}</TableCell>
-                  <TableCell
-                    className="truncate text-xs"
-                    title={asset.detail.protocol ?? asset.detail.versions.join(', ')}
-                  >
-                    {asset.detail.protocol ?? asset.detail.versions.join(', ')}
-                  </TableCell>
-                  <TableCell className="max-w-0">
-                    <TlsSubject detail={asset.detail} />
-                  </TableCell>
-                  <TableCell className="pr-4 text-xs whitespace-nowrap tabular-nums">
-                    {asset.detail.daysLeft === null ? (
-                      '-'
-                    ) : (
-                      <ToneBadge
-                        tone={asset.detail.daysLeft < 0 ? 'danger' : asset.detail.daysLeft < 30 ? 'warning' : 'muted'}
-                      >
-                        {t.targets.daysLeft(asset.detail.daysLeft)}
-                      </ToneBadge>
-                    )}
-                  </TableCell>
-                </TableRow>
-              )
-            }
-          />
-        </Panel>
-      </div>
-      <Panel fill title={t.targets.urls}>
-        <VirtualTable
-          list={urls}
-          colSpan={5}
-          empty={t.targets.noUrls}
-          getKey={(asset) => asset.id}
-          head={
-            <TableRow>
-              <TableHead className="w-24 pl-4">{t.targets.method}</TableHead>
-              <TableHead>{t.targets.url}</TableHead>
-              <TableHead className="w-24">{t.targets.httpStatus}</TableHead>
-              <TableHead className="w-28">{t.targets.seenBy}</TableHead>
-              <TableHead className="w-36 pr-4">{t.targets.lastSeen}</TableHead>
-            </TableRow>
-          }
-          renderRow={(asset, measure) =>
-            asset.kind === 'url' && (
-              <TableRow key={asset.id} {...measure}>
-                <TableCell className="pl-4">
-                  <Badge variant="outline" className="font-mono">
-                    {asset.detail.method}
-                  </Badge>
-                </TableCell>
-                <TableCell className="max-w-0 truncate font-mono text-xs" title={asset.detail.url}>
-                  {asset.detail.url}
-                </TableCell>
-                <TableCell>
-                  {asset.detail.status === null ? (
-                    '-'
-                  ) : (
-                    <ToneBadge tone={statusTone(asset.detail.status)}>{asset.detail.status}</ToneBadge>
-                  )}
-                </TableCell>
-                <TableCell className="truncate font-mono text-xs" title={asset.detail.tool}>
-                  {asset.detail.tool}
-                </TableCell>
-                <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">
-                  {time(asset.lastSeenAt)}
-                </TableCell>
-              </TableRow>
-            )
-          }
-        />
-      </Panel>
-    </div>
-  )
-}
-
-function TlsSubject({ detail }: { detail: TlsAsset }) {
-  const { t } = useI18n()
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <span className="truncate text-xs" title={detail.subject ?? undefined}>
-        {detail.subject ?? '-'}
-      </span>
-      {detail.selfSigned && <ToneBadge tone="warning">{t.targets.selfSigned}</ToneBadge>}
-      {detail.authorized === false && !detail.selfSigned && <ToneBadge tone="danger">{t.targets.untrusted}</ToneBadge>}
-      {detail.authorized === true && <ToneBadge tone="success">{t.targets.trusted}</ToneBadge>}
-    </span>
-  )
-}
 
 interface SettingsDraft {
   ratePerMin: string

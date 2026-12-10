@@ -1,5 +1,5 @@
 import type { AegisDb } from '../db'
-import { pageAssets } from '../assets'
+import { countAssets, pageAssets } from '../assets'
 import { countTargets, createTarget, getTarget, listTargets, pageTargets, removeTarget, updateTarget } from '../targets'
 import type { HandlerMap } from '../rpc'
 import type { ScanStore } from '../scan/store'
@@ -17,6 +17,7 @@ type TargetMethods =
   | 'target.remove'
   | 'target.update'
   | 'target.assets'
+  | 'target.assetCounts'
 
 export function targetHandlers(db: AegisDb, scans: ScanStore): Pick<HandlerMap, TargetMethods> {
   return {
@@ -39,6 +40,7 @@ export function targetHandlers(db: AegisDb, scans: ScanStore): Pick<HandlerMap, 
       if (scans.isActive(input.id)) throw new AppError(message('target.settings_locked'))
       return updateTarget(db, input)
     },
-    'target.assets': async ({ id, kind, cursor, limit }) => pageAssets(db, id, kind, { cursor, limit })
+    'target.assets': async ({ id, kind, ...params }) => pageAssets(db, id, kind, params),
+    'target.assetCounts': async ({ id }) => countAssets(db, id)
   }
 }

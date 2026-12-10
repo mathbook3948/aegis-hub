@@ -1,16 +1,7 @@
 import { useMemo } from 'react'
-import { Bug, Coins, Flag, ListChecks } from 'lucide-react'
+import { Bug, Coins, ListChecks } from 'lucide-react'
 import type { ScanDetail, ScanNode, ScanSummary } from '@shared/api'
-import {
-  CheckCounts,
-  GoalBadge,
-  Panel,
-  LinkRow,
-  SEVERITIES,
-  SeverityCounts,
-  StatCard,
-  useNodeTitle
-} from '@renderer/components/page'
+import { CheckCounts, LinkRow, SEVERITIES, SeverityCounts, StatCard, useNodeTitle } from '@renderer/components/page'
 import { NodeBadge } from '@renderer/components/scan-graph'
 import { Badge } from '@renderer/components/ui/badge'
 import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
@@ -19,26 +10,12 @@ import { useI18n } from '@renderer/i18n'
 import { staticList } from '@renderer/lib/hooks'
 
 export function WorkStats({ summary, detail }: { summary: ScanSummary | null; detail: ScanDetail | null }) {
-  const { t, locale, say } = useI18n()
+  const { t, locale } = useI18n()
   const usage = detail?.usage
   const tokens = usage ? usage.inputTokens + usage.cacheReadTokens + usage.outputTokens : 0
   const findings = summary ? SEVERITIES.reduce((sum, s) => sum + summary.stats.findings[s], 0) : 0
-  const summaryText = detail?.nodes.find((n) => n.kind === 'goal')?.payload.summary
   return (
-    <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <StatCard label={t.scans.goal} value={summary ? <GoalBadge scan={summary} /> : '-'} icon={Flag}>
-        {summary ? (
-          <span className="line-clamp-1" title={typeof summaryText === 'string' ? summaryText : undefined}>
-            {typeof summaryText === 'string' && summary.goal === 'met'
-              ? summaryText
-              : summary.error
-                ? say(summary.error)
-                : `${t.scans.lastRun}: ${t.scanStatus[summary.status]}`}
-          </span>
-        ) : (
-          t.targets.noRuns
-        )}
-      </StatCard>
+    <div className="mb-4 grid grid-cols-3 gap-3">
       <StatCard
         label={t.scans.checks}
         value={summary ? Object.values(summary.stats.checks).reduce((a, b) => a + b, 0) : 0}
@@ -57,37 +34,6 @@ export function WorkStats({ summary, detail }: { summary: ScanSummary | null; de
           )}
       </StatCard>
     </div>
-  )
-}
-
-export function GoalPanel({ summary, detail }: { summary: ScanSummary | null; detail: ScanDetail | null }) {
-  const { t, time, say } = useI18n()
-  const title = useNodeTitle()
-  const goal = detail?.nodes.find((n) => n.kind === 'goal')
-  const text = goal?.payload.summary
-  return (
-    <Panel title={t.scans.goal}>
-      <div className="grid gap-3 p-4 text-sm">
-        {summary && goal ? (
-          <>
-            <div className="flex min-w-0 items-center gap-2">
-              <GoalBadge scan={summary} />
-              <span className="min-w-0 truncate font-medium" title={title(goal)}>
-                {title(goal)}
-              </span>
-            </div>
-            {typeof text === 'string' && text !== '' && <p className="whitespace-pre-wrap break-words">{text}</p>}
-            {summary.error && <p className="text-destructive">{say(summary.error)}</p>}
-            <p className="text-xs text-muted-foreground">
-              {t.scans.lastRun}: {t.scanStatus[summary.status]}
-              {summary.startedAt && `, ${time(summary.startedAt)}`}
-            </p>
-          </>
-        ) : (
-          <p className="text-muted-foreground">{t.targets.noRuns}</p>
-        )}
-      </div>
-    </Panel>
   )
 }
 

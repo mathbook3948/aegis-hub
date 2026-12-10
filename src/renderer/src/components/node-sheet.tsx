@@ -1,12 +1,10 @@
-import { type ReactNode, useCallback, useState } from 'react'
-import { RotateCcw, Square, Wrench } from 'lucide-react'
+import { type ReactNode, useCallback } from 'react'
+import { Wrench } from 'lucide-react'
 import type { AgentMessage, AppMessage, EdgeRel, PageParams, ScanAttempt, ScanDetail, ScanNode } from '@shared/api'
 import { isAppMessage } from '@shared/i18n/messages'
 import { ErrorText, ToneBadge, useNodeTitle } from '@renderer/components/page'
 import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-graph'
-import { AgentChat } from '@renderer/components/owner-messages'
 import { Badge } from '@renderer/components/ui/badge'
-import { Button } from '@renderer/components/ui/button'
 import { Separator } from '@renderer/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@renderer/components/ui/sheet'
 import { type RowMeasure, VirtualList } from '@renderer/components/virtual-list'
@@ -21,30 +19,19 @@ export function NodeSheet({
   active,
   nodeId,
   onSelect,
-  onClose,
-  onChanged
+  onClose
 }: {
   detail: ScanDetail
   active: boolean
   nodeId: number | null
   onSelect: (id: number) => void
   onClose: () => void
-  onChanged: () => void
 }) {
   const node = detail.nodes.find((n) => n.id === nodeId) ?? null
   return (
     <Sheet open={node !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-        {node && (
-          <NodeBody
-            key={node.id}
-            detail={detail}
-            active={active}
-            node={node}
-            onSelect={onSelect}
-            onChanged={onChanged}
-          />
-        )}
+        {node && <NodeBody key={node.id} detail={detail} active={active} node={node} onSelect={onSelect} />}
       </SheetContent>
     </Sheet>
   )
@@ -54,14 +41,12 @@ function NodeBody({
   detail,
   active,
   node,
-  onSelect,
-  onChanged
+  onSelect
 }: {
   detail: ScanDetail
   active: boolean
   node: ScanNode
   onSelect: (id: number) => void
-  onChanged: () => void
 }) {
   const { t, time, say } = useI18n()
   const title = useNodeTitle()
@@ -93,16 +78,6 @@ function NodeBody({
         </SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-5 px-4 pb-6">
-        {node.kind === 'intent' && active && <IntentControls scanId={detail.scan.id} node={node} />}
-        {node.kind === 'intent' && (
-          <AgentChat
-            scanId={detail.scan.id}
-            nodeId={node.id}
-            messages={detail.messages.filter((m) => m.nodeId === node.id)}
-            active={active}
-            onSent={onChanged}
-          />
-        )}
         {node.detail.trim() !== '' && typeof node.payload.verifies !== 'number' && (
           <Section title={t.scans.nodeDescription}>
             <p className="whitespace-pre-wrap break-words text-sm">{node.detail}</p>
@@ -135,42 +110,6 @@ function NodeBody({
         )}
       </div>
     </>
-  )
-}
-
-function IntentControls({ scanId, node }: { scanId: number; node: ScanNode }) {
-  const { t } = useI18n()
-  const [error, setError] = useState<unknown>(null)
-  const call = (work: Promise<unknown>) => {
-    setError(null)
-    work.catch(setError)
-  }
-  const cancellable = node.state === 'open' || node.state === 'running'
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex gap-2">
-        {cancellable ? (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => call(server.call('scan.cancelIntent', { scanId, nodeId: node.id }))}
-          >
-            <Square />
-            {t.scans.cancelIntent}
-          </Button>
-        ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => call(server.call('scan.rerunIntent', { scanId, nodeId: node.id }))}
-          >
-            <RotateCcw />
-            {t.scans.rerunIntent}
-          </Button>
-        )}
-      </div>
-      <ErrorText error={error} />
-    </div>
   )
 }
 

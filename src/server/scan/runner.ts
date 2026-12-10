@@ -141,8 +141,8 @@ export class ScanRunner {
         this.store.addNode(created.id, {
           kind: 'goal',
           state: 'open',
-          title: englishText(message('scan.goal', { host: target.host })),
-          payload: { label: message('scan.goal', { host: target.host }) }
+          title: englishText(message('scan.goal', { host: target.value })),
+          payload: { label: message('scan.goal', { host: target.value }) }
         })
       if (!finding) this.reopenGoal(created.id)
       if (this.store.nodesOf(created.id, 'intent').length === 0) {
@@ -286,22 +286,6 @@ export class ScanRunner {
         : []
     const workers = live.filter((a) => a.agent === 'worker').toSorted((a, b) => (a.nodeId ?? 0) - (b.nodeId ?? 0))
     return [...idle, ...planner, ...workers]
-  }
-
-  rerunIntent(scanId: number, nodeId: number): boolean {
-    const intent = this.store.intentOf(scanId, nodeId)
-    const controller = this.running.get(scanId)
-    if (
-      !controller ||
-      controller.signal.aborted ||
-      this.closing.has(scanId) ||
-      (intent?.state !== 'done' && intent?.state !== 'blocked')
-    )
-      return false
-    this.reopen(scanId, nodeId)
-    this.wake(scanId)
-    this.options.onUpdate(scanId, 'running')
-    return true
   }
 
   private nextWake(scanId: number): Promise<void> {

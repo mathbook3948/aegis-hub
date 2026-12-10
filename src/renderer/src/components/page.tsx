@@ -25,19 +25,28 @@ import type { RowMeasure } from './virtual-list'
 export function PageHeader({
   title,
   description,
+  badge,
   actions
 }: {
   title: string
   description?: string
+  badge?: ReactNode
   actions?: ReactNode
 }) {
   return (
     <div className="mb-6 flex items-end justify-between gap-4">
       <div className="min-w-0">
-        <h2 className="truncate text-2xl font-semibold tracking-tight" title={title}>
-          {title}
-        </h2>
-        {description && <p className="mt-1 truncate text-sm text-muted-foreground">{description}</p>}
+        <div className="flex min-w-0 items-center gap-3">
+          <h2 className="truncate text-2xl font-semibold tracking-tight" title={title}>
+            {title}
+          </h2>
+          {badge && <div className="shrink-0">{badge}</div>}
+        </div>
+        {description && (
+          <p className="mt-1 truncate text-sm text-muted-foreground" title={description}>
+            {description}
+          </p>
+        )}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>
@@ -337,16 +346,20 @@ export function FormRow({
   label,
   hint,
   stacked = false,
+  className,
   children
 }: {
   id: string
   label: string
   hint?: ReactNode
   stacked?: boolean
+  className?: string
   children: ReactNode
 }) {
   return (
-    <div className={cn('grid px-6 py-5', stacked ? 'gap-3' : 'grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6')}>
+    <div
+      className={cn('grid px-6 py-5', stacked ? 'gap-3' : 'grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6', className)}
+    >
       <div>
         <label htmlFor={id} className="text-sm font-medium">
           {label}

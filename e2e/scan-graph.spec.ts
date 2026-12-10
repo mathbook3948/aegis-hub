@@ -88,9 +88,8 @@ test('a target shows its graph and a node opens its details and tool calls', asy
       await sheet.getByText('Fetching the home page first.').first().click()
       await expect(sheet.getByText('"url": "https://app.example.com/"')).toHaveCount(2)
       await expect(sheet.getByRole('button', { name: 'Run again' })).toHaveCount(0)
-      await expect(sheet.getByText('Also look at /api/v2.')).toBeVisible()
-      await expect(sheet.getByText('Delivered')).toBeVisible()
-      await expect(sheet.getByRole('button', { name: 'Send message' })).toHaveCount(0)
+      await expect(sheet.getByText('Also look at /api/v2.')).toHaveCount(0)
+      await expect(sheet.getByRole('textbox')).toHaveCount(0)
 
       await sheet.getByRole('button', { name: /Server header reveals nginx/ }).click()
       await expect(sheet.getByRole('heading', { name: 'Server header reveals nginx' })).toBeVisible()

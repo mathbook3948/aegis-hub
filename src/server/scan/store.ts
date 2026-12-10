@@ -668,8 +668,7 @@ export class ScanStore {
       scan,
       nodes,
       edges: this.edgesOf(scanId),
-      usage: this.usageOf(scanId),
-      messages: this.ownerMessages(scanId)
+      usage: this.usageOf(scanId)
     }
   }
 

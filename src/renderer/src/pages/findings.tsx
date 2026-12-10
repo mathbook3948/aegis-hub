@@ -267,11 +267,36 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
       />
       <ErrorText error={error ?? (f ? null : finding.error)} />
       {f && (
-        <div className="grid gap-4 xl:h-[max(32rem,calc(100svh-14.5rem))] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="grid gap-4 xl:min-h-[32rem] xl:flex-1 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-rows-[auto_minmax(0,1fr)]">
+          <Panel title={t.findings.description2}>
+            <p className="whitespace-pre-wrap break-words p-4 text-sm [scrollbar-width:thin] xl:max-h-44 xl:overflow-y-auto">
+              {f.detail || '-'}
+            </p>
+          </Panel>
+          <Panel title={t.findings.info}>
+            <dl className="grid gap-3 p-4 text-sm">
+              <Field label={t.findings.target}>
+                <button
+                  type="button"
+                  className="font-mono text-xs underline-offset-2 hover:underline"
+                  onClick={() => navigate({ page: 'targets', targetId: f.targetId })}
+                >
+                  {f.target}
+                </button>
+              </Field>
+              <Field label={t.findings.category}>{f.category || '-'}</Field>
+              <Field label={t.findings.found}>{time(f.createdAt)}</Field>
+              <Field label={t.findings.updated}>{time(f.updatedAt)}</Field>
+              {f.verification && (
+                <Field label={t.findings.lastRetest}>
+                  <ToneBadge tone={VERIFY_TONE[f.verification.state]}>
+                    {t.findings.verifyState[f.verification.state]}
+                  </ToneBadge>
+                </Field>
+              )}
+            </dl>
+          </Panel>
           <div className="flex min-h-0 flex-col gap-4 [scrollbar-width:thin] *:shrink-0 xl:overflow-y-auto xl:*:last:grow">
-            <Panel title={t.findings.description2}>
-              <p className="whitespace-pre-wrap break-words p-4 text-sm">{f.detail || '-'}</p>
-            </Panel>
             <Panel title={t.findings.evidence}>
               <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-all p-4 font-mono text-xs">
                 {f.evidence || '-'}
@@ -290,32 +315,7 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
               </Panel>
             )}
           </div>
-          <div className="flex min-h-0 flex-col gap-4 *:first:shrink-0">
-            <Panel title={t.findings.info}>
-              <dl className="grid gap-3 p-4 text-sm">
-                <Field label={t.findings.target}>
-                  <button
-                    type="button"
-                    className="font-mono text-xs underline-offset-2 hover:underline"
-                    onClick={() => navigate({ page: 'targets', targetId: f.targetId })}
-                  >
-                    {f.target}
-                  </button>
-                </Field>
-                <Field label={t.findings.category}>{f.category || '-'}</Field>
-                <Field label={t.findings.found}>{time(f.createdAt)}</Field>
-                <Field label={t.findings.updated}>{time(f.updatedAt)}</Field>
-                {f.verification && (
-                  <Field label={t.findings.lastRetest}>
-                    <ToneBadge tone={VERIFY_TONE[f.verification.state]}>
-                      {t.findings.verifyState[f.verification.state]}
-                    </ToneBadge>
-                  </Field>
-                )}
-              </dl>
-            </Panel>
-            <TriageForm key={`${f.id}-${f.updatedAt}`} finding={f} onSaved={finding.reload} />
-          </div>
+          <TriageForm key={`${f.id}-${f.updatedAt}`} finding={f} onSaved={finding.reload} />
         </div>
       )}
     </>
@@ -346,7 +346,7 @@ function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Pro
 
   return (
     <form
-      className="flex min-h-0 flex-col xl:flex-1"
+      className="flex min-h-0 flex-col"
       onSubmit={(e) => {
         e.preventDefault()
         void save()
@@ -376,42 +376,46 @@ function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Pro
           </>
         }
       >
-        <FormRow
-          id="finding-status"
-          stacked
-          label={t.findings.statusField}
-          hint={
-            finding.statusRetest
-              ? t.findings.statusByRetest(finding.status === 'fixed', time(finding.statusRetest.at))
-              : t.findings.statusHint
-          }
-        >
-          <SelectField
+        <div className="grid grid-cols-2">
+          <FormRow
             id="finding-status"
+            stacked
+            className="py-4"
             label={t.findings.statusField}
-            value={status}
-            options={FINDING_STATUSES.map((value) => ({ value, label: t.findings.statusValue[value] }))}
-            onChange={setStatus}
-          />
-        </FormRow>
-        <FormRow
-          stacked
-          id="finding-severity"
-          label={t.findings.severityField}
-          hint={t.findings.severityHint(t.severity[finding.originalSeverity])}
-        >
-          <SelectField
+            hint={
+              finding.statusRetest
+                ? t.findings.statusByRetest(finding.status === 'fixed', time(finding.statusRetest.at))
+                : t.findings.statusHint
+            }
+          >
+            <SelectField
+              id="finding-status"
+              label={t.findings.statusField}
+              value={status}
+              options={FINDING_STATUSES.map((value) => ({ value, label: t.findings.statusValue[value] }))}
+              onChange={setStatus}
+            />
+          </FormRow>
+          <FormRow
+            stacked
+            className="py-4"
             id="finding-severity"
             label={t.findings.severityField}
-            value={severity}
-            options={SEVERITIES.map((value) => ({ value, label: t.severity[value] }))}
-            onChange={setSeverity}
-          />
-        </FormRow>
-        <FormRow id="finding-note" stacked label={t.findings.noteField} hint={t.findings.noteHint}>
+            hint={t.findings.severityHint(t.severity[finding.originalSeverity])}
+          >
+            <SelectField
+              id="finding-severity"
+              label={t.findings.severityField}
+              value={severity}
+              options={SEVERITIES.map((value) => ({ value, label: t.severity[value] }))}
+              onChange={setSeverity}
+            />
+          </FormRow>
+        </div>
+        <FormRow id="finding-note" stacked className="py-4" label={t.findings.noteField} hint={t.findings.noteHint}>
           <Textarea
             id="finding-note"
-            rows={4}
+            rows={3}
             className="max-h-40 resize-none"
             value={note}
             onChange={(e) => setNote(e.target.value)}
