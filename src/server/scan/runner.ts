@@ -77,7 +77,8 @@ export class ScanRunner {
   }
 
   private async launch(target: Target, plan: ScanPlan): Promise<Scan> {
-    const llm = await this.options.resolveLlm()
+    const models = await this.options.resolveLlm()
+    const llm = plan.retestOf === null ? models : { ...models, worker: models.retest }
     if (!this.store.targetExists(target.id))
       throw new AppError(message('scan.target_removed', { target: target.value }))
     if (this.store.isActive(target.id)) {

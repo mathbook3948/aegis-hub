@@ -13,7 +13,7 @@ let faux: ReturnType<typeof registerFauxProvider>
 
 const fauxModels = () => {
   const llm = { model: faux.getModel(), apiKey: 'test' }
-  return { planner: llm, worker: llm }
+  return { planner: llm, worker: llm, retest: llm }
 }
 
 const call = (name: string, args: Record<string, unknown>) =>

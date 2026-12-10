@@ -307,9 +307,10 @@ export interface ScanDetail {
 
 export const CUSTOM_PROVIDER = 'openai-compatible'
 
-export type LlmRole = 'planner' | 'worker'
+export type LlmRole = 'planner' | 'worker' | 'retest'
 
-export const LLM_ROLES: LlmRole[] = ['planner', 'worker']
+export const LLM_ROLES: LlmRole[] = ['planner', 'worker', 'retest']
+export const MAX_ROLE_CHAIN = 3
 
 export interface LlmModelInfo {
   id: string
@@ -334,7 +335,7 @@ export interface LlmConnection {
   createdAt: string
 }
 
-export type LlmRoles = Record<LlmRole, number | null>
+export type LlmRoles = Record<LlmRole, number[]>
 
 export interface LlmOverview {
   connections: LlmConnection[]

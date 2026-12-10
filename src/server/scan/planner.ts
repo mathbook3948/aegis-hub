@@ -2,7 +2,8 @@ import { Agent, type AgentTool } from '@mariozechner/pi-agent-core'
 import { recordTranscript } from './transcript'
 import type { IntentOutcome, ScanNode } from '@shared/api'
 import { Type } from 'typebox'
-import { type ResolvedLlm, streamWith } from '../llm'
+import type { ResolvedLlm } from '../llm'
+import { llmChain } from '../llm-chain'
 import type { ScanStore } from './store'
 import { AppError, englishText } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
@@ -87,6 +88,7 @@ export async function runPlanner(run: PlannerRun): Promise<number> {
     parameters: doneParams,
     execute: async () => ({ content: [{ type: 'text', text: 'ok' }], details: {}, terminate: true })
   }
+  const chain = llmChain(run.llm)
   const agent = new Agent({
     initialState: {
       systemPrompt: plannerPrompt(run.host, run.maxNewIntents),
@@ -94,11 +96,11 @@ export async function runPlanner(run: PlannerRun): Promise<number> {
       tools: [addIntent, done] as AgentTool[]
     },
     getApiKey: async () => run.llm.apiKey,
-    streamFn: streamWith(run.llm),
+    streamFn: chain.stream,
     toolExecution: 'sequential'
   })
   let turns = 0
-  agent.subscribe(recordTranscript(run.store, run.scanId, null, 'planner', run.llm.connection ?? ''))
+  agent.subscribe(recordTranscript(run.store, run.scanId, null, 'planner', chain.connection))
   agent.subscribe((event) => {
     if (event.type === 'turn_end' && ++turns >= MAX_TURNS) agent.abort()
   })
