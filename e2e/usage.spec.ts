@@ -33,7 +33,7 @@ test('the dashboard charts token usage per day and model', async () => {
     try {
       const page = await app.firstWindow()
       await page.locator('[data-sidebar="menu-button"]', { hasText: 'Dashboard' }).click()
-      await expect(page.getByText('20 model calls')).toBeVisible()
+      await expect(page.getByText('Model calls: 20')).toBeVisible()
       await expect(page.getByText('205,500')).toBeVisible()
       await expect(page.getByRole('img', { name: 'Token usage per day' })).toBeVisible()
       const table = page.getByRole('table').filter({ hasText: 'Cache read' })

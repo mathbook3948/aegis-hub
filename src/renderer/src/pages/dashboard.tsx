@@ -3,6 +3,7 @@ import { ArrowUpRight, Bug, CheckCircle2, Coins, Radar, Target } from 'lucide-re
 import { useCallback, useState } from 'react'
 import {
   EmptyRow,
+  ErrorText,
   isActive,
   LinkRow,
   PageHeader,
@@ -18,9 +19,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
 import { useI18n } from '@renderer/i18n'
 import { isOpen, loadFindings, loadScans, loadTargets } from '@renderer/lib/data'
-import { useQuery } from '@renderer/lib/hooks'
+import { usePolling, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
+
+const USAGE_POLL_MS = 5000
 
 const loadMonth = () => server.call('llm.usage', { days: 30 })
 
@@ -40,6 +43,7 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
   const fixed = confirmed.filter((f) => f.status === 'fixed' || f.retest?.outcome === 'fixed').length
   const severe = open.filter((f) => f.severity === 'critical' || f.severity === 'high').length
   const active = scanRows.filter((r) => isActive(r.scan.status)).length
+  usePolling(month.reload, active > 0, USAGE_POLL_MS)
 
   const viewAll = (page: 'scans' | 'findings') => (
     <Button
@@ -70,10 +74,10 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
           {t.dashboard.fixedHint}
         </StatCard>
         <StatCard label={t.dashboard.tokens} value={monthTokens.toLocaleString(locale)} icon={Coins}>
-          {t.dashboard.callsHint(month.data?.totals.calls ?? 0)}
+          {t.dashboard.callsHint((month.data?.totals.calls ?? 0).toLocaleString(locale))}
         </StatCard>
       </div>
-      <UsagePanel />
+      <UsagePanel live={active > 0} />
       <div className="grid grid-cols-2 gap-4">
         <Panel title={t.dashboard.recentScans} actions={viewAll('scans')}>
           <Table>
@@ -135,12 +139,13 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
   )
 }
 
-function UsagePanel() {
+function UsagePanel({ live }: { live: boolean }) {
   const { t, locale } = useI18n()
   const [days, setDays] = useState<UsageRange>(30)
   const [model, setModel] = useState('all')
   const load = useCallback(() => server.call('llm.usage', model === 'all' ? { days } : { days, model }), [days, model])
   const usage = useQuery(load, 'scan.updated')
+  usePolling(usage.reload, live, USAGE_POLL_MS)
   const report = usage.data
   const number = (n: number) => n.toLocaleString(locale)
   const compact = (n: number) =>
@@ -199,11 +204,17 @@ function UsagePanel() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {!report || report.models.length === 0 ? (
+                {usage.error ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="px-4 py-6">
+                      <ErrorText error={usage.error} />
+                    </TableCell>
+                  </TableRow>
+                ) : !report || report.models.length === 0 ? (
                   <EmptyRow colSpan={4} text={t.dashboard.noUsage} />
                 ) : (
                   report.models.slice(0, 6).map((m) => (
-                    <TableRow key={`${m.connection}/${m.model}`}>
+                    <TableRow key={JSON.stringify([m.connection, m.model])}>
                       <TableCell className="pl-4">
                         <div className="truncate font-medium" title={m.model}>
                           {m.model}

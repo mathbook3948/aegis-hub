@@ -114,7 +114,6 @@ export const ko: Messages = {
     total: '합계',
     model: '모델',
     modelCalls: (connection, n) => `${connection}, ${n}회 호출`,
-    byModel: '모델별 사용량',
     noUsage: '이 기간에는 모델 호출이 없습니다.',
     dayLabel: (day, total) => `${day}: ${total} 토큰`
   },

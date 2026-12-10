@@ -54,5 +54,15 @@ describe('token usage', () => {
 
   test('rejects a period that is not offered', () => {
     expect(() => usageReport(db, { days: 3 as never }, now)).toThrow()
+    expect(() => usageReport(db, null as never, now)).toThrow()
+    expect(() => usageReport(db, { days: 7, model: 5 as never }, now)).toThrow()
+  })
+
+  test('ignores days after today', () => {
+    addUsage(db, entry('m1', 100, 10), daysAgo(0))
+    addUsage(db, entry('m9', 50, 5), daysAgo(-2))
+    const report = usageReport(db, { days: 7 }, now)
+    expect(report.totals.inputTokens).toBe(100)
+    expect(report.modelNames).toEqual(['m1'])
   })
 })

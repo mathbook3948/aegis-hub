@@ -66,7 +66,7 @@ export function UsageChart({ days }: { days: UsageDay[] }) {
   const max = niceMax(Math.max(0, ...days.map(dayTotal)))
   const plot = Math.max(0, width - AXIS)
   const slot = days.length ? plot / days.length : 0
-  const bar = Math.max(2, Math.min(28, slot * 0.7))
+  const bar = Math.min(slot, Math.max(2, Math.min(28, slot * 0.7)))
   const inner = HEIGHT - BOTTOM
   const y = (v: number) => inner - (v / max) * (inner - 8)
   const ticks = [0, max / 2, max]
@@ -115,8 +115,9 @@ export function UsageChart({ days }: { days: UsageDay[] }) {
                 )}
                 {segments.map((seg, k) => {
                   const last = k === segments.length - 1
-                  const h = Math.max(1, seg.y0 - seg.y1 - (k > 0 ? GAP : 0))
-                  const top = seg.y0 - (k > 0 ? GAP : 0) - h
+                  const gap = k > 0 && seg.y0 - seg.y1 > GAP + 1 ? GAP : 0
+                  const h = Math.max(1, seg.y0 - seg.y1 - gap)
+                  const top = seg.y0 - gap - h
                   const r = last ? Math.min(4, bar / 2, h) : 0
                   return (
                     <path

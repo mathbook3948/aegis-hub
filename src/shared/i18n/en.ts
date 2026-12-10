@@ -111,7 +111,7 @@ export const en = {
     noScans: 'No scans yet.',
     noFindings: 'No findings yet.',
     tokens: 'Tokens, last 30 days',
-    callsHint: (n: number) => `${n} model calls`,
+    callsHint: (n: string) => `Model calls: ${n}`,
     usage: 'Token usage per day',
     period: 'Period',
     days: (n: number) => `${n} days`,
@@ -123,7 +123,6 @@ export const en = {
     total: 'Total',
     model: 'Model',
     modelCalls: (connection: string, n: string) => `${connection}, ${n} calls`,
-    byModel: 'Usage by model',
     noUsage: 'No model calls in this period.',
     dayLabel: (day: string, total: string) => `${day}: ${total} tokens`
   },
