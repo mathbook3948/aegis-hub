@@ -82,7 +82,6 @@ function FindingList({ navigate }: { navigate: Navigate }) {
     <>
       <PageHeader
         title={t.nav.findings}
-        description={t.findings.description}
         actions={EXPORT_OPTIONS.map(({ format, label }) => (
           <Button
             key={format}
