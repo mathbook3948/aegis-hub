@@ -69,7 +69,7 @@ describe('openDatabase', () => {
       'edge',
       'finding_triage',
       'llm_connection',
-      'llm_role',
+      'llm_role_chain',
       'llm_usage',
       'node',
       'project',
@@ -115,10 +115,12 @@ describe('openDatabase', () => {
       },
       { provider: 'anthropic', model: '', base_url: '', api_key: 'enc:ant', key_hint: 'abcd' }
     ])
-    expect(db.prepare('SELECT role, connection_id FROM llm_role ORDER BY role').all()).toEqual([
-      { role: 'planner', connection_id: 1 },
-      { role: 'worker', connection_id: 1 }
-    ])
+    expect(db.prepare('SELECT role, connection_id FROM llm_role_chain WHERE position = 0 ORDER BY role').all()).toEqual(
+      [
+        { role: 'planner', connection_id: 1 },
+        { role: 'worker', connection_id: 1 }
+      ]
+    )
     expect(db.prepare("SELECT COUNT(*) AS n FROM setting WHERE key LIKE 'llm.%'").get()).toMatchObject({ n: 0 })
   })
 

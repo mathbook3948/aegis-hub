@@ -1,6 +1,7 @@
 import { Agent } from '@mariozechner/pi-agent-core'
 import type { ScanNode } from '@shared/api'
-import { type ResolvedLlm, streamWith } from '../llm'
+import type { ResolvedLlm } from '../llm'
+import { llmChain } from '../llm-chain'
 import { recordTranscript } from './transcript'
 import { workerTools, type WorkerContext, type WorkerOutcome } from './worker-tools'
 import type { AppMessage, IntentOutcome } from '@shared/api'
@@ -34,6 +35,7 @@ export function workerPrompt(host: string): string {
 
 export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
   const outcome: WorkerOutcome = { summary: null }
+  const chain = llmChain(run.llm)
   const agent = new Agent({
     initialState: {
       systemPrompt: workerPrompt(run.host),
@@ -41,11 +43,11 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
       tools: workerTools(run.context, outcome)
     },
     getApiKey: async () => run.llm.apiKey,
-    streamFn: streamWith(run.llm),
+    streamFn: chain.stream,
     toolExecution: 'sequential'
   })
   agent.subscribe(
-    recordTranscript(run.context.store, run.context.scanId, run.context.intentId, 'worker', run.llm.connection ?? '')
+    recordTranscript(run.context.store, run.context.scanId, run.context.intentId, 'worker', chain.connection)
   )
   let turns = 0
   let stopReason: AppMessage | null = null

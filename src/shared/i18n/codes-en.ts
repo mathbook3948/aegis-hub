@@ -80,6 +80,7 @@ export const codesEn: MessageCatalog = {
   'llm.check_failed': ({ detail }) => `The model did not answer: ${detail}`,
   'llm.bad_number': ({ field, min, max }) => `${NUMBER[field]} must be a number from ${min} to ${max}.`,
   'llm.no_connection': () => 'No model connection is set up. Add one on the Model page.',
+  'llm.bad_roles': () => 'Each role takes up to three different connections.',
   'llm.connection_not_found': ({ id }) => `Model connection ${id} does not exist.`,
   'llm.models_failed': ({ detail }) => `Could not load the model list: ${detail}`,
   'llm.no_tool_call': () => 'The model answered but did not call the tool. Scans need tool calling.',

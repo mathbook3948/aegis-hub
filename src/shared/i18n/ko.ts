@@ -355,13 +355,18 @@ export const ko: Messages = {
     description: '스캔을 계획하고 실행할 LLM을 연결합니다.',
     add: '연결 추가',
     roles: '역할',
-    rolesHint: '스캔은 여기서 고른 연결을 씁니다. 비워 둔 역할은 다른 역할의 연결을 씁니다.',
-    role: { planner: '계획 모델', worker: '점검 모델' },
+    rolesHint: '스캔은 여기서 고른 연결을 씁니다. 연결에 장애가 나면 목록의 다음 연결이 이어받습니다.',
+    role: { planner: '계획 모델', worker: '점검 모델', retest: '재검증 모델' },
     roleHint: {
       planner: '호스트를 점검 항목으로 나누고, 사실이 쌓이면 새 점검을 더합니다.',
-      worker: 'curl, nmap, sslscan, playwright로 점검을 실행합니다. 도구 호출을 지원해야 합니다.'
+      worker: 'curl, nmap, sslscan, playwright로 점검을 실행합니다. 도구 호출을 지원해야 합니다.',
+      retest: '취약점을 재검증할 때 점검을 다시 실행합니다. 도구 호출을 지원해야 합니다.'
     },
-    sameAsOther: '다른 역할과 같게',
+    follow: { planner: '점검 모델과 같게', worker: '계획 모델과 같게', retest: '점검 모델과 같게' },
+    primary: '1순위',
+    fallbackN: (n) => `대체 ${n}`,
+    noFallback: '대체 없음',
+    fallbackBadge: (role) => `${role} 대체`,
     connections: '연결',
     name: '이름',
     provider: '공급자',

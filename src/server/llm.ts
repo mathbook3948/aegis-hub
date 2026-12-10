@@ -4,14 +4,13 @@ import {
   getModels,
   getProviders,
   type KnownProvider,
-  type Model,
-  streamSimple
+  type Model
 } from '@mariozechner/pi-ai'
-import type { StreamFn } from '@mariozechner/pi-agent-core'
 import { Type } from 'typebox'
 import {
   CUSTOM_PROVIDER,
   LLM_ROLES,
+  MAX_ROLE_CHAIN,
   type LlmConnection,
   type LlmConnectionDraft,
   type LlmModelInfo,
@@ -56,6 +55,7 @@ export class LlmNotConfiguredError extends AppError {}
 
 export interface ResolvedLlm {
   connection?: string
+  fallbacks?: ResolvedLlm[]
   model: Model<string>
   apiKey: string
   temperature?: number
@@ -133,8 +133,11 @@ export async function saveConnection(db: AegisDb, secrets: Secrets, draft: LlmCo
           key?.hint ?? null
         ).lastInsertRowid
     )
-    for (const role of LLM_ROLES) {
-      db.prepare('INSERT OR IGNORE INTO llm_role (role, connection_id) VALUES (?, ?)').run(role, id)
+    for (const role of ['planner', 'worker'] as const) {
+      db.prepare(
+        `INSERT INTO llm_role_chain (role, position, connection_id)
+         SELECT ?, 0, ? WHERE NOT EXISTS (SELECT 1 FROM llm_role_chain WHERE role = ?)`
+      ).run(role, id, role)
     }
   }
   return llmOverview(db, secrets)
@@ -153,19 +156,38 @@ export async function clearConnectionKey(db: AegisDb, secrets: Secrets, id: numb
 }
 
 export async function setRoles(db: AegisDb, secrets: Secrets, roles: LlmRoles): Promise<LlmOverview> {
-  for (const role of LLM_ROLES) {
-    const id = roles[role]
-    if (id !== null) row(db, id)
-  }
-  for (const role of LLM_ROLES) {
-    const id = roles[role]
-    if (id === null) db.prepare('DELETE FROM llm_role WHERE role = ?').run(role)
-    else
-      db.prepare(
-        'INSERT INTO llm_role (role, connection_id) VALUES (?, ?) ON CONFLICT(role) DO UPDATE SET connection_id = excluded.connection_id'
-      ).run(role, id)
+  const chains = parseRoles(roles)
+  for (const role of LLM_ROLES) for (const id of chains[role]) row(db, id)
+  db.exec('BEGIN')
+  try {
+    db.prepare('DELETE FROM llm_role_chain').run()
+    const insert = db.prepare('INSERT INTO llm_role_chain (role, position, connection_id) VALUES (?, ?, ?)')
+    for (const role of LLM_ROLES) chains[role].forEach((id, position) => insert.run(role, position, id))
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
   }
   return llmOverview(db, secrets)
+}
+
+function parseRoles(raw: unknown): LlmRoles {
+  if (typeof raw !== 'object' || raw === null) throw new AppError(message('llm.bad_roles'))
+  const input = raw as Record<string, unknown>
+  const out: LlmRoles = { planner: [], worker: [], retest: [] }
+  for (const role of LLM_ROLES) {
+    const chain = input[role] ?? []
+    if (
+      !Array.isArray(chain) ||
+      chain.length > MAX_ROLE_CHAIN ||
+      !chain.every((id) => Number.isSafeInteger(id) && id > 0) ||
+      new Set(chain).size !== chain.length
+    ) {
+      throw new AppError(message('llm.bad_roles'))
+    }
+    out[role] = chain as number[]
+  }
+  return out
 }
 
 export async function listModels(
@@ -308,24 +330,34 @@ export async function resolveScanModels(db: AegisDb, secrets: Secrets): Promise<
     const provider = ENV_FALLBACK.find((p) => getEnvApiKey(p))
     if (!provider) throw new LlmNotConfiguredError(message('llm.no_connection'))
     const llm = { connection: provider, model: baseModel(provider, '', ''), apiKey: getEnvApiKey(provider) ?? '' }
-    return { planner: llm, worker: llm }
+    return { planner: llm, worker: llm, retest: llm }
   }
-  const pick = (role: LlmRole) => {
-    const other = role === 'planner' ? 'worker' : 'planner'
-    const id = roles[role] ?? roles[other] ?? fallback
-    if (id === null) throw new LlmNotConfiguredError(message('llm.no_connection'))
-    return row(db, id)
+  const cache = new Map<number, Promise<ResolvedLlm>>()
+  const resolve = (id: number) => {
+    let found = cache.get(id)
+    if (!found) {
+      found = Promise.resolve().then(() => resolveRow(db, secrets, row(db, id)))
+      cache.set(id, found)
+    }
+    return found
   }
-  const planner = pick('planner')
-  const worker = pick('worker')
-  const plannerLlm = await resolveRow(db, secrets, planner)
-  return { planner: plannerLlm, worker: worker.id === planner.id ? plannerLlm : await resolveRow(db, secrets, worker) }
+  const chainFor = async (role: LlmRole): Promise<ResolvedLlm> => {
+    const [primary, ...others] = [roles[role], ...ROLE_FALLBACK[role].map((r) => roles[r])].find(
+      (c) => c.length > 0
+    ) ?? [fallback]
+    const first = await resolve(primary)
+    const rest = (await Promise.allSettled(others.map(resolve))).flatMap((r) =>
+      r.status === 'fulfilled' ? [r.value] : []
+    )
+    return rest.length ? { ...first, fallbacks: rest } : first
+  }
+  return { planner: await chainFor('planner'), worker: await chainFor('worker'), retest: await chainFor('retest') }
 }
 
-export function streamWith(llm: ResolvedLlm): StreamFn | undefined {
-  if (llm.temperature === undefined) return undefined
-  const temperature = llm.temperature
-  return (model, context, options) => streamSimple(model, context, { ...options, temperature })
+const ROLE_FALLBACK: Record<LlmRole, LlmRole[]> = {
+  planner: ['worker'],
+  worker: ['planner'],
+  retest: ['worker', 'planner']
 }
 
 async function resolveRow(db: AegisDb, secrets: Secrets, r: ConnectionRow): Promise<ResolvedLlm> {
@@ -552,12 +584,12 @@ function row(db: AegisDb, id: number): ConnectionRow {
 }
 
 function readRoles(db: AegisDb): LlmRoles {
-  const roles: LlmRoles = { planner: null, worker: null }
-  for (const r of db.prepare('SELECT role, connection_id FROM llm_role').all() as {
+  const roles: LlmRoles = { planner: [], worker: [], retest: [] }
+  for (const r of db.prepare('SELECT role, connection_id FROM llm_role_chain ORDER BY role, position').all() as {
     role: LlmRole
     connection_id: number
   }[]) {
-    roles[r.role] = r.connection_id
+    roles[r.role].push(r.connection_id)
   }
   return roles
 }

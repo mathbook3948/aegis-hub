@@ -365,13 +365,18 @@ export const en = {
     description: 'Connect the LLMs that plan and run scans.',
     add: 'Add connection',
     roles: 'Roles',
-    rolesHint: 'Scans use these connections. An empty role uses the other one.',
-    role: { planner: 'Planner', worker: 'Checker' },
+    rolesHint: 'Scans use these connections. When a connection fails, the next one in the list takes over.',
+    role: { planner: 'Planner', worker: 'Checker', retest: 'Retest' },
     roleHint: {
       planner: 'Splits the host into checks and adds new ones as facts come in.',
-      worker: 'Runs each check with curl, nmap, sslscan and playwright. It must support tool calling.'
+      worker: 'Runs each check with curl, nmap, sslscan and playwright. It must support tool calling.',
+      retest: 'Runs the check again when you retest a finding. It must support tool calling.'
     },
-    sameAsOther: 'Same as the other role',
+    follow: { planner: 'Same as Checker', worker: 'Same as Planner', retest: 'Same as Checker' },
+    primary: 'First choice',
+    fallbackN: (n: number) => `Fallback ${n}`,
+    noFallback: 'No fallback',
+    fallbackBadge: (role: string) => `${role} fallback`,
     connections: 'Connections',
     name: 'Name',
     provider: 'Provider',

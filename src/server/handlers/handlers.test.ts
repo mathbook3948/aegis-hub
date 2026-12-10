@@ -174,7 +174,7 @@ describe('llm connections', () => {
   test('starts empty and asks for a connection before a scan', async () => {
     const db = openDatabase(':memory:')
     const h = handlers(undefined, fakeSecrets(), db)
-    expect(await h['llm.overview']()).toMatchObject({ connections: [], roles: { planner: null, worker: null } })
+    expect(await h['llm.overview']()).toMatchObject({ connections: [], roles: { planner: [], worker: [], retest: [] } })
     expect((await h['llm.overview']()).providers).toContain('openai-compatible')
     const saved = {
       ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
@@ -197,7 +197,7 @@ describe('llm connections', () => {
     const saved = await h['llm.save'](draft({ model: model?.id ?? '', apiKey: '  sk-abcdef1234  ', temperature: 0.2 }))
     const [connection] = saved.connections
     expect(connection).toMatchObject({ provider: 'openai', name: model?.id, keySource: 'stored', keyHint: '1234' })
-    expect(saved.roles).toEqual({ planner: connection?.id, worker: connection?.id })
+    expect(saved.roles).toEqual({ planner: [connection?.id], worker: [connection?.id], retest: [] })
     const raw = db.prepare('SELECT api_key FROM llm_connection').get() as { api_key: string }
     expect(raw.api_key).not.toContain('sk-abcdef1234')
     const models = await resolveScanModels(db, fakeSecrets())
@@ -221,14 +221,16 @@ describe('llm connections', () => {
     )
     const [big, local] = two.connections
     expect(local).toMatchObject({ baseUrl: 'http://127.0.0.1:11434/v1', keySource: null })
-    await h['llm.setRoles']({ planner: big?.id ?? null, worker: local?.id ?? null })
+    await h['llm.setRoles']({ planner: [big?.id ?? 0], worker: [local?.id ?? 0, big?.id ?? 0], retest: [] })
     const models = await resolveScanModels(db, fakeSecrets())
     expect(models.planner.model.provider).toBe('openai')
     expect(models.worker.model).toMatchObject({ id: 'qwen', maxTokens: 2048, contextWindow: 32768 })
     expect(models.worker.apiKey).toBe('not-needed')
+    expect(models.worker.fallbacks?.map((f) => f.model.provider)).toEqual(['openai'])
+    expect(models.retest.model.id).toBe('qwen')
 
     const removed = await h['llm.remove']({ id: local?.id ?? 0 })
-    expect(removed.roles).toEqual({ planner: big?.id, worker: null })
+    expect(removed.roles).toEqual({ planner: [big?.id], worker: [big?.id], retest: [] })
     expect((await resolveScanModels(db, fakeSecrets())).worker.model.provider).toBe('openai')
   })
 
@@ -256,7 +258,9 @@ describe('llm connections', () => {
     await expect(h['llm.save'](custom({ baseUrl: 'not a url' }))).rejects.toThrow(/not a valid URL/)
     await expect(h['llm.save'](custom({ baseUrl: 'http://x', model: '  ' }))).rejects.toThrow(/model name is empty/)
     await expect(h['llm.save'](custom({ baseUrl: 'http://user:pw@x/v1' }))).rejects.toThrow(/user name or password/)
-    await expect(h['llm.setRoles']({ planner: 99, worker: null })).rejects.toThrow(/does not exist/)
+    await expect(h['llm.setRoles']({ planner: [99], worker: [], retest: [] })).rejects.toThrow(/does not exist/)
+    await expect(h['llm.setRoles']({ planner: [1, 1], worker: [], retest: [] })).rejects.toThrow(/three different/)
+    await expect(h['llm.setRoles']({ planner: 1 as never, worker: [], retest: [] })).rejects.toThrow(/three different/)
     await expect(
       handlers(undefined, fakeSecrets('unavailable'))['llm.save'](draft({ apiKey: 'sk-1' }))
     ).rejects.toThrow(/cannot encrypt/)

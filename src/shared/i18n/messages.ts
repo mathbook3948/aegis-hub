@@ -69,6 +69,7 @@ export interface MessageParams {
   'llm.field_too_long': { field: 'model' | 'base_url' | 'name' }
   'llm.bad_number': { field: 'temperature' | 'max_tokens' | 'context_window'; min: number; max: number }
   'llm.no_connection': Record<string, never>
+  'llm.bad_roles': Record<string, never>
   'llm.connection_not_found': { id: number }
   'llm.models_failed': { detail: string }
   'llm.no_tool_call': Record<string, never>

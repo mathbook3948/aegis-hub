@@ -79,6 +79,7 @@ export const codesKo: MessageCatalog = {
   'llm.check_failed': ({ detail }) => `모델이 응답하지 않았습니다: ${detail}`,
   'llm.bad_number': ({ field, min, max }) => `${NUMBER[field]}은 ${min}에서 ${max} 사이의 숫자여야 합니다.`,
   'llm.no_connection': () => '모델 연결이 없습니다. 모델 화면에서 추가하세요.',
+  'llm.bad_roles': () => '역할마다 서로 다른 연결을 세 개까지 지정할 수 있습니다.',
   'llm.connection_not_found': ({ id }) => `모델 연결 ${id}이(가) 없습니다.`,
   'llm.models_failed': ({ detail }) => `모델 목록을 불러오지 못했습니다: ${detail}`,
   'llm.no_tool_call': () => '모델이 응답했지만 도구를 호출하지 않았습니다. 스캔에는 도구 호출이 필요합니다.',

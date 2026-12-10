@@ -3,6 +3,7 @@ import { CheckCircle2, Loader2, Plus, RefreshCw, Trash2, XCircle } from 'lucide-
 import {
   CUSTOM_PROVIDER,
   LLM_ROLES,
+  MAX_ROLE_CHAIN,
   type LlmConnection,
   type LlmConnectionDraft,
   type LlmModelInfo,
@@ -131,9 +132,9 @@ export function ModelSettings() {
                       <TableCell className="hidden lg:table-cell">{label(c.provider)}</TableCell>
                       <TableCell>
                         <div className="flex gap-1">
-                          {LLM_ROLES.filter((r) => data.roles[r] === c.id).map((r) => (
-                            <Badge key={r} variant="secondary">
-                              {t.model.role[r]}
+                          {LLM_ROLES.filter((r) => data.roles[r].includes(c.id)).map((r) => (
+                            <Badge key={r} variant={data.roles[r][0] === c.id ? 'secondary' : 'outline'}>
+                              {data.roles[r][0] === c.id ? t.model.role[r] : t.model.fallbackBadge(t.model.role[r])}
                             </Badge>
                           ))}
                         </div>
@@ -209,29 +210,65 @@ function Roles({
 }) {
   const { t } = useI18n()
   const NONE = 'none'
-  const options = [
-    { value: NONE, label: t.model.sameAsOther },
-    ...overview.connections.map((c) => ({ value: String(c.id), label: c.name }))
-  ]
-  const pick = (role: LlmRole, value: string) => {
-    const roles = { ...overview.roles, [role]: value === NONE ? null : Number(value) }
-    server.call('llm.setRoles', roles).then(onChange).catch(onError)
+  const [busy, setBusy] = useState(false)
+  const save = (role: LlmRole, chain: number[]) => {
+    setBusy(true)
+    server
+      .call('llm.setRoles', { ...overview.roles, [role]: chain })
+      .then(onChange)
+      .catch(onError)
+      .finally(() => setBusy(false))
   }
+  const pick = (role: LlmRole, position: number, value: string) => {
+    const current = overview.roles[role]
+    if (value === NONE) {
+      save(role, position === 0 ? [] : current.filter((__, i) => i !== position))
+      return
+    }
+    const id = Number(value)
+    const next = [...current]
+    next[position] = id
+    save(
+      role,
+      next.filter((other, i) => other !== id || i === position)
+    )
+  }
+
   return (
-    <FormSection title={t.model.roles}>
-      {LLM_ROLES.map((role) => (
-        <FormRow key={role} id={`llm-role-${role}`} label={t.model.role[role]} hint={t.model.roleHint[role]}>
-          <SelectField
-            id={`llm-role-${role}`}
-            label={t.model.role[role]}
-            value={overview.roles[role] === null ? NONE : String(overview.roles[role])}
-            options={options}
-            onChange={(v) => pick(role, v)}
-            disabled={overview.connections.length === 0}
-            className="w-full"
-          />
-        </FormRow>
-      ))}
+    <FormSection title={t.model.roles} footer={<p className="text-xs text-muted-foreground">{t.model.rolesHint}</p>}>
+      {LLM_ROLES.map((role) => {
+        const chain = overview.roles[role]
+        const slots = Math.min(MAX_ROLE_CHAIN, chain.length + 1)
+        return (
+          <FormRow key={role} id={`llm-role-${role}`} label={t.model.role[role]} hint={t.model.roleHint[role]}>
+            <div className="flex flex-col gap-2">
+              {Array.from({ length: slots }, (_, position) => {
+                const taken = chain.filter((__, i) => i !== position)
+                const label = position === 0 ? t.model.primary : t.model.fallbackN(position)
+                return (
+                  <div key={position} className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-3">
+                    <span className="text-xs text-muted-foreground">{label}</span>
+                    <SelectField
+                      id={position === 0 ? `llm-role-${role}` : undefined}
+                      label={`${t.model.role[role]} ${label}`}
+                      value={chain[position] === undefined ? NONE : String(chain[position])}
+                      options={[
+                        { value: NONE, label: position === 0 ? t.model.follow[role] : t.model.noFallback },
+                        ...overview.connections
+                          .filter((c) => !taken.includes(c.id))
+                          .map((c) => ({ value: String(c.id), label: c.name }))
+                      ]}
+                      onChange={(v) => pick(role, position, v)}
+                      disabled={busy || overview.connections.length === 0}
+                      className="w-full"
+                    />
+                  </div>
+                )
+              })}
+            </div>
+          </FormRow>
+        )
+      })}
     </FormSection>
   )
 }
