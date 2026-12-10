@@ -103,6 +103,11 @@ function TargetList({ navigate }: { navigate: Navigate }) {
   const actions = useTargetActions(rows.reload)
   const running = rows.items.some((row) => row.scan !== null && isActive(row.scan.status))
   usePolling(rows.reload, running, POLL_MS)
+  const control = (work: () => Promise<unknown>) =>
+    actions.run(async () => {
+      await work()
+      await rows.reload()
+    })
 
   return (
     <>
@@ -152,6 +157,8 @@ function TargetList({ navigate }: { navigate: Navigate }) {
                   navigate({ page: 'targets', targetId: target.id })
                 })
               }
+              pause={(scanId) => control(() => server.call('scan.pause', { scanId }))}
+              resume={(scanId) => control(() => server.call('scan.resume', { scanId }))}
               remove={() => actions.remove(target.id)}
             />
           )}
@@ -167,6 +174,8 @@ function TargetRow({
   measure,
   open,
   start,
+  pause,
+  resume,
   remove
 }: {
   measure: RowMeasure
@@ -174,6 +183,8 @@ function TargetRow({
   scan: ScanSummary | null
   open: () => void
   start: () => void
+  pause: (scanId: number) => void
+  resume: (scanId: number) => void
   remove: () => void
 }) {
   const { t } = useI18n()
@@ -187,13 +198,7 @@ function TargetRow({
         {scan ? <SeverityCounts findings={scan.stats.findings} /> : <span className="text-muted-foreground">-</span>}
       </TableCell>
       <RowActions>
-        <IconAction
-          icon={Play}
-          tip={t.targets.scan}
-          label={t.targets.scanLabel(target.value)}
-          disabled={scan !== null && isActive(scan.status)}
-          onClick={start}
-        />
+        <ScanControl target={target} scan={scan} start={start} pause={pause} resume={resume} />
         <IconAction
           icon={Trash2}
           destructive
@@ -203,6 +208,44 @@ function TargetRow({
         />
       </RowActions>
     </LinkRow>
+  )
+}
+
+function ScanControl({
+  target,
+  scan,
+  start,
+  pause,
+  resume
+}: {
+  target: Target
+  scan: ScanSummary | null
+  start: () => void
+  pause: (scanId: number) => void
+  resume: (scanId: number) => void
+}) {
+  const { t } = useI18n()
+  if (scan === null || !isActive(scan.status)) {
+    return <IconAction icon={Play} tip={t.targets.scan} label={t.targets.scanLabel(target.value)} onClick={start} />
+  }
+  if (scan.status === 'running' && scan.pausedAt !== null) {
+    return (
+      <IconAction
+        icon={Play}
+        tip={t.scans.resume}
+        label={t.targets.resumeLabel(target.value)}
+        onClick={() => resume(scan.id)}
+      />
+    )
+  }
+  return (
+    <IconAction
+      icon={Pause}
+      tip={t.scans.pause}
+      label={t.targets.pauseLabel(target.value)}
+      disabled={scan.status !== 'running'}
+      onClick={() => pause(scan.id)}
+    />
   )
 }
 
