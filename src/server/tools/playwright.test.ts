@@ -96,10 +96,16 @@ describe('playwright', () => {
 
   test('opens the page with the cookies of the run and keeps the cookies it ends with', async () => {
     const jobs: BrowseJob[] = []
-    const jar = new Map([['sid', 'before']])
+    const jar = new Map([
+      ['sid', 'before'],
+      ['gone', 'x']
+    ])
     await playwright({ url: 'https://app.example.com/' }, guard(), fakePage(1, jobs), undefined, jar)
-    expect(jobs[0].cookies).toEqual([{ name: 'sid', value: 'before' }])
-    expect(jar.get('sid')).toBe('after')
+    expect(jobs[0].cookies).toEqual([
+      { name: 'sid', value: 'before' },
+      { name: 'gone', value: 'x' }
+    ])
+    expect([...jar]).toEqual([['sid', 'after']])
   })
 
   test('refuses an empty evaluate expression', async () => {

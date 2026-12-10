@@ -92,7 +92,7 @@ function storeCookies(jar: CookieJar, setCookies: string[]): void {
     const value = pair.slice(eq + 1).trim()
     const expired = attributes.some((attr) => {
       const [key = '', raw = ''] = attr.split('=').map((part) => part.trim())
-      if (key.toLowerCase() === 'max-age') return Number(raw) <= 0
+      if (key.toLowerCase() === 'max-age') return raw !== '' && Number(raw) <= 0
       if (key.toLowerCase() === 'expires') return Date.parse(raw) <= Date.now()
       return false
     })

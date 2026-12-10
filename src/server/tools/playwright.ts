@@ -78,6 +78,7 @@ export async function playwright(
       ticket,
       signal
     )
+    jar.clear()
     for (const cookie of result.cookies) jar.set(cookie.name, cookie.value)
     const blocked = [...result.blocked, ...proxy.refused.map((r) => `${r}: refused by the proxy`)]
     return { ...result, blocked, budgetExhausted }

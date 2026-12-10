@@ -187,7 +187,13 @@ export class Browser {
     let error: string | null = null
     let snapshot = toSnapshot(null)
     try {
-      for (const cookie of job.cookies) await ses.cookies.set({ url: job.url, ...cookie })
+      for (const cookie of job.cookies) {
+        try {
+          await ses.cookies.set({ url: job.url, path: '/', ...cookie })
+        } catch (e) {
+          actionErrors.push(clip(`cookie ${cookie.name}: ${e instanceof Error ? e.message : String(e)}`))
+        }
+      }
       try {
         await run(contents.loadURL(job.url))
       } catch (e) {
@@ -224,7 +230,7 @@ export class Browser {
       }
       snapshot.finalUrl ||= clip(contents.isDestroyed() ? job.url : contents.getURL(), 2000)
       if (!win.isDestroyed()) win.destroy()
-      cookies = (await ses.cookies.get({ url: job.url }).catch(() => [])).map(({ name, value }) => ({ name, value }))
+      cookies = (await ses.cookies.get({}).catch(() => [])).map(({ name, value }) => ({ name, value }))
       await this.release(ses)
     }
     return {
