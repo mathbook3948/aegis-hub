@@ -60,6 +60,12 @@ export interface MessageParams {
   'guard.value_too_long': Record<string, never>
   'tool.browser_unavailable': Record<string, never>
   'tool.bad_pattern': { max: number }
+  'tool.bad_filter': { max: number }
+  'tool.not_json': Record<string, never>
+  'tool.jq_failed': { detail: string }
+  'tool.jq_timeout': { seconds: number }
+  'tool.data_too_long': { max: number }
+  'tool.whois_no_domain': { host: string }
   'scan.bad_message': { max: number }
   'scan.message_not_running': Record<string, never>
   'scan.message_no_check': Record<string, never>
