@@ -139,6 +139,8 @@ test('planner and checker can use different connections', async ({ page }) => {
   await pick(page, 'Checker First choice', 'small')
   await pick(page, 'Checker Fallback 1', 'big')
   await sheet(page).getByRole('button', { name: 'Cancel' }).click()
+  await expect(sheet(page)).toHaveCount(0)
+  await expect(page.getByRole('row', { name: 'Edit big' }).getByText('Checker', { exact: true })).toBeVisible()
   await expect(page.getByRole('row', { name: 'Edit small' }).getByText('Checker', { exact: true })).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Set roles' }).click()

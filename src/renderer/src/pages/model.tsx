@@ -206,8 +206,9 @@ export function ModelSettings() {
 function RolesDialog({ overview, onSaved }: { overview: LlmOverview; onSaved: (next: LlmOverview) => void }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
       <DialogTrigger asChild>
         <Button variant="outline" disabled={overview.connections.length === 0}>
           <Users />
@@ -221,6 +222,8 @@ function RolesDialog({ overview, onSaved }: { overview: LlmOverview; onSaved: (n
         </DialogHeader>
         <RolesForm
           overview={overview}
+          busy={busy}
+          onBusy={setBusy}
           onCancel={() => setOpen(false)}
           onSaved={(next) => {
             onSaved(next)
@@ -234,28 +237,31 @@ function RolesDialog({ overview, onSaved }: { overview: LlmOverview; onSaved: (n
 
 function RolesForm({
   overview,
+  busy,
+  onBusy,
   onCancel,
   onSaved
 }: {
   overview: LlmOverview
+  busy: boolean
+  onBusy: (busy: boolean) => void
   onCancel: () => void
   onSaved: (next: LlmOverview) => void
 }) {
   const { t } = useI18n()
   const NONE = 'none'
   const [roles, setRoles] = useState<LlmRoles>(overview.roles)
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const pick = (role: LlmRole, position: number, value: string) =>
     setRoles((prev) => ({ ...prev, [role]: placeInChain(prev[role], position, value === NONE ? null : Number(value)) }))
   const save = () => {
-    setBusy(true)
+    onBusy(true)
     setError(null)
     server
       .call('llm.setRoles', roles)
       .then(onSaved)
       .catch(setError)
-      .finally(() => setBusy(false))
+      .finally(() => onBusy(false))
   }
 
   return (
@@ -298,7 +304,7 @@ function RolesForm({
       <div className="flex flex-col gap-3 border-t bg-muted/30 px-6 py-4">
         <ErrorText error={error} />
         <div className="flex items-center justify-end gap-2">
-          <Button variant="ghost" onClick={onCancel}>
+          <Button variant="ghost" disabled={busy} onClick={onCancel}>
             {t.model.cancel}
           </Button>
           <Button disabled={busy} onClick={save}>
