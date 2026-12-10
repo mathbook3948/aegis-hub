@@ -10,6 +10,7 @@
 
 - 에이전트에게 셸 실행 도구를 주지 않는다.
 - 대상에 닿는 도구는 curl, nmap, sslscan, playwright, nc 다섯 가지다.
+- URL 대상은 그 주소의 포트 하나만 범위라 nmap을 호스트 대상에만 준다.
 - dig와 whois는 대상이 아니라 공개 DNS와 RDAP 서비스에 묻는 도구이고, 등록한 호스트 이름만 조회한다.
 - 도구 묶음은 Artex 작업 컨테이너의 기본 명령(nmap, curl, wget, dig, nc, telnet, whois, ripgrep, jq, Playwright)에 맞추되, 같은 일을 하는 도구가 이미 있으면 따로 만들지 않는다.
 - 도구 이름은 리눅스 명령어를 따르지만, 실제 명령을 실행하지 않고 허용한 인자만 받는 TypeScript 구현이다.
@@ -32,7 +33,7 @@
 - report_finding은 영향받는 엔드포인트 URL을 urls로 받아, target 호스트의 주소만 쿼리를 뺀 형태로 finding payload에 남긴다.
 - 웹 경로 자산은 이 urls와 주소가 같은 finding을 연결된 취약점으로 센다.
 - nmap은 등록한 호스트에 TCP 연결만 시도하고, 한 번에 포트 100개까지 받으며, 포트 하나가 요청 하나로 계산된다.
-- nmap과 sslscan은 URL 대상에서 그 주소의 포트만 받고, 포트를 주지 않으면 그 포트를 검사한다.
+- sslscan은 URL 대상에서 그 주소의 포트만 받고, 포트를 주지 않으면 그 포트를 검사한다.
 - nmap은 호스트 인자를 받지 않고 항상 등록한 호스트를 검사한다.
 - sslscan은 등록한 호스트의 포트 하나에 TLS 연결을 맺어 인증서, 협상한 암호, TLS 1.0부터 1.3까지의 지원 여부를 알려 준다.
 - sslscan의 연결 하나도 요청 하나로 계산된다.
