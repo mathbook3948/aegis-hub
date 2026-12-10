@@ -22,7 +22,8 @@ export function useAgents(scanId: number, active: boolean) {
     return { at, agents: active ? await server.call('scan.activity', { scanId }) : [] }
   }, [scanId, active])
   const query = useQuery(load, 'scan.updated')
-  const pushed = useServerEvent('scan.activity')
+  const mine = useCallback((event: { scanId: number }) => event.scanId === scanId, [scanId])
+  const pushed = useServerEvent('scan.activity', mine)
   usePolling(query.reload, active, POLL_MS)
   if (!active) return []
   const fresh = pushed !== null && pushed.scanId === scanId && pushed.at >= (query.data?.at ?? 0)

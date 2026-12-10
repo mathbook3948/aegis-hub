@@ -344,8 +344,11 @@ export class ScanRunner {
           !met &&
           plannerRounds < MAX_PLANNER_ROUNDS
         if (failures >= MAX_PLANNER_FAILURES || plannerRounds >= MAX_PLANNER_ROUNDS || met) this.planned.delete(scanId)
-        if (ready) this.plannerReady.add(scanId)
-        else this.plannerReady.delete(scanId)
+        if (ready !== this.plannerReady.has(scanId)) {
+          if (ready) this.plannerReady.add(scanId)
+          else this.plannerReady.delete(scanId)
+          this.options.onActivity?.(scanId, this.agents(scanId))
+        }
         const idle = active.size === 0 && this.store.openIntents(scanId).length === 0
         const heartbeat = active.size > 0 && Date.now() - lastRoundAt >= heartbeatMs
         const asked = this.store.ownerMessages(scanId, goalId).some((m) => m.deliveredAt === null)
@@ -432,6 +435,7 @@ export class ScanRunner {
       controller.abort(toAppMessage(error))
     }
     this.closing.add(scanId)
+    this.options.onActivity?.(scanId, this.agents(scanId))
     await Promise.allSettled([...active, ...(planning ? [planning] : [])])
     try {
       const stopped = controller.signal.aborted

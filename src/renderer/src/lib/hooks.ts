@@ -2,9 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { type EventName, MAX_PAGE_SIZE, PAGE_SIZE, type Page, type PageParams, type ServerEvents } from '@shared/api'
 import { server } from './server'
 
-export function useServerEvent<E extends EventName>(event: E): ServerEvents[E] | null {
+export function useServerEvent<E extends EventName>(
+  event: E,
+  accept?: (payload: ServerEvents[E]) => boolean
+): ServerEvents[E] | null {
   const [value, setValue] = useState<ServerEvents[E] | null>(null)
-  useEffect(() => server.on(event, setValue), [event])
+  useEffect(
+    () => server.on(event, (payload) => (accept && !accept(payload) ? undefined : setValue(payload))),
+    [event, accept]
+  )
   return value
 }
 
