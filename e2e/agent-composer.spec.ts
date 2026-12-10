@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { expect, launchApp, test } from './fixture.ts'
+import { expect, launchApp, readServerPid, test } from './fixture.ts'
 
 function seedRunning(file: string) {
   const db = new DatabaseSync(file)
@@ -41,7 +41,7 @@ test('a running check turns the send button into a stop button while the input i
     const app = await launchApp(profile)
     try {
       const page = await app.firstWindow()
-      await expect(page.locator('[data-server-state="online"]')).toBeVisible({ timeout: 20_000 })
+      await readServerPid(page)
       seedRunning(join(profile, 'aegis.db'))
       await page.locator('[data-sidebar="menu-button"]', { hasText: 'Targets' }).click()
       await page.getByRole('row', { name: 'Open app.example.com' }).click()
