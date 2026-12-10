@@ -9,7 +9,7 @@
 ## 내용
 
 - Findings 화면은 모든 대상의 finding을 심각도 순으로 모아 보여 준다.
-- finding의 근거는 그 finding을 proves로 가리키는 fact의 내용이다.
+- finding의 증거는 record_finding이 함께 만든 fact의 내용이고, 그 밖에 proves로 가리키는 fact는 근거로 노드 상세에 나온다.
 - 사용자가 정하는 finding 상태는 open, in_progress, fixed, accepted, false_positive 다섯 가지이고 `finding_triage` 테이블에 둔다.
 - open과 in_progress는 미해결로 센다.
 - false_positive로 바꾸면 그래프의 finding 노드를 dismissed로, 다른 상태로 바꾸면 confirmed로 맞춘다.
@@ -20,7 +20,7 @@
 - 스캔 전체를 정리한 보고서는 두지 않으며, 결과 공유는 finding 내보내기로 한다.
 - Markdown 내보내기의 한 줄 필드는 공백을 합치고 Markdown 기호를 escape하며, finding의 설명과 근거는 코드 블록에 넣는다.
 - CSV는 Excel이 UTF-8로 읽도록 BOM을 붙이고, `=`, `+`, `-`, `@`, 탭, CR로 시작하는 칸은 앞에 작은따옴표를 붙여 수식으로 실행되지 않게 한다.
-- finding이 기록되면 같은 그래프에 그 finding을 재현하는 확인 intent를 바로 만들고, finding에서 spawns로 잇는다.
+- finding이 기록되면 같은 그래프에 그 finding을 재현하는 확인 intent를 바로 만들고, finding에서 derived_from으로 잇는다.
 - 확인 intent는 payload의 verifies에 finding id를 두고, 재현 확인 역할의 모델로 돈다.
 - 확인 worker는 record_finding 대신 record_verification만 쓸 수 있고, 재현 여부와 재현 단계, 근거 요청과 응답을 intent의 verdict에 남긴다.
 - 확인 intent는 지시를 먼저 두고, 원래 근거는 recorded-data 구획 안에 데이터로만 넣는다.

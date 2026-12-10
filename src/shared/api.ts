@@ -96,7 +96,7 @@ export interface CurlResult {
 
 export type ScanStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 export type NodeKind = 'goal' | 'intent' | 'fact' | 'finding'
-export type EdgeRel = 'spawns' | 'yields' | 'proves'
+export type EdgeRel = 'spawns' | 'derived_from' | 'yields' | 'proves'
 export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info'
 
 export interface Scan {

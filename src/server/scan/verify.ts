@@ -31,7 +31,7 @@ export function addVerifyIntent(store: ScanStore, scanId: number, finding: Findi
     detail: verifyDetail(finding),
     payload: { verifies: finding.id, priority: 'high', label: message('scan.verify_intent', { title: finding.title }) }
   })
-  store.link(finding.id, 'spawns', id)
+  store.link(finding.id, 'derived_from', id)
   return id
 }
 

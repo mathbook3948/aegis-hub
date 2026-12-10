@@ -37,11 +37,12 @@ export const KIND_COLOR: Record<NodeKind, string> = {
 
 const REL_COLOR: Record<EdgeRel, string> = {
   spawns: '#8b5cf6',
+  derived_from: '#f59e0b',
   yields: '#14b8a6',
   proves: '#e11d48'
 }
 
-const RELS: EdgeRel[] = ['spawns', 'yields', 'proves']
+const RELS: EdgeRel[] = ['spawns', 'derived_from', 'yields', 'proves']
 const KINDS: NodeKind[] = ['goal', 'intent', 'fact', 'finding']
 
 interface CardData extends Record<string, unknown> {
@@ -89,7 +90,7 @@ export function ScanGraph({
       id: `${e.srcId}-${e.rel}-${e.dstId}`,
       source: String(e.srcId),
       target: String(e.dstId),
-      type: 'smoothstep',
+      type: 'default',
       animated: running.has(e.dstId),
       style: { stroke: REL_COLOR[e.rel], strokeWidth: 1.5 },
       markerEnd: { type: MarkerType.ArrowClosed, color: REL_COLOR[e.rel] }

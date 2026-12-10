@@ -38,7 +38,12 @@ const MAX_TURNS = 8
 const addIntentParams = Type.Object({
   title: Type.String({ description: 'One line naming the follow-up check.' }),
   detail: Type.String({ description: 'What to test and why, as a short checklist for a worker.' }),
-  from: Type.Optional(Type.Integer({ description: 'Id of the intent whose facts led to this check.' })),
+  basedOn: Type.Optional(
+    Type.Array(Type.Integer(), {
+      description:
+        'Ids of the facts and findings this check is derived from. Pass every fact that led to it, several when facts combine. Leave empty only for a new direction that no fact points at.'
+    })
+  ),
   checklist: Type.Optional(
     Type.String({ description: 'Id of a menu item to run. Its steps are added after your detail.' })
   ),
@@ -67,9 +72,12 @@ export function plannerPrompt(
     `You plan a security test of ${host}, a host its owner registered and asked you to test.`,
     'The goal is to find the vulnerabilities of this host. All checks of the host share one graph that grows across runs.',
     'The test starts with one recon check. You are called again whenever checks finish, and every few minutes while checks run, and you get what changed since your last round first.',
-    maxNewIntents > 0
-      ? `Add up to ${maxNewIntents} checks with add_intent. Base each one on facts from earlier checks or on a menu item that fits what recon found.`
-      : 'The check budget of this run is used up. Do not add checks.',
+    ...(maxNewIntents > 0
+      ? [
+          `Add up to ${maxNewIntents} checks with add_intent. Base each one on facts from earlier checks or on a menu item that fits what recon found.`,
+          'Pass the ids of the facts and findings a check comes from as basedOn. When several facts together point at one check, pass all of them.'
+        ]
+      : ['The check budget of this run is used up. Do not add checks.']),
     'Every finding gets a verification check that reproduces it. You do not need to add those.',
     'To run a menu item, pass its id as checklist and say in detail what the facts point at. Skip items that do not apply to this host, such as the LLM item when no LLM feature was found.',
     'Do not repeat a check that already exists or is running. Every check must stay read-only and on this host.',
@@ -133,7 +141,6 @@ export function describeScan(store: ScanStore, scanId: number, seen?: ReadonlySe
 export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
   const added: number[] = []
   const existing = run.store.nodesOf(run.scanId, 'intent')
-  const intents = new Set(existing.map((n) => n.id))
   const menu = plannerMenu()
   const usedChecklists = new Set(existing.map((n) => n.payload.checklist).filter((id) => typeof id === 'string'))
   const addIntent: AgentTool<typeof addIntentParams> = {
@@ -147,18 +154,19 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
       const item = params.checklist === undefined ? null : menu.find((c) => c.id === params.checklist)
       if (item === undefined) throw new AppError(message('planner.unknown_checklist', { id: params.checklist ?? '' }))
       if (item && usedChecklists.has(item.id)) throw new AppError(message('planner.checklist_used', { id: item.id }))
+      const parents = run.store.evidence(run.scanId, params.basedOn ?? [])
       const id = run.store.addNode(run.scanId, {
         kind: 'intent',
         state: 'open',
         title: params.title,
         detail: item ? `${params.detail}\n\n${item.body}` : params.detail,
         payload: {
-          plannedFrom: params.from ?? null,
           priority: params.priority ?? 'normal',
           ...(item ? { checklist: item.id } : {})
         }
       })
-      run.store.link(params.from !== undefined && intents.has(params.from) ? params.from : run.goalId, 'spawns', id)
+      if (parents.length === 0) run.store.link(run.goalId, 'spawns', id)
+      for (const parent of parents) run.store.link(parent.id, 'derived_from', id)
       if (item) usedChecklists.add(item.id)
       added.push(id)
       run.onAdd?.()

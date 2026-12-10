@@ -58,7 +58,13 @@ const findingParams = Type.Object({
   ]),
   category: Type.String({ description: 'OWASP Top 10 or OWASP LLM Top 10 id, for example A05 or LLM01.' }),
   evidence: Type.String({ description: 'The request and the part of the response that proves it.' }),
-  detail: Type.String({ description: 'Impact and how to fix it.' })
+  detail: Type.String({ description: 'Impact and how to fix it.' }),
+  basedOn: Type.Optional(
+    Type.Array(Type.Integer(), {
+      description:
+        'Ids of the facts that support this finding, such as facts you recorded with add_fact or facts this check is based on. Pass every one that the finding rests on.'
+    })
+  )
 })
 
 const verificationParams = Type.Object({
@@ -262,6 +268,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     description: 'Record a vulnerability that the evidence shows. Only record what a response actually proves.',
     parameters: findingParams,
     execute: async (_id, params) => {
+      const support = ctx.store.evidence(ctx.scanId, params.basedOn ?? [], true)
       const factId = ctx.store.addNode(ctx.scanId, {
         kind: 'fact',
         state: 'confirmed',
@@ -277,6 +284,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         payload: { severity: params.severity, category: params.category }
       })
       ctx.store.link(factId, 'proves', findingId)
+      for (const fact of support) ctx.store.link(fact.id, 'proves', findingId)
       addVerifyIntent(ctx.store, ctx.scanId, {
         id: findingId,
         title: params.title,

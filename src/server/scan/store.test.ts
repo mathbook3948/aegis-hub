@@ -93,3 +93,19 @@ test('a chat keeps the order entries were written in when they share a milliseco
   }
   expect(store.chat(scan, node).items.map((e) => e.kind)).toEqual(['agent', 'owner', 'tool', 'agent'])
 })
+
+test('cited evidence must be a fact or finding of the same graph', () => {
+  const db = openDatabase(':memory:')
+  dbs.push(db)
+  const store = new ScanStore(db)
+  const scan = store.ensureScan(createTarget(db, { kind: 'host', value: 'a.example.com', ownerConfirmed: true }).id).id
+  const other = store.ensureScan(createTarget(db, { kind: 'host', value: 'b.example.com', ownerConfirmed: true }).id).id
+  const intent = store.addNode(scan, { kind: 'intent', state: 'open', title: 'i', detail: '' })
+  const fact = store.addNode(scan, { kind: 'fact', state: 'confirmed', title: 'f', detail: '' })
+  const finding = store.addNode(scan, { kind: 'finding', state: 'confirmed', title: 'x', detail: '' })
+  const elsewhere = store.addNode(other, { kind: 'fact', state: 'confirmed', title: 'g', detail: '' })
+  expect(store.evidence(scan, [fact, finding, fact]).map((n) => n.id)).toEqual([fact, finding])
+  expect(() => store.evidence(scan, [intent])).toThrow(`Node ${intent} is not a fact or finding of this graph.`)
+  expect(() => store.evidence(scan, [elsewhere])).toThrow()
+  expect(() => store.evidence(scan, [finding], true)).toThrow(`Node ${finding} is not a fact of this graph.`)
+})
