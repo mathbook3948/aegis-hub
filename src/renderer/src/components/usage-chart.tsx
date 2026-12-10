@@ -1,5 +1,5 @@
 import type { UsageDay } from '@shared/api'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useI18n } from '@renderer/i18n'
 import { cn } from '@renderer/lib/utils'
 
@@ -26,11 +26,8 @@ function niceMax(value: number): number {
 }
 
 function useWidth() {
-  const ref = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
-  useEffect(() => {
-    const node = ref.current
-    if (!node) return
+  const ref = useCallback((node: HTMLDivElement) => {
     const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)))
     observer.observe(node)
     return () => observer.disconnect()

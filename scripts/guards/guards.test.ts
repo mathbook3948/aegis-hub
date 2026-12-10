@@ -4,6 +4,7 @@ import { forbiddenCharsIn } from './forbidden-chars.ts'
 import { channelsIn } from './ipc-surface.ts'
 import { networkAccessIn } from './network-access.ts'
 import { violationsIn } from './process-boundaries.ts'
+import { effectUsesIn, effectViolations } from './react-effects.ts'
 import { strayEntries } from './root-entries.ts'
 
 const DOC = [
@@ -78,4 +79,41 @@ test('network-access: allows network code only in server tools and tests', () =>
   expect(networkAccessIn('src/server/x.ts', "import type { Server } from 'node:http'\n")).toEqual([])
   expect(networkAccessIn('src/main/a.ts', "globalThis.fetch(u)\nconst h = require('node:http')\n").length).toBe(2)
   expect(networkAccessIn('src/main/b.ts', "import { app, net } from 'electron'\nnew WebSocket(u)\n").length).toBe(2)
+})
+
+test('react-effects: names the top-level function that calls each effect hook', () => {
+  const code = [
+    "import { useEffect as run, useLayoutEffect } from 'react'",
+    'export function useA() {',
+    '  useEffect(() => {})',
+    '  React.useLayoutEffect(() => {})',
+    '}',
+    'const B = () => {',
+    '  useInsertionEffect(() => {})',
+    '}'
+  ].join('\n')
+  const { uses, aliases } = effectUsesIn('src/renderer/a.ts', code)
+  expect(uses.map((u) => `${u.owner} ${u.hook} ${u.line}`)).toEqual([
+    'useA useEffect 3',
+    'useA useLayoutEffect 4',
+    'B useInsertionEffect 7'
+  ])
+  expect(aliases).toEqual([1])
+})
+
+test('react-effects: allows one listed effect per function and rejects the rest', () => {
+  const use = (owner: string, line: number) => ({ file: 'src/renderer/a.ts', owner, hook: 'useEffect' as const, line })
+  const listed = ['src/renderer/a.ts useA useEffect load reads from the server']
+  expect(effectViolations([use('useA', 3)], listed)).toEqual([])
+  expect(effectViolations([use('useA', 3), use('useA', 4)], listed)).toEqual([
+    'src/renderer/a.ts:4: useA may call useEffect only once'
+  ])
+  expect(effectViolations([use('useB', 3)], listed).length).toBe(2)
+  expect(effectViolations([], ['src/renderer/a.ts useA useEffect load']).length).toBe(1)
+  expect(effectViolations([], listed)).toEqual([
+    'guards/react-effects.txt: src/renderer/a.ts useA useEffect no longer exists'
+  ])
+  expect(effectViolations([], ['src/renderer/a.ts useA useEffect guess because']).length).toBe(1)
+  expect(effectViolations([], ['src/renderer/a.ts useA useEffect layout scroll']).length).toBe(1)
+  expect(effectViolations([], ['src/renderer/a.ts useA useEffect vendored shadcn']).length).toBe(1)
 })

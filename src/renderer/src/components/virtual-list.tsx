@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react'
+import { type CSSProperties, type ReactNode, type Ref, useCallback, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { LoaderCircle } from 'lucide-react'
 import { ErrorText } from '@renderer/components/page'
@@ -31,15 +31,23 @@ function useVirtualRows<T>(list: CursorList<T>, estimate: number, getKey: (item:
     }
   })
   const rows = virtualizer.getVirtualItems()
-  const last = rows.at(-1)?.index ?? -1
-  const { hasMore, loadMore, items, loading, page } = list
-  useEffect(() => {
-    if (hasMore && !loading && page !== null && last >= items.length - NEAR_END) loadMore()
-  }, [hasMore, loadMore, last, items.length, loading, page])
+  const { loadMore } = list
+  const nearEnd = useCallback(
+    (sentinel: HTMLElement | null) => {
+      if (!sentinel) return
+      const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && loadMore(), {
+        root: sentinel.closest('[data-slot="scroll-area-viewport"]'),
+        rootMargin: `0px 0px ${NEAR_END * estimate}px 0px`
+      })
+      observer.observe(sentinel)
+      return () => observer.disconnect()
+    },
+    [loadMore, estimate]
+  )
   const top = rows[0]?.start ?? 0
   const bottom = Math.max(0, virtualizer.getTotalSize() - (rows.at(-1)?.end ?? 0))
   const measure = (index: number): RowMeasure => ({ ref: virtualizer.measureElement, 'data-index': index })
-  return { viewport, rows, top, bottom, measure }
+  return { viewport, rows, top, bottom, measure, nearEnd }
 }
 
 export function VirtualTable<T>({
@@ -66,7 +74,7 @@ export function VirtualTable<T>({
   className?: string
 }) {
   const { t } = useI18n()
-  const { viewport, rows, top, bottom, measure } = useVirtualRows(list, estimate, getKey)
+  const { viewport, rows, top, bottom, measure, nearEnd } = useVirtualRows(list, estimate, getKey)
   return (
     <>
       <ErrorText error={list.error} />
@@ -96,7 +104,7 @@ export function VirtualTable<T>({
                 })}
                 {bottom > 0 && <tr aria-hidden style={{ height: bottom }} />}
                 {list.hasMore && (
-                  <TableRow className="hover:bg-transparent">
+                  <TableRow key={list.items.length} ref={nearEnd} className="hover:bg-transparent">
                     <TableCell colSpan={colSpan} className="h-10 text-center text-muted-foreground text-xs">
                       <LoadingMore label={t.common.loadingMore} />
                     </TableCell>
@@ -131,7 +139,7 @@ export function VirtualList<T>({
   className?: string
 }) {
   const { t } = useI18n()
-  const { viewport, rows, top, bottom, measure } = useVirtualRows(list, estimate, getKey, gap)
+  const { viewport, rows, top, bottom, measure, nearEnd } = useVirtualRows(list, estimate, getKey, gap)
   return (
     <>
       <ErrorText error={list.error} />
@@ -150,16 +158,18 @@ export function VirtualList<T>({
               return value === undefined ? null : renderItem(value, measure(virtual.index))
             })}
           </ol>
-          {list.hasMore && <LoadingMore label={t.common.loadingMore} className="py-2" />}
+          {list.hasMore && (
+            <LoadingMore key={list.items.length} ref={nearEnd} label={t.common.loadingMore} className="py-2" />
+          )}
         </ScrollArea>
       )}
     </>
   )
 }
 
-function LoadingMore({ label, className }: { label: string; className?: string }) {
+function LoadingMore({ label, className, ref }: { label: string; className?: string; ref?: Ref<HTMLSpanElement> }) {
   return (
-    <span className={cn('flex items-center justify-center gap-2 text-muted-foreground text-xs', className)}>
+    <span ref={ref} className={cn('flex items-center justify-center gap-2 text-muted-foreground text-xs', className)}>
       <LoaderCircle className="size-3.5 animate-spin" />
       {label}
     </span>

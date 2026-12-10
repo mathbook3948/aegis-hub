@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { codesEn } from '@shared/i18n/codes-en'
 import { codesKo } from '@shared/i18n/codes-ko'
 import { en, type Messages } from '@shared/i18n/en'
@@ -26,16 +26,19 @@ interface I18n {
 
 const I18nContext = createContext<I18n | null>(null)
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState(() => initialLocale(localStorage.getItem(STORAGE_KEY), navigator.language))
+export function startLocale(): Locale {
+  const locale = initialLocale(localStorage.getItem(STORAGE_KEY), navigator.language)
+  document.documentElement.lang = locale
+  return locale
+}
 
-  useEffect(() => {
-    document.documentElement.lang = locale
-  }, [locale])
+export function I18nProvider({ initial, children }: { initial: Locale; children: ReactNode }) {
+  const [locale, setLocaleState] = useState(initial)
 
   const value = useMemo(() => {
     const setLocale = (next: Locale) => {
       localStorage.setItem(STORAGE_KEY, next)
+      document.documentElement.lang = next
       setLocaleState(next)
     }
     return {
