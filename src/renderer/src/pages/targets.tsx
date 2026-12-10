@@ -1,25 +1,32 @@
 import { type ReactNode, useCallback, useState } from 'react'
-import { ArrowLeft, Play, Plus, Search, Trash2, Wifi } from 'lucide-react'
-import type { Target, TargetKind } from '@shared/api'
+import { ArrowLeft, Download, Pause, Play, Plus, Search, Square, Trash2, Wifi } from 'lucide-react'
+import type { ScanSummary, Target, TargetKind } from '@shared/api'
 import { message } from '@shared/i18n/messages'
+import { AgentsTable, useAgents } from '@renderer/components/agent-activity'
+import { NodeSheet } from '@renderer/components/node-sheet'
 import {
   EmptyRow,
   ErrorText,
+  FindingStatus,
   FormRow,
   FormSection,
+  GoalBadge,
+  NotStartedBadge,
+  IconAction,
+  isActive,
   LinkRow,
   PageHeader,
   Panel,
-  IconAction,
   RowActions,
-  ScanProgress,
-  ScanStatusBadge,
   SelectField,
   SeverityBadge,
   SeverityCounts,
   type Tone,
   ToneBadge
 } from '@renderer/components/page'
+import { ScanGraph } from '@renderer/components/scan-graph'
+import { ChecksTable, ReportView, ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
+import { downloadReport, NodeTable, RunsTable, WorkStats } from '@renderer/components/target-work'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
@@ -36,10 +43,11 @@ import { Input } from '@renderer/components/ui/input'
 import { Label } from '@renderer/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import { Textarea } from '@renderer/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
 import { useI18n } from '@renderer/i18n'
-import { isOpen, loadTargets } from '@renderer/lib/data'
-import { useQuery } from '@renderer/lib/hooks'
+import { isOpen, loadTargets, loadWork } from '@renderer/lib/data'
+import { usePolling, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
 import { forgetTargetTest, type TestState, testTarget, useTargetTest } from '@renderer/lib/target-tests'
@@ -51,11 +59,23 @@ const PLACEHOLDER: Record<TargetKind, string> = {
 
 const KINDS: TargetKind[] = ['url', 'host']
 
-export function Targets({ targetId, navigate }: { targetId: number | null; navigate: Navigate }) {
-  return targetId === null ? <TargetList navigate={navigate} /> : <TargetView targetId={targetId} navigate={navigate} />
+export function Targets({
+  targetId,
+  nodeId,
+  navigate
+}: {
+  targetId: number | null
+  nodeId: number | null
+  navigate: Navigate
+}) {
+  return targetId === null ? (
+    <TargetList navigate={navigate} />
+  ) : (
+    <TargetView targetId={targetId} nodeId={nodeId} navigate={navigate} />
+  )
 }
 
-function useTargetActions(navigate: Navigate, onRemoved: () => Promise<void> | void) {
+function useTargetActions(onRemoved: () => Promise<void> | void) {
   const [error, setError] = useState<unknown>(null)
   const run = async (work: () => Promise<unknown>) => {
     setError(null)
@@ -73,32 +93,29 @@ function useTargetActions(navigate: Navigate, onRemoved: () => Promise<void> | v
         forgetTargetTest(id)
         await onRemoved()
       }),
-    scan: (id: number) =>
-      run(async () => {
-        const started = await server.call('scan.start', { targetId: id })
-        navigate({ page: 'scans', scanId: started.id })
-      })
+    run
   }
 }
 
 function TargetList({ navigate }: { navigate: Navigate }) {
-  const { t } = useI18n()
-  const targets = useQuery(loadTargets)
+  const { t, locale } = useI18n()
+  const work = useQuery(loadWork, 'scan.updated')
   const [query, setQuery] = useState('')
-  const actions = useTargetActions(navigate, targets.reload)
-
-  const all = targets.data ?? []
+  const actions = useTargetActions(work.reload)
+  const all = work.data ?? []
+  const running = all.some((row) => row.scan !== null && isActive(row.scan.status))
+  usePolling(work.reload, running, POLL_MS)
   const needle = query.trim().toLowerCase()
-  const visible = needle ? all.filter((target) => target.value.toLowerCase().includes(needle)) : all
+  const visible = needle ? all.filter(({ target }) => target.value.toLowerCase().includes(needle)) : all
 
   return (
     <>
       <PageHeader
         title={t.nav.targets}
         description={t.targets.description}
-        actions={<AddTarget onAdded={targets.reload} />}
+        actions={<AddTarget onAdded={work.reload} />}
       />
-      <ErrorText error={actions.error ?? targets.error} />
+      <ErrorText error={actions.error ?? work.error} />
       <Panel>
         <div className="flex items-center gap-3 border-b p-3">
           <div className="relative w-72">
@@ -116,9 +133,9 @@ function TargetList({ navigate }: { navigate: Navigate }) {
           <TableHeader>
             <TableRow>
               <TableHead className="w-full pl-4">{t.targets.target}</TableHead>
-              <TableHead>{t.targets.kind}</TableHead>
-              <TableHead className="hidden xl:table-cell">{t.targets.limits}</TableHead>
-              <TableHead className="hidden lg:table-cell">{t.targets.added}</TableHead>
+              <TableHead>{t.targets.statusColumn}</TableHead>
+              <TableHead className="hidden lg:table-cell">{t.targets.findingsColumn}</TableHead>
+              <TableHead className="hidden 2xl:table-cell">{t.targets.limits}</TableHead>
               <TableHead>{t.targets.lastTest}</TableHead>
               <TableHead className="pr-4 text-right">{t.common.actions}</TableHead>
             </TableRow>
@@ -127,12 +144,18 @@ function TargetList({ navigate }: { navigate: Navigate }) {
             {visible.length === 0 ? (
               <EmptyRow colSpan={6} text={all.length === 0 ? t.targets.empty : t.targets.noMatch} />
             ) : (
-              visible.map((target) => (
+              visible.map(({ target, scan }) => (
                 <TargetRow
                   key={target.id}
                   target={target}
+                  scan={scan}
                   open={() => navigate({ page: 'targets', targetId: target.id })}
-                  scan={() => actions.scan(target.id)}
+                  start={() =>
+                    actions.run(async () => {
+                      await server.call('scan.start', { targetId: target.id, locale })
+                      navigate({ page: 'targets', targetId: target.id })
+                    })
+                  }
                   remove={() => actions.remove(target.id)}
                 />
               ))
@@ -146,30 +169,30 @@ function TargetList({ navigate }: { navigate: Navigate }) {
 
 function TargetRow({
   target,
-  open,
   scan,
+  open,
+  start,
   remove
 }: {
   target: Target
+  scan: ScanSummary | null
   open: () => void
-  scan: () => void
+  start: () => void
   remove: () => void
 }) {
-  const { t, time } = useI18n()
+  const { t } = useI18n()
   const test = useTargetTest(target.id)
   return (
     <LinkRow open={open} label={t.targets.openLabel(target.value)}>
       <TableCell className="max-w-0 truncate pl-4 font-medium" title={target.value}>
         {target.value}
       </TableCell>
-      <TableCell>
-        <Badge variant="outline">{t.targetKind[target.kind]}</Badge>
+      <TableCell>{scan ? <GoalBadge scan={scan} /> : <NotStartedBadge />}</TableCell>
+      <TableCell className="hidden lg:table-cell">
+        {scan ? <SeverityCounts findings={scan.stats.findings} /> : <span className="text-muted-foreground">-</span>}
       </TableCell>
-      <TableCell className="hidden text-xs text-muted-foreground tabular-nums xl:table-cell">
+      <TableCell className="hidden text-xs text-muted-foreground tabular-nums 2xl:table-cell">
         {t.targets.limitValue(target.ratePerMin, target.maxRequestsPerScan)}
-      </TableCell>
-      <TableCell className="hidden text-xs text-muted-foreground tabular-nums lg:table-cell">
-        {time(target.createdAt)}
       </TableCell>
       <TableCell>
         <TestBadge state={test} />
@@ -186,7 +209,8 @@ function TargetRow({
           variant="default"
           tip={t.targets.scan}
           label={t.targets.scanLabel(target.value)}
-          onClick={scan}
+          disabled={scan !== null && isActive(scan.status)}
+          onClick={start}
         />
         <IconAction
           icon={Trash2}
@@ -240,20 +264,43 @@ function TestDetail({ state }: { state: TestState | undefined }) {
   )
 }
 
-function TargetView({ targetId, navigate }: { targetId: number; navigate: Navigate }) {
-  const { t, time, say } = useI18n()
+function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: number | null; navigate: Navigate }) {
+  const { t, time, say, locale } = useI18n()
   const targets = useQuery(loadTargets)
-  const loadScans = useCallback(() => server.call('scan.list', { targetId }), [targetId])
+  const loadSummary = useCallback(() => server.call('scan.ofTarget', { targetId }), [targetId])
+  const summary = useQuery(loadSummary, 'scan.updated')
+  const scanId = summary.data?.id ?? null
+  const loadDetail = useCallback(
+    () => (scanId === null ? Promise.resolve(null) : server.call('scan.get', { scanId })),
+    [scanId]
+  )
+  const detail = useQuery(loadDetail, 'scan.updated')
   const loadFindings = useCallback(() => server.call('finding.list', { targetId }), [targetId])
-  const scans = useQuery(loadScans, 'scan.updated')
   const findings = useQuery(loadFindings, 'scan.updated')
   const test = useTargetTest(targetId)
   const back = () => navigate({ page: 'targets', targetId: null })
-  const actions = useTargetActions(navigate, back)
+  const actions = useTargetActions(back)
+  const [error, setError] = useState<unknown>(null)
+  const [selected, setSelected] = useState<number | null>(nodeId)
+  const [view, setView] = useState<'graph' | 'list'>('graph')
+  const [tab, setTab] = useState<TargetTab>('graph')
   const target = targets.data?.find((item) => item.id === targetId)
   const open = (findings.data ?? []).filter(isOpen)
   const missing = targets.data !== null && target === undefined
-  const [tab, setTab] = useState<TargetTab>('overview')
+  const scan = summary.data
+  const active = scan !== null && scan !== undefined && isActive(scan.status)
+  usePolling(summary.reload, active, POLL_MS)
+  usePolling(detail.reload, active, POLL_MS)
+  const agents = useAgents(scanId ?? 0, active && scanId !== null)
+  const busyAgents = agents.filter((a) => a.phase !== 'idle').length
+  const work = detail.data
+  const call = (run: () => Promise<unknown>) => {
+    setError(null)
+    run()
+      .then(() => summary.reload())
+      .catch(setError)
+  }
+  const notStarted = <p className="p-6 text-center text-muted-foreground text-sm">{t.scans.notStarted}</p>
 
   return (
     <>
@@ -271,181 +318,240 @@ function TargetView({ targetId, navigate }: { targetId: number; navigate: Naviga
                 <Wifi />
                 {t.targets.test}
               </Button>
-              <Button onClick={() => actions.scan(target.id)}>
-                <Play />
-                {t.targets.scan}
-              </Button>
-              <Button
+              {scan &&
+                scanId !== null &&
+                scan.status === 'running' &&
+                (scan.pausedAt === null ? (
+                  <Button variant="outline" onClick={() => call(() => server.call('scan.pause', { scanId }))}>
+                    <Pause />
+                    {t.scans.pause}
+                  </Button>
+                ) : (
+                  <Button variant="outline" onClick={() => call(() => server.call('scan.resume', { scanId }))}>
+                    <Play />
+                    {t.scans.resume}
+                  </Button>
+                ))}
+              {active && scanId !== null ? (
+                <Button variant="outline" onClick={() => call(() => server.call('scan.cancel', { scanId }))}>
+                  <Square />
+                  {t.scans.cancelScan}
+                </Button>
+              ) : (
+                <Button onClick={() => call(() => server.call('scan.start', { targetId, locale }))}>
+                  <Play />
+                  {scanId === null ? t.targets.scan : t.targets.continue}
+                </Button>
+              )}
+              {scanId !== null && (
+                <Button variant="outline" onClick={() => downloadReport(scanId, locale).catch(setError)}>
+                  <Download />
+                  {t.scans.report}
+                </Button>
+              )}
+              <IconAction
+                icon={Trash2}
                 variant="ghost"
-                size="icon"
-                className="text-destructive"
+                destructive
+                tip={t.targets.remove}
+                label={t.targets.removeLabel(target.value)}
                 onClick={() => actions.remove(target.id)}
-                aria-label={t.targets.removeLabel(target.value)}
-              >
-                <Trash2 />
-              </Button>
+              />
             </>
           )
         }
       />
-      <ErrorText error={actions.error ?? targets.error ?? scans.error ?? findings.error} />
+      <ErrorText error={error ?? actions.error ?? targets.error ?? summary.error ?? detail.error ?? findings.error} />
       {target && (
-        <Tabs value={tab} onValueChange={(value) => setTab(value as TargetTab)} aria-label={t.targets.tabs}>
-          <TabsList>
-            <TabsTrigger value="overview">{t.targets.overview}</TabsTrigger>
-            <TabsTrigger value="assets">{t.targets.assetsTab}</TabsTrigger>
-            <TabsTrigger value="settings">{t.targets.settingsTab}</TabsTrigger>
-          </TabsList>
-          <TabsContent value="overview" className="mt-2">
-            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-              <Panel title={t.targets.overview}>
-                <dl className="grid gap-4 p-4 text-sm">
-                  <Field label={t.targets.kind}>
-                    <Badge variant="outline">{t.targetKind[target.kind]}</Badge>
-                  </Field>
-                  <Field label={t.targets.host}>
-                    <span className="font-mono">{target.host}</span>
-                  </Field>
-                  <Field label={t.targets.limits}>
-                    {t.targets.limitValue(target.ratePerMin, target.maxRequestsPerScan)}
-                  </Field>
-                  <Field label={t.targets.writeMethods}>
-                    {target.allowWriteMethods ? t.targets.writeAllowed : t.targets.readOnly}
-                  </Field>
-                  <Field label={t.targets.excludedPaths}>
-                    {target.excludedPaths.length === 0 ? (
-                      <span className="text-muted-foreground">{t.targets.noExcluded}</span>
-                    ) : (
-                      <span className="flex flex-wrap gap-1">
-                        {target.excludedPaths.map((path) => (
-                          <Badge key={path} variant="outline" className="font-mono">
-                            {path}
-                          </Badge>
-                        ))}
-                      </span>
-                    )}
-                  </Field>
-                  <Field label={t.targets.note}>
-                    {target.note ? (
-                      <span className="whitespace-pre-wrap">{target.note}</span>
-                    ) : (
-                      <span className="text-muted-foreground">{t.targets.noNote}</span>
-                    )}
-                  </Field>
-                  <Field label={t.targets.ownerConfirmed}>{time(target.ownerConfirmedAt)}</Field>
-                  <Field label={t.targets.added}>{time(target.createdAt)}</Field>
-                  <Field label={t.targets.lastTest}>
-                    <TestDetail state={test} />
-                  </Field>
-                </dl>
+        <>
+          <WorkStats summary={scan ?? null} detail={work ?? null} />
+          <Tabs value={tab} onValueChange={(value) => setTab(value as TargetTab)} aria-label={t.scans.sections}>
+            <TabsList>
+              <TabsTrigger value="graph">{t.scans.graph}</TabsTrigger>
+              <TabsTrigger value="overview">{t.targets.overview}</TabsTrigger>
+              <TabsTrigger value="agents">
+                {t.scans.tabAgents}
+                {busyAgents > 0 && (
+                  <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 text-primary-foreground tabular-nums">
+                    {busyAgents}
+                  </span>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="timeline">{t.scans.tabTimeline}</TabsTrigger>
+              <TabsTrigger value="calls">{t.scans.attempts}</TabsTrigger>
+              <TabsTrigger value="findings">{t.scans.tabFindings}</TabsTrigger>
+              <TabsTrigger value="report">{t.scans.tabReport}</TabsTrigger>
+              <TabsTrigger value="assets">{t.targets.assetsTab}</TabsTrigger>
+              <TabsTrigger value="settings">{t.targets.settingsTab}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="graph" className="mt-2">
+              <Panel
+                title={t.scans.graph}
+                actions={
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    size="sm"
+                    value={view}
+                    onValueChange={(v) => v && setView(v as 'graph' | 'list')}
+                    aria-label={t.scans.viewMode}
+                  >
+                    <ToggleGroupItem value="graph">{t.scans.graphView}</ToggleGroupItem>
+                    <ToggleGroupItem value="list">{t.scans.listView}</ToggleGroupItem>
+                  </ToggleGroup>
+                }
+              >
+                {!work || work.nodes.length === 0 ? (
+                  notStarted
+                ) : view === 'graph' ? (
+                  <ScanGraph detail={work} selectedId={selected} onSelect={setSelected} />
+                ) : (
+                  <NodeTable detail={work} onSelect={setSelected} />
+                )}
               </Panel>
-              <div className="grid content-start gap-4">
-                <Panel title={t.targets.scans}>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="pl-4">{t.scans.id}</TableHead>
-                        <TableHead className="w-full">{t.scans.statusColumn}</TableHead>
-                        <TableHead>{t.scans.progress}</TableHead>
-                        <TableHead>{t.scans.findings}</TableHead>
-                        <TableHead className="pr-4">{t.scans.created}</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {(scans.data ?? []).length === 0 ? (
-                        <EmptyRow colSpan={5} text={t.targets.noScans} />
+            </TabsContent>
+            <TabsContent value="overview" className="mt-2">
+              <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+                <Panel title={t.targets.overview}>
+                  <dl className="grid gap-4 p-4 text-sm">
+                    <Field label={t.targets.kind}>
+                      <Badge variant="outline">{t.targetKind[target.kind]}</Badge>
+                    </Field>
+                    <Field label={t.targets.host}>
+                      <span className="font-mono">{target.host}</span>
+                    </Field>
+                    <Field label={t.targets.limits}>
+                      {t.targets.limitValue(target.ratePerMin, target.maxRequestsPerScan)}
+                    </Field>
+                    <Field label={t.targets.writeMethods}>
+                      {target.allowWriteMethods ? t.targets.writeAllowed : t.targets.readOnly}
+                    </Field>
+                    <Field label={t.targets.excludedPaths}>
+                      {target.excludedPaths.length === 0 ? (
+                        <span className="text-muted-foreground">{t.targets.noExcluded}</span>
                       ) : (
-                        (scans.data ?? []).map((scan) => (
-                          <LinkRow
-                            key={scan.id}
-                            open={() => navigate({ page: 'scans', scanId: scan.id })}
-                            label={t.scans.openLabel(scan.id)}
-                          >
-                            <TableCell className="pl-4 font-mono text-xs">#{scan.id}</TableCell>
-                            <TableCell>
-                              <ScanStatusBadge status={scan.status} />
-                              {scan.retestOf !== null && (
-                                <span className="ml-2 text-xs text-muted-foreground">
-                                  {t.scans.retestOf(scan.retestOf)}
-                                </span>
-                              )}
-                            </TableCell>
-                            <TableCell>
-                              <ScanProgress stats={scan.stats} />
-                            </TableCell>
-                            <TableCell>
-                              <SeverityCounts findings={scan.stats.findings} />
-                            </TableCell>
-                            <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">
-                              {time(scan.createdAt)}
-                            </TableCell>
-                          </LinkRow>
-                        ))
+                        <span className="flex flex-wrap gap-1">
+                          {target.excludedPaths.map((path) => (
+                            <Badge key={path} variant="outline" className="font-mono">
+                              {path}
+                            </Badge>
+                          ))}
+                        </span>
                       )}
-                    </TableBody>
-                  </Table>
-                </Panel>
-                <Panel title={t.targets.openFindings}>
-                  <Table>
-                    <TableBody>
-                      {open.length === 0 ? (
-                        <EmptyRow colSpan={3} text={t.dashboard.noFindings} />
+                    </Field>
+                    <Field label={t.targets.note}>
+                      {target.note ? (
+                        <span className="whitespace-pre-wrap">{target.note}</span>
                       ) : (
-                        open.map((f) => (
-                          <LinkRow
-                            key={f.id}
-                            open={() => navigate({ page: 'findings', findingId: f.id })}
-                            label={t.findings.detailsLabel(f.title)}
-                          >
-                            <TableCell className="pl-4">
-                              <SeverityBadge severity={f.severity} />
-                            </TableCell>
-                            <TableCell className="max-w-0 w-full truncate font-medium" title={f.title}>
-                              {f.title}
-                            </TableCell>
-                            <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">
-                              {time(f.createdAt)}
-                            </TableCell>
-                          </LinkRow>
-                        ))
+                        <span className="text-muted-foreground">{t.targets.noNote}</span>
                       )}
-                    </TableBody>
-                  </Table>
+                    </Field>
+                    <Field label={t.targets.ownerConfirmed}>{time(target.ownerConfirmedAt)}</Field>
+                    <Field label={t.targets.added}>{time(target.createdAt)}</Field>
+                    <Field label={t.targets.lastTest}>
+                      <TestDetail state={test} />
+                    </Field>
+                  </dl>
                 </Panel>
+                <div className="grid content-start gap-4">
+                  {work && (
+                    <Panel title={t.scans.checks}>
+                      <ChecksTable detail={work} onSelect={setSelected} />
+                    </Panel>
+                  )}
+                  <Panel title={t.targets.openFindings}>
+                    <Table>
+                      <TableBody>
+                        {open.length === 0 ? (
+                          <EmptyRow colSpan={3} text={t.dashboard.noFindings} />
+                        ) : (
+                          open.map((f) => (
+                            <LinkRow
+                              key={f.id}
+                              open={() => navigate({ page: 'findings', findingId: f.id })}
+                              label={t.findings.detailsLabel(f.title)}
+                            >
+                              <TableCell className="pl-4">
+                                <SeverityBadge severity={f.severity} />
+                              </TableCell>
+                              <TableCell className="max-w-0 w-full truncate font-medium" title={f.title}>
+                                {f.title}
+                              </TableCell>
+                              <TableCell>
+                                <FindingStatus finding={f} />
+                              </TableCell>
+                              <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">
+                                {time(f.createdAt)}
+                              </TableCell>
+                            </LinkRow>
+                          ))
+                        )}
+                      </TableBody>
+                    </Table>
+                  </Panel>
+                  <Panel title={t.targets.runs}>
+                    <RunsTable scanId={scanId} />
+                  </Panel>
+                </div>
               </div>
-            </div>
-          </TabsContent>
-          <TabsContent value="assets" className="mt-2">
-            <TargetAssetsView targetId={target.id} navigate={navigate} />
-          </TabsContent>
-          <TabsContent value="settings" className="mt-2">
-            <TargetSettingsForm key={target.id} target={target} onSaved={targets.reload} />
-          </TabsContent>
-        </Tabs>
+            </TabsContent>
+            <TabsContent value="agents" className="mt-2">
+              <Panel title={t.scans.tabAgents}>
+                {work ? <AgentsTable agents={agents} detail={work} onSelect={setSelected} /> : notStarted}
+              </Panel>
+            </TabsContent>
+            <TabsContent value="timeline" className="mt-2">
+              <Panel title={t.scans.tabTimeline}>
+                {work ? <Timeline detail={work} active={active} onSelect={setSelected} /> : notStarted}
+              </Panel>
+            </TabsContent>
+            <TabsContent value="calls" className="mt-2">
+              <Panel title={t.scans.attempts}>
+                {work ? <ToolCalls detail={work} active={active} onSelect={setSelected} /> : notStarted}
+              </Panel>
+            </TabsContent>
+            <TabsContent value="findings" className="mt-2">
+              <Panel title={t.scans.tabFindings}>
+                {work ? <ScanFindings detail={work} onSelect={setSelected} /> : notStarted}
+              </Panel>
+            </TabsContent>
+            <TabsContent value="report" className="mt-2">
+              <Panel title={t.scans.tabReport}>
+                {scanId !== null ? <ReportView scanId={scanId} locale={locale} /> : notStarted}
+              </Panel>
+            </TabsContent>
+            <TabsContent value="assets" className="mt-2">
+              <TargetAssetsView targetId={target.id} />
+            </TabsContent>
+            <TabsContent value="settings" className="mt-2">
+              <TargetSettingsForm key={target.id} target={target} onSaved={targets.reload} />
+            </TabsContent>
+          </Tabs>
+          {work && (
+            <NodeSheet
+              detail={work}
+              active={active}
+              nodeId={selected}
+              onSelect={setSelected}
+              onClose={() => setSelected(null)}
+              onChanged={() => void detail.reload()}
+            />
+          )}
+        </>
       )}
     </>
   )
 }
 
-type TargetTab = 'overview' | 'assets' | 'settings'
+type TargetTab = 'graph' | 'overview' | 'agents' | 'timeline' | 'calls' | 'findings' | 'report' | 'assets' | 'settings'
 
-function TargetAssetsView({ targetId, navigate }: { targetId: number; navigate: Navigate }) {
+const POLL_MS = 2000
+
+function TargetAssetsView({ targetId }: { targetId: number }) {
   const { t, time } = useI18n()
   const load = useCallback(() => server.call('target.assets', { id: targetId }), [targetId])
   const assets = useQuery(load, 'scan.updated')
   const data = assets.data ?? { ports: [], urls: [], tls: [] }
-  const scanLink = (scanId: number | null) =>
-    scanId === null ? (
-      <span className="text-muted-foreground">-</span>
-    ) : (
-      <button
-        type="button"
-        className="font-mono text-xs underline-offset-2 hover:underline"
-        onClick={() => navigate({ page: 'scans', scanId })}
-      >
-        #{scanId}
-      </button>
-    )
 
   return (
     <div className="grid gap-4">
@@ -457,13 +563,12 @@ function TargetAssetsView({ targetId, navigate }: { targetId: number; navigate: 
               <TableRow>
                 <TableHead className="pl-4">{t.targets.port}</TableHead>
                 <TableHead className="w-full">{t.targets.banner}</TableHead>
-                <TableHead>{t.targets.scanColumn}</TableHead>
                 <TableHead className="pr-4">{t.targets.lastSeen}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {data.ports.length === 0 ? (
-                <EmptyRow colSpan={4} text={t.targets.noPorts} />
+                <EmptyRow colSpan={3} text={t.targets.noPorts} />
               ) : (
                 data.ports.map((asset) => (
                   <TableRow key={asset.id}>
@@ -471,7 +576,6 @@ function TargetAssetsView({ targetId, navigate }: { targetId: number; navigate: 
                     <TableCell className="max-w-0 truncate font-mono text-xs" title={asset.detail.banner}>
                       {asset.detail.banner || <span className="text-muted-foreground">-</span>}
                     </TableCell>
-                    <TableCell>{scanLink(asset.scanId)}</TableCell>
                     <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">
                       {time(asset.lastSeenAt)}
                     </TableCell>
@@ -537,15 +641,14 @@ function TargetAssetsView({ targetId, navigate }: { targetId: number; navigate: 
               <TableHead className="w-full">{t.targets.url}</TableHead>
               <TableHead>{t.targets.httpStatus}</TableHead>
               <TableHead>{t.targets.seenBy}</TableHead>
-              <TableHead>{t.targets.scanColumn}</TableHead>
               <TableHead className="pr-4">{t.targets.lastSeen}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {data.urls.length === 0 ? (
-              <EmptyRow colSpan={6} text={t.targets.noUrls} />
+              <EmptyRow colSpan={5} text={t.targets.noUrls} />
             ) : (
-              data.urls.map(({ id, scanId, lastSeenAt, detail }) => (
+              data.urls.map(({ id, lastSeenAt, detail }) => (
                 <TableRow key={id}>
                   <TableCell className="pl-4">
                     <Badge variant="outline" className="font-mono">
@@ -563,7 +666,6 @@ function TargetAssetsView({ targetId, navigate }: { targetId: number; navigate: 
                     )}
                   </TableCell>
                   <TableCell className="font-mono text-xs">{detail.tool}</TableCell>
-                  <TableCell>{scanLink(scanId)}</TableCell>
                   <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">{time(lastSeenAt)}</TableCell>
                 </TableRow>
               ))

@@ -22,8 +22,7 @@ export interface MessageParams {
   'scan.nothing_finished': { reason: AppMessage }
   'scan.nothing_ran': Record<string, never>
   'scan.goal': { host: string }
-  'scan.retest_intent': { title: string }
-  'scan.retest_goal': { id: number; host: string }
+  'scan.verify_intent': { title: string }
   'scan.stopped_detail': { detail: string }
   'scan.time_limit': Record<string, never>
   'scan.max_turns': { turns: number }
@@ -63,6 +62,7 @@ export interface MessageParams {
   'planner.too_many_checks': { max: number }
   'planner.unknown_checklist': { id: string }
   'planner.checklist_used': { id: string }
+  'planner.checks_pending': { count: number }
   'llm.unknown_provider': { provider: string }
   'llm.unknown_model': { provider: string; model: string }
   'llm.no_model': { provider: string }

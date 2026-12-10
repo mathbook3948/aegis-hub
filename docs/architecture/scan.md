@@ -1,6 +1,6 @@
 # 스캔 구조
 
-등록한 호스트 하나를 점검하는 스캔이 어떤 단위로 나뉘고, 에이전트가 그 단위를 어떻게 처리하는지 정한다.
+등록한 호스트 하나를 점검하는 작업이 어떤 단위로 나뉘고, 에이전트가 그 단위를 어떻게 처리하는지 정한다.
 
 ## 배경
 
@@ -8,28 +8,35 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 
 ## 내용
 
-- 스캔 하나는 등록한 target 하나만 대상으로 한다.
-- 스캔의 진행은 goal, intent, fact, finding 네 종류의 노드로 이루어진 그래프로 기록한다.
+- target 하나는 작업(scan 행) 하나와 그래프 하나를 가지며, scan.target_id는 유일하다.
+- 시작할 때마다 같은 그래프를 이어서 돌리고, 한 번 돈 기록은 `scan_run` 테이블에 남긴다.
+- 화면에는 스캔 목록이 따로 없고, 대상 상세가 그 대상의 작업 화면이다.
+- 진행은 goal, intent, fact, finding 네 종류의 노드로 이루어진 그래프로 기록한다.
 - 노드 사이의 관계는 spawns(goal 또는 intent에서 intent로), yields(intent에서 fact로), proves(fact에서 finding으로) 세 가지다.
-- 스캔을 시작하면 goal과 정찰 체크리스트 intent 하나만 만든다.
+- 처음 시작하면 goal과 정찰 체크리스트 intent 하나만 만들고, 다시 시작하면 있는 goal을 다시 열고 노드는 그대로 둔다.
 - 나머지 체크리스트는 planner 프롬프트의 메뉴로 들어가고, planner가 정찰 결과에 맞는 항목만 골라 intent로 만든다.
 - 메뉴 항목으로 만든 intent는 planner가 쓴 설명 뒤에 체크리스트 본문을 붙이고, 같은 항목은 스캔당 한 번만 고를 수 있다.
 - 에이전트 루프와 LLM 호출은 pi(`@mariozechner/pi-agent-core`, `@mariozechner/pi-ai`)를 쓴다.
-- 스캔당 planner 하나가 intent를 더하거나 goal을 닫는다.
-- planner는 intent가 끝날 때마다, 그리고 힌트가 들어올 때마다 깨어나며, worker가 도는 동안에도 함께 돈다.
+- planner 하나가 intent를 더하거나 complete_goal로 goal을 닫는다.
+- planner는 intent가 끝날 때마다, worker가 도는 동안 10분마다, 그리고 열린 intent가 없을 때 깨어난다.
+- complete_goal은 열리거나 도는 intent가 있으면 거절한다.
+- goal이 met이 되면 실행을 끝낸다.
+- 진행 표시는 숫자 비율 대신 goal 상태와 상태별 intent 수로 보여 준다.
+- 열린 intent가 없는데 planner가 두 라운드 연속 아무것도 더하지 않으면 goal을 연 채로 실행을 끝낸다.
 - 깨어난 뒤 1.5초를 기다려 그 사이에 끝난 intent를 한 번에 묶어 본다.
 - planner 입력은 지난 라운드 이후 바뀐 노드를 먼저 보여 주고, 그 뒤에 전체 그래프를 짧게 보여 준다.
-- planner는 열리거나 도는 intent가 없고 점검하지 않은 부분이 남았으면 intent를 적어도 하나 더해야 한다.
-- planner는 한 번에 intent를 5개까지 더하고, 힌트가 없으면 스캔당 12번까지 돈다.
+- planner는 열리거나 도는 intent가 없고 goal이 열려 있으면 intent를 적어도 하나 더하거나 complete_goal을 불러야 한다.
+- planner는 한 번에 intent를 5개까지 더하고, 실행 한 번에 20번까지 돈다.
+- planner와 worker는 노드 제목, 설명, 요약을 앱 언어로 쓰고, URL, 헤더, 요청과 응답, 도구 인자는 그대로 둔다.
 - planner가 더한 intent는 근거가 된 intent에서, 근거가 없으면 goal에서 spawns로 잇는다.
 - worker 하나는 intent 하나를 맡아 실행한다.
 - 동시에 도는 worker 수는 설정값으로 제한하고 기본값은 3이다.
 - 동시에 도는 worker들은 스캔의 guard 하나를 함께 써서 요청 간격과 요청 상한을 나눠 쓴다.
-- 스캔에는 총 intent 수(기본 20), worker당 최대 턴 수(기본 40), 전체 제한 시간(기본 1시간)을 둔다.
+- 실행 한 번에 planner가 더하는 intent 수(기본 20, 확인 intent 제외), worker당 최대 턴 수(기본 40), 전체 제한 시간(기본 1시간)을 둔다.
 - 에이전트는 server 프로세스에서 돈다.
 - LLM 연결은 `llm_connection` 테이블에 여러 개 둔다.
 - 연결 하나는 공급자, 모델, Base URL, API 키, temperature, 최대 출력 토큰, 컨텍스트 길이를 가진다.
-- planner, worker, 재점검 역할은 `llm_role_chain` 테이블에서 각각 연결 순서를 고를 수 있다.
+- planner, worker, 재현 확인 역할은 `llm_role_chain` 테이블에서 각각 연결 순서를 고를 수 있다.
 - 역할에 연결이 없으면 다른 역할의 연결을, 둘 다 없으면 가장 먼저 만든 연결을 쓴다.
 - 처음 만든 연결이 두 역할을 모두 맡는다.
 - 모델을 비워 둔 연결은 공급자의 추천 모델을 쓴다.
@@ -41,7 +48,7 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - OS 키체인이 없어 safeStorage가 약한 암호화만 쓰는 Linux에서는 화면에 그 사실을 경고한다.
 - pi 패키지가 ESM 전용이라 main과 server 번들은 ESM(.mjs)으로 낸다.
 - 앱이 다시 켜질 때 running 상태로 남은 스캔은 failed로 닫는다.
-- 끝낸 체크리스트가 하나도 없는 스캔은 failed로 닫는다.
+- intent가 돌았는데 끝난 것이 하나도 없는 실행은 failed로 닫는다.
 - 스캔을 취소하면 대기 중이거나 진행 중인 요청도 바로 중단한다.
 - 스캔이 돌고 있는 target은 지울 수 없다.
 - planner와 worker의 assistant 메시지는 본문, 도구 호출, 토큰 수와 함께 `agent_message` 테이블에 남긴다.
@@ -52,10 +59,11 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - 진행 중인 스캔에서는 intent 하나를 취소하거나, 끝난 intent를 다시 실행할 수 있다.
 - 취소한 intent는 blocked로 닫히고 나머지 intent는 계속 돈다.
 - 스캔이 취소되거나 중단되면 시작하지 못한 intent도 그 이유와 함께 blocked로 닫는다.
-- 에이전트 메시지는 스캔당 1500개까지만 남긴다.
+- 에이전트 메시지는 실행 한 번에 1500개까지만 남긴다.
+- 사용자는 intent 하나의 worker에게 메시지를 보낼 수 있고, 도는 worker는 다음 턴에 받는다.
 
 ## 미정
 
 - 동시 worker 수와 제한값을 화면에서 바꾸는 방법
 - 로그인이 필요한 화면을 점검할 때 인증 정보를 넘기는 방법
-- 이미 끝난 스캔에서 intent를 다시 실행하는 방법과 그때의 요청 상한
+- 실행 기록별로 그래프의 어느 부분이 바뀌었는지 보여 주는 방법

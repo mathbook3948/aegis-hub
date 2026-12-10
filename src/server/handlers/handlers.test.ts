@@ -76,7 +76,7 @@ describe('targets', () => {
     })
     const h = createHandlers(db, runner, fakeSecrets())
     const target = await h['target.create']({ kind: 'host', value: 'app.example.com', ownerConfirmed: true })
-    runner.store.markRunning(runner.store.createScan(target.id).id)
+    runner.store.markRunning(runner.store.ensureScan(target.id).id)
     await expect(h['target.remove']({ id: target.id })).rejects.toThrow(/cancel the running scan/i)
     expect(await h['target.list']()).toHaveLength(1)
     await expect(

@@ -16,7 +16,9 @@ import {
   SelectField,
   SEVERITIES,
   SeverityBadge,
-  StatCard
+  StatCard,
+  ToneBadge,
+  VERIFY_TONE
 } from '@renderer/components/page'
 import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
@@ -70,8 +72,8 @@ function FindingList({ navigate }: { navigate: Navigate }) {
     setError(null)
     setBusy(id)
     try {
-      const scan = await server.call('finding.retest', { findingId: id })
-      navigate({ page: 'scans', scanId: scan.id })
+      await server.call('finding.verify', { findingId: id, locale })
+      await findings.reload()
     } catch (e) {
       setError(e)
     } finally {
@@ -214,7 +216,7 @@ function FindingList({ navigate }: { navigate: Navigate }) {
                       icon={RotateCcw}
                       tip={t.findings.retest}
                       label={t.findings.retestLabel(f.title)}
-                      disabled={busy === f.id || f.retest?.outcome === 'running'}
+                      disabled={busy === f.id || f.verification?.state === 'checking'}
                       onClick={() => void retest(f.id)}
                     />
                   </RowActions>
@@ -229,7 +231,7 @@ function FindingList({ navigate }: { navigate: Navigate }) {
 }
 
 function FindingView({ findingId, navigate }: { findingId: number; navigate: Navigate }) {
-  const { t, time, say } = useI18n()
+  const { t, time, say, locale } = useI18n()
   const load = useCallback(() => server.call('finding.get', { findingId }), [findingId])
   const finding = useQuery(load, 'scan.updated')
   const [error, setError] = useState<unknown>(null)
@@ -239,8 +241,8 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
   const retest = async () => {
     setError(null)
     try {
-      const scan = await server.call('finding.retest', { findingId })
-      navigate({ page: 'scans', scanId: scan.id })
+      await server.call('finding.verify', { findingId, locale })
+      await finding.reload()
     } catch (e) {
       setError(e)
     }
@@ -258,12 +260,19 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
         actions={
           f && (
             <>
-              <Button variant="outline" onClick={() => navigate({ page: 'scans', scanId: f.scanId })}>
-                {t.findings.openScan(f.scanId)}
-              </Button>
+              {f.verification && (
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    f.verification && navigate({ page: 'targets', targetId: f.targetId, nodeId: f.verification.nodeId })
+                  }
+                >
+                  {t.findings.openCheck}
+                </Button>
+              )}
               <Button
                 onClick={() => void retest()}
-                disabled={f.retest?.outcome === 'running'}
+                disabled={f.verification?.state === 'checking'}
                 aria-label={t.findings.retestLabel(f.title)}
               >
                 <RotateCcw />
@@ -285,6 +294,18 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
                 {f.evidence || '-'}
               </pre>
             </Panel>
+            {f.verification?.steps && (
+              <Panel title={t.findings.steps}>
+                <p className="whitespace-pre-wrap break-words p-4 text-sm">{f.verification.steps}</p>
+              </Panel>
+            )}
+            {f.verification?.evidence && (
+              <Panel title={t.findings.verifyEvidence}>
+                <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap break-all p-4 font-mono text-xs">
+                  {f.verification.evidence}
+                </pre>
+              </Panel>
+            )}
           </div>
           <div className="grid content-start gap-4">
             <Panel title={t.findings.info}>
@@ -307,15 +328,11 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
                 <Field label={t.findings.category}>{f.category || '-'}</Field>
                 <Field label={t.findings.found}>{time(f.createdAt)}</Field>
                 <Field label={t.findings.updated}>{time(f.updatedAt)}</Field>
-                {f.retest && (
+                {f.verification && (
                   <Field label={t.findings.lastRetest}>
-                    <button
-                      type="button"
-                      className="text-xs underline-offset-2 hover:underline"
-                      onClick={() => f.retest && navigate({ page: 'scans', scanId: f.retest.scanId })}
-                    >
-                      {t.findings.retestOutcome[f.retest.outcome]} ({t.findings.openScan(f.retest.scanId)})
-                    </button>
+                    <ToneBadge tone={VERIFY_TONE[f.verification.state]}>
+                      {t.findings.verifyState[f.verification.state]}
+                    </ToneBadge>
                   </Field>
                 )}
               </dl>
@@ -380,7 +397,7 @@ function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Pro
           </>
         }
       >
-        <FormRow id="finding-status" label={t.findings.statusField} hint={t.findings.statusHint}>
+        <FormRow id="finding-status" stacked label={t.findings.statusField} hint={t.findings.statusHint}>
           <SelectField
             id="finding-status"
             label={t.findings.statusField}
@@ -390,6 +407,7 @@ function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Pro
           />
         </FormRow>
         <FormRow
+          stacked
           id="finding-severity"
           label={t.findings.severityField}
           hint={t.findings.severityHint(t.severity[finding.originalSeverity])}
@@ -402,7 +420,7 @@ function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Pro
             onChange={setSeverity}
           />
         </FormRow>
-        <FormRow id="finding-note" label={t.findings.noteField} hint={t.findings.noteHint}>
+        <FormRow id="finding-note" stacked label={t.findings.noteField} hint={t.findings.noteHint}>
           <Textarea id="finding-note" rows={4} value={note} onChange={(e) => setNote(e.target.value)} />
         </FormRow>
       </FormSection>

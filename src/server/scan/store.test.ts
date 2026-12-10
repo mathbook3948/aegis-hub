@@ -15,12 +15,12 @@ test('assets are capped per kind, and known assets keep updating at the cap', ()
   dbs.push(db)
   const store = new ScanStore(db)
   const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
-  const first = store.createScan(target.id).id
+  const first = store.ensureScan(target.id).id
   for (let i = 0; i < 1001; i += 1) {
     store.recordAsset(first, 'url', `GET /p${i}`, { url: `https://app.example.com/p${i}`, method: 'GET', status: 200 })
   }
   store.recordAsset(first, 'port', '22', { port: 22, banner: '' })
-  const second = store.createScan(target.id).id
+  const second = store.ensureScan(target.id).id
   store.recordAsset(second, 'url', 'GET /p0', { url: 'https://app.example.com/p0', method: 'GET', status: 404 })
   const assets = listAssets(db, target.id)
   expect(assets.urls).toHaveLength(1000)

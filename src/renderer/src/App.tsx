@@ -8,7 +8,6 @@ import type { Route } from './lib/route'
 import { Dashboard } from './pages/dashboard'
 import { Findings } from './pages/findings'
 import { ModelSettings } from './pages/model'
-import { Scans } from './pages/scans'
 import { Settings } from './pages/settings'
 import { Targets } from './pages/targets'
 
@@ -49,9 +48,14 @@ function PageView({ route, navigate }: { route: Route; navigate: (route: Route) 
     case 'dashboard':
       return <Dashboard navigate={navigate} />
     case 'targets':
-      return <Targets key={route.targetId} targetId={route.targetId} navigate={navigate} />
-    case 'scans':
-      return <Scans key={route.scanId} scanId={route.scanId} navigate={navigate} />
+      return (
+        <Targets
+          key={`${route.targetId}:${route.nodeId ?? ''}`}
+          targetId={route.targetId}
+          nodeId={route.nodeId ?? null}
+          navigate={navigate}
+        />
+      )
     case 'findings':
       return <Findings key={route.findingId} findingId={route.findingId} navigate={navigate} />
     case 'model':

@@ -24,6 +24,9 @@ function seed(file: string) {
       .prepare("INSERT INTO scan (target_id, status, finished_at) VALUES (?, 'done', '2026-01-01T00:10:00.000Z')")
       .run(target).lastInsertRowid
   )
+  db.prepare(
+    "INSERT INTO scan_run (scan_id, status, started_at, finished_at) VALUES (?, 'done', '2026-01-01T00:00:00.000Z', '2026-01-01T00:10:00.000Z')"
+  ).run(scan)
   const node = (kind: string, state: string, title: string, payload: object = {}) =>
     Number(
       db
@@ -52,7 +55,7 @@ function seed(file: string) {
   db.close()
 }
 
-test('a scan shows its nodes as a graph and a node opens its details and tool calls', async () => {
+test('a target shows its graph and a node opens its details and tool calls', async () => {
   test.setTimeout(60_000)
   const profile = mkdtempSync(join(tmpdir(), 'aegis-e2e-'))
   try {
@@ -64,8 +67,9 @@ test('a scan shows its nodes as a graph and a node opens its details and tool ca
     const app = await launch(profile)
     try {
       const page = await app.firstWindow()
-      await page.locator('[data-sidebar="menu-button"]', { hasText: 'Scans' }).click()
-      await page.getByRole('row', { name: /Open scan/ }).click()
+      await page.locator('[data-sidebar="menu-button"]', { hasText: 'Targets' }).click()
+      await page.getByRole('row', { name: 'Open app.example.com' }).click()
+      await expect(page.getByText('Goal met')).toBeVisible()
       const graph = page.getByTestId('scan-graph')
       await expect(graph.locator('.react-flow__node')).toHaveCount(3)
       await expect(graph.locator('.react-flow__edge')).toHaveCount(2)
@@ -99,7 +103,8 @@ test('a scan shows its nodes as a graph and a node opens its details and tool ca
       await page.getByRole('tab', { name: 'Overview' }).click()
       await expect(page.getByRole('row', { name: 'Open Recon' }).getByText('Mapped the site')).toBeVisible()
       await page.getByRole('tab', { name: 'Timeline' }).click()
-      await expect(page.getByText('Scan created')).toBeVisible()
+      await expect(page.getByText('Run started')).toBeVisible()
+      await expect(page.getByText('Run finished')).toBeVisible()
       await expect(page.getByText('Also look at /api/v2.')).toBeVisible()
       await expect(page.getByText('Fetching the home page first.')).toBeVisible()
       await page.getByRole('tab', { name: 'Tool calls' }).click()
@@ -107,9 +112,11 @@ test('a scan shows its nodes as a graph and a node opens its details and tool ca
       await expect(page.getByRole('dialog').getByRole('heading', { name: 'Recon' })).toBeVisible()
       await page.keyboard.press('Escape')
       await page.getByRole('tab', { name: 'Findings' }).click()
-      await expect(page.getByText('This scan recorded no findings.')).toBeVisible()
+      await expect(page.getByText('No findings yet.').first()).toBeVisible()
       await page.getByRole('tab', { name: 'Report' }).click()
-      await expect(page.getByRole('heading', { level: 2, name: /app\.example\.com/ })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Aegis Hub report: app.example.com' })).toBeVisible()
+      await page.getByRole('tab', { name: 'Overview' }).click()
+      await expect(page.getByRole('row', { name: /Done/ }).first()).toBeVisible()
     } finally {
       await app.close()
     }

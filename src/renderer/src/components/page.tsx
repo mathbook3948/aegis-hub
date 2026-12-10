@@ -4,12 +4,12 @@ import type {
   AppMessage,
   Finding,
   NodeKind,
-  RetestOutcome,
   Scan,
   ScanNode,
   ScanStats,
   ScanStatus,
-  Severity
+  Severity,
+  VerifyState
 } from '@shared/api'
 import { isAppMessage } from '@shared/i18n/messages'
 import { useI18n } from '@renderer/i18n'
@@ -17,7 +17,6 @@ import { cn } from '@renderer/lib/utils'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
-import { Progress } from './ui/progress'
 import { TableCell, TableHead, TableRow } from './ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 
@@ -238,10 +237,10 @@ export function NodeStateBadge({ node }: { node: Pick<ScanNode, 'kind' | 'state'
   return <ToneBadge tone={NODE_TONE[node.kind][node.state] ?? 'muted'}>{labels[node.state] ?? node.state}</ToneBadge>
 }
 
-export const RETEST_TONE: Record<RetestOutcome, Tone> = {
-  running: 'info',
-  'still-present': 'danger',
-  fixed: 'success',
+export const VERIFY_TONE: Record<VerifyState, Tone> = {
+  checking: 'info',
+  reproduced: 'danger',
+  not_reproduced: 'success',
   inconclusive: 'muted'
 }
 
@@ -313,15 +312,17 @@ export function FormRow({
   id,
   label,
   hint,
+  stacked = false,
   children
 }: {
   id: string
   label: string
   hint?: ReactNode
+  stacked?: boolean
   children: ReactNode
 }) {
   return (
-    <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6 px-6 py-5">
+    <div className={cn('grid px-6 py-5', stacked ? 'gap-3' : 'grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-6')}>
       <div>
         <label htmlFor={id} className="text-sm font-medium">
           {label}
@@ -333,17 +334,29 @@ export function FormRow({
   )
 }
 
-export function ScanProgress({ stats }: { stats: ScanStats }) {
+export function GoalBadge({ scan }: { scan: Pick<Scan, 'goal' | 'status' | 'pausedAt'> }) {
   const { t } = useI18n()
-  const { intentsDone: done, intentsTotal: total } = stats
-  const percent = total === 0 ? 0 : Math.round((done / total) * 100)
+  if (scan.goal === 'met') return <ToneBadge tone="success">{t.goalState.met}</ToneBadge>
+  if (scan.status === 'running')
+    return scan.pausedAt === null ? (
+      <ToneBadge tone="info">{t.scanStatus.running}</ToneBadge>
+    ) : (
+      <ToneBadge tone="warning">{t.scans.paused}</ToneBadge>
+    )
+  return <ToneBadge tone="muted">{t.goalState.open}</ToneBadge>
+}
+
+export function NotStartedBadge() {
+  const { t } = useI18n()
+  return <ToneBadge tone="muted">{t.targets.notStarted}</ToneBadge>
+}
+
+export function CheckCounts({ checks }: { checks: ScanStats['checks'] }) {
+  const { t } = useI18n()
   return (
-    <div className="flex items-center gap-2" title={t.scans.progressLabel(done, total)}>
-      <Progress value={percent} className="h-1.5 w-16" aria-label={t.scans.progressLabel(done, total)} />
-      <span className="text-xs text-muted-foreground tabular-nums">
-        {done}/{total}
-      </span>
-    </div>
+    <span className="text-xs text-muted-foreground tabular-nums">
+      {t.scans.checksSummary(checks.running, checks.open, checks.done + checks.blocked)}
+    </span>
   )
 }
 
@@ -448,12 +461,12 @@ export const STATUS_TONE: Record<Finding['status'], Tone> = {
 
 export function FindingStatus({ finding }: { finding: Finding }) {
   const { t } = useI18n()
-  const outcome = finding.retest?.outcome
+  const state = finding.verification?.state
   return (
     <span className="flex flex-wrap items-center gap-1">
       <ToneBadge tone={STATUS_TONE[finding.status]}>{t.findings.statusValue[finding.status]}</ToneBadge>
-      {outcome && finding.status !== 'false_positive' && (
-        <ToneBadge tone={RETEST_TONE[outcome]}>{t.findings.retestOutcome[outcome]}</ToneBadge>
+      {state && finding.status !== 'false_positive' && (
+        <ToneBadge tone={VERIFY_TONE[state]}>{t.findings.verifyState[state]}</ToneBadge>
       )}
     </span>
   )

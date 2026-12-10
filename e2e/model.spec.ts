@@ -139,12 +139,12 @@ test('planner and checker can use different connections', async ({ page }) => {
   await expect(page.getByRole('row', { name: 'Edit big' }).getByText('Checker', { exact: true })).toHaveCount(0)
   await pick(page, 'Checker Fallback 1', 'big')
   await expect(page.getByRole('row', { name: 'Edit big' }).getByText('Checker fallback')).toBeVisible()
-  await pick(page, 'Retest First choice', 'small')
-  await expect(page.getByRole('row', { name: 'Edit small' }).getByText('Retest', { exact: true })).toBeVisible()
+  await pick(page, 'Verifier First choice', 'small')
+  await expect(page.getByRole('row', { name: 'Edit small' }).getByText('Verifier', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Remove small' }).click()
   await expect(page.getByRole('row', { name: 'Edit small' })).toHaveCount(0)
   await expect(page.getByRole('combobox', { name: 'Checker First choice' })).toHaveText('big')
-  await expect(page.getByRole('combobox', { name: 'Retest First choice' })).toHaveText('Same as Checker')
+  await expect(page.getByRole('combobox', { name: 'Verifier First choice' })).toHaveText('Same as Checker')
 })
 
 test('starting a scan without an API key explains what is missing', async ({ page }) => {
@@ -153,7 +153,7 @@ test('starting a scan without an API key explains what is missing', async ({ pag
   await expect(page.getByRole('row', { name: /Edit / })).toContainText('None')
   await goTo(page, 'Targets')
   await addTarget(page, 'https://app.example.com/')
-  await page.getByRole('button', { name: 'Start scan for https://app.example.com/' }).click()
+  await page.getByRole('button', { name: 'Start testing https://app.example.com/' }).click()
   await expect(page.getByText(/no API key for cerebras/i)).toBeVisible()
 })
 
