@@ -69,11 +69,12 @@ export interface MessageParams {
   'planner.no_intents': Record<string, never>
   'planner.goal_met': Record<string, never>
   'planner.unknown_node': { id: number }
-  'planner.bad_parent': { id: number }
   'planner.check_not_running': { id: number }
   'scan.stopped_by_planner': Record<string, never>
   'scan.wrapping_up': Record<string, never>
   'scan.fact_empty': Record<string, never>
+  'graph.not_evidence': { id: number }
+  'graph.not_fact': { id: number }
   'llm.unknown_provider': { provider: string }
   'llm.unknown_model': { provider: string; model: string }
   'llm.no_model': { provider: string }

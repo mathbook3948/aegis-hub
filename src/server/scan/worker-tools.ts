@@ -88,7 +88,13 @@ const findingParams = Type.Object({
   evidence: Type.String({
     description: 'Evidence and PoC: the requests and the parts of the responses or tool output that prove it, verbatim.'
   }),
-  detail: Type.String({ description: 'Impact and how to fix it.' })
+  detail: Type.String({ description: 'Impact and how to fix it.' }),
+  basedOn: Type.Optional(
+    Type.Array(Type.Integer(), {
+      description:
+        'Ids of the facts that support this finding, such as facts you recorded with record_fact or facts your intent is based on. Pass every one that the finding rests on.'
+    })
+  )
 })
 
 const verificationParams = Type.Object({
@@ -314,6 +320,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
       'Record a confirmed vulnerability with its PoC. Use it only when you actually triggered it in this run and have reproducible evidence (the request and response or tool output). Every finding gets an automatic re-test.',
     parameters: findingParams,
     execute: async (_id, params) => {
+      const support = ctx.store.evidence(ctx.scanId, params.basedOn ?? [], true)
       const factId = ctx.store.addNode(ctx.scanId, {
         kind: 'fact',
         state: 'confirmed',
@@ -329,6 +336,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         payload: { severity: params.severity, category: params.category }
       })
       ctx.store.link(factId, 'proves', findingId)
+      for (const fact of support) ctx.store.link(fact.id, 'proves', findingId)
       addVerifyIntent(ctx.store, ctx.scanId, {
         id: findingId,
         title: params.title,

@@ -23,8 +23,7 @@ export function lineage(edges: ScanEdge[], nodes: ScanNode[]): Lineage {
   const push = (map: Map<number, number[]>, key: number, value: number) =>
     map.set(key, [...(map.get(key) ?? []), value])
   for (const e of edges) {
-    if (e.rel === 'spawns' && kind.get(e.dstId) === 'intent' && kind.get(e.srcId) !== 'goal')
-      push(parentsOf, e.dstId, e.srcId)
+    if (e.rel === 'derived_from' && kind.get(e.dstId) === 'intent') push(parentsOf, e.dstId, e.srcId)
     if (e.rel === 'yields') {
       push(yieldsOf, e.srcId, e.dstId)
       fromIntent.set(e.dstId, e.srcId)

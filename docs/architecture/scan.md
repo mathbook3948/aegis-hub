@@ -12,7 +12,8 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - 시작할 때마다 같은 그래프를 이어서 돌리고, 한 번 돈 기록은 `scan_run` 테이블에 남긴다.
 - 화면에는 스캔 목록이 따로 없고, 대상 상세가 그 대상의 작업 화면이다.
 - 진행은 goal, intent, fact, finding 네 종류의 노드로 이루어진 그래프로 기록한다.
-- 노드 사이의 관계는 spawns(goal, fact, finding에서 intent로), yields(intent에서 fact로), proves(fact에서 finding으로) 세 가지다.
+- 노드 사이의 관계는 spawns(goal에서 intent로), derived_from(fact나 finding에서 intent로), yields(intent에서 fact로), proves(fact에서 finding으로) 네 가지다.
+- 노드 하나는 부모를 여럿 가질 수 있어서, 여러 fact가 한 intent나 한 finding을 함께 가리킬 수 있다.
 - 처음 시작하면 goal과 정찰 체크리스트 intent 하나만 만들고, 다시 시작하면 있는 goal을 다시 열고 노드는 그대로 둔다.
 - planner, worker, 재현 확인 프롬프트는 Artex의 planner, worker, 재테스트 프롬프트를 영어로 옮기고, 도구 이름, 등록 호스트와 읽기 위주 범위, 앱 언어 출력 규칙만 바꿨다.
 - intent는 정해진 메뉴가 아니라 planner가 한 문장으로 쓰는 열린 탐색 방향이다.
@@ -35,7 +36,11 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - planner는 열리거나 도는 intent가 없고 goal이 열려 있으면 intent를 적어도 하나 더하거나 complete_goal을 불러야 한다.
 - planner는 한 번에 intent를 4개까지 더하고, 실행 한 번에 20번까지 돌며, 라운드마다 16턴 뒤에 마무리 지시를 받고 4턴 더 돈다.
 - planner와 worker는 노드 제목, 설명, 요약을 앱 언어로 쓰고, 명령, 페이로드, URL, 요청과 응답 원문, 도구 인자는 그대로 둔다.
-- planner가 더한 intent는 근거가 된 fact나 finding에서, 근거가 없으면 goal에서 spawns로 잇는다.
+- planner는 intent를 더할 때 근거가 된 fact와 finding의 id를 parent_ids로 여럿 넘길 수 있고, 각각에서 derived_from으로 잇는다.
+- parent_ids가 비어 있으면 goal에서 spawns로 잇고, 이 그래프의 fact나 finding이 아닌 id가 섞이면 그 intent는 만들지 않고 거절한다.
+- worker는 시작할 때 맡은 intent가 근거로 삼은 노드의 id, 제목, 설명을 받는다.
+- 확인 intent의 worker는 이 근거 목록을 받지 않는다.
+- worker는 finding을 기록할 때 근거가 된 fact의 id를 basedOn으로 여럿 넘길 수 있고, 증거 fact와 함께 각각 proves로 잇는다.
 - worker 하나는 intent 하나를 맡아 실행한다.
 - worker는 첫 입력으로 맡은 intent와 그래프 요약을 받고, 요약은 중복을 피하고 단서를 fact로 넘기기 위한 참고로만 쓴다.
 - worker는 record_fact로 관찰을 한 건의 fact(요약, 상세, 근거 한 줄, observed 또는 inferred)로 묶어 남기고, 직접 재현한 취약점만 report_finding으로 남긴다.

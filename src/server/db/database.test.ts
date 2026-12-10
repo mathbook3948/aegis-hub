@@ -197,6 +197,62 @@ describe('openDatabase', () => {
     expect(() => db.prepare('INSERT INTO scan (target_id) VALUES (1)').run()).toThrow()
   })
 
+  test('turns links from an intent or a finding into derived_from and accepts several parents', () => {
+    const path = dbPath()
+    const raw = new DatabaseSync(path)
+    raw.exec('PRAGMA foreign_keys = ON')
+    for (const migration of migrations.filter((m) => m.version < 18)) raw.exec(migration.sql)
+    raw.exec('PRAGMA user_version = 17')
+    raw.exec(`
+      INSERT INTO project (id, name) VALUES (1, 'demo');
+      INSERT INTO target (id, project_id, kind, value) VALUES (1, 1, 'url', 'https://a.test');
+      INSERT INTO scan (id, target_id) VALUES (1, 1);
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (1, 1, 'goal', 'open', 'g');
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (2, 1, 'intent', 'done', 'recon');
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (3, 1, 'intent', 'done', 'follow');
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (4, 1, 'fact', 'confirmed', 'f');
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (5, 1, 'finding', 'confirmed', 'x');
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (6, 1, 'intent', 'open', 'verify');
+      INSERT INTO edge (src_id, rel, dst_id) VALUES (1, 'spawns', 2), (2, 'spawns', 3), (2, 'yields', 4),
+        (4, 'proves', 5), (5, 'spawns', 6);
+    `)
+    raw.close()
+    const db = open(path)
+    expect(db.prepare('SELECT src_id, rel, dst_id FROM edge ORDER BY src_id, dst_id').all()).toEqual([
+      { src_id: 1, rel: 'spawns', dst_id: 2 },
+      { src_id: 2, rel: 'derived_from', dst_id: 3 },
+      { src_id: 2, rel: 'yields', dst_id: 4 },
+      { src_id: 4, rel: 'proves', dst_id: 5 },
+      { src_id: 5, rel: 'derived_from', dst_id: 6 }
+    ])
+    db.prepare("INSERT INTO edge (src_id, rel, dst_id) VALUES (4, 'derived_from', 3), (5, 'derived_from', 3)").run()
+    expect(db.prepare('SELECT COUNT(*) AS n FROM edge WHERE dst_id = 3').get()).toEqual({ n: 3 })
+    expect(() => db.prepare("INSERT INTO edge (src_id, rel, dst_id) VALUES (4, 'informs', 6)").run()).toThrow()
+  })
+
+  test.each([
+    ['both', ['016_retest_status.sql', '016_drop_scan_request_cap.sql']],
+    ['only the retest one', ['016_retest_status.sql']],
+    ['only the request cap one', ['016_drop_scan_request_cap.sql']]
+  ])('a database that ran %s of the two old 016 migrations ends up with both', (_label, ran) => {
+    const path = dbPath()
+    const raw = new DatabaseSync(path)
+    for (const migration of migrations.filter((m) => m.version < 16)) raw.exec(migration.sql)
+    const sql = {
+      '016_retest_status.sql': migrations.find((m) => m.name === '016_retest_status.sql')?.sql ?? '',
+      '016_drop_scan_request_cap.sql': migrations.find((m) => m.name === '017_drop_scan_request_cap.sql')?.sql ?? ''
+    }
+    for (const name of ran) raw.exec(sql[name as keyof typeof sql])
+    raw.exec('PRAGMA user_version = 16')
+    raw.close()
+    const db = open(path)
+    expect(currentVersion(db)).toBe(migrations.at(-1)?.version)
+    const columns = (table: string) =>
+      (db.prepare('SELECT name FROM pragma_table_info(?)').all(table) as { name: string }[]).map((c) => c.name)
+    expect(columns('finding_triage')).toContain('retest_id')
+    expect(columns('target')).not.toContain('max_requests_per_scan')
+  })
+
   test('refuses a database written by a newer app version', () => {
     const path = dbPath()
     const raw = new DatabaseSync(path)

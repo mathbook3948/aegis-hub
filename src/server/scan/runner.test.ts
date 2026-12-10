@@ -13,6 +13,7 @@ import { checklists } from '../checklists'
 import { pageAssets } from '../assets'
 import { openDatabase, type AegisDb } from '../db'
 import { createTarget, getTarget } from '../targets'
+import { listFindings } from '../findings'
 import { ScanRunner } from './runner'
 
 let db: AegisDb
@@ -388,6 +389,83 @@ describe('ScanRunner', () => {
     expect(detail.edges).toContainEqual({ srcId: goal?.id, dstId: added?.id, rel: 'spawns' })
   })
 
+  test('a finding and a follow-up check can each rest on several facts', async () => {
+    const target = fastTarget()
+    const workerPrompts: string[] = []
+    const refused: string[] = []
+    let planned = false
+    const factIds = () => r.store.nodesOf(scan.id, 'fact').map((n) => n.id)
+    const respondTo: FauxResponseFactory = (context) => {
+      const last = context.messages.at(-1)
+      if (last?.role === 'toolResult') refused.push(last.content.map((c) => (c.type === 'text' ? c.text : '')).join(''))
+      if (context.systemPrompt?.startsWith('You are the "planner"')) {
+        const [tls, cookie] = factIds()
+        if (!planned && lastRole(context) === 'user' && cookie !== undefined) {
+          planned = true
+          return fauxAssistantMessage(
+            [
+              fauxToolCall('add_intent', { summary: 'Session hijack', detail: 'x', parent_ids: [tls, cookie] }),
+              fauxToolCall('add_intent', { summary: 'Bad parent', detail: 'x', parent_ids: [scan.id * 1000] })
+            ],
+            { stopReason: 'toolUse' }
+          )
+        }
+        return fauxAssistantMessage([fauxText('enough')])
+      }
+      if (lastRole(context) === 'user') workerPrompts.push(userText(context))
+      const results = context.messages.filter((m) => m.role === 'toolResult').length
+      const recon = workerPrompts.length === 1
+      if (recon && results === 0)
+        return fauxAssistantMessage(
+          [
+            fauxToolCall('record_fact', { summary: 'TLS 1.0 accepted' }),
+            fauxToolCall('record_fact', { summary: 'Session cookie lacks Secure' })
+          ],
+          { stopReason: 'toolUse' }
+        )
+      if (recon && results === 2)
+        return fauxAssistantMessage(
+          [
+            fauxToolCall('report_finding', {
+              title: 'Session cookie can leak',
+              severity: 'medium',
+              category: 'A02',
+              evidence: 'Set-Cookie: sid=1',
+              detail: 'Set Secure and drop TLS 1.0.',
+              basedOn: factIds()
+            })
+          ],
+          { stopReason: 'toolUse' }
+        )
+      return finishMessage()
+    }
+    faux.setResponses(Array.from({ length: 40 }, () => respondTo))
+    const r = runner(10, 1)
+    const scan = await r.start(target)
+    await r.idle()
+    const detail = r.store.detail(scan.id)
+    const [tls, cookie, evidence] = r.store.nodesOf(scan.id, 'fact').map((n) => n.id)
+    const finding = detail.nodes.find((n) => n.kind === 'finding')
+    const proving = detail.edges.filter((e) => e.rel === 'proves' && e.dstId === finding?.id).map((e) => e.srcId)
+    expect(proving.sort()).toEqual([tls, cookie, evidence].sort())
+    expect(listFindings(db)[0]?.evidence).toBe('Set-Cookie: sid=1')
+    const verifyPrompt = workerPrompts.find((p) => p.includes('Title: Session cookie can leak'))
+    expect(verifyPrompt).toBeDefined()
+    expect(verifyPrompt).not.toContain('## Nodes this intent is based on')
+    const hijack = detail.nodes.find((n) => n.title === 'Session hijack')
+    const parents = detail.edges.filter((e) => e.dstId === hijack?.id)
+    expect(parents).toEqual([
+      { srcId: tls, dstId: hijack?.id, rel: 'derived_from' },
+      { srcId: cookie, dstId: hijack?.id, rel: 'derived_from' }
+    ])
+    expect(detail.nodes.some((n) => n.title === 'Bad parent')).toBe(false)
+    expect(refused.join('\n')).toContain(`Node ${scan.id * 1000} is not a fact or finding of this graph.`)
+    const hijackPrompt = workerPrompts.find((p) => p.includes('\nSession hijack\n'))
+    expect(hijackPrompt).toContain('## Nodes this intent is based on')
+    expect(hijackPrompt).toContain(`#${tls} [fact] TLS 1.0 accepted`)
+    expect(hijackPrompt).toContain(`#${cookie} [fact] Session cookie lacks Secure`)
+  })
+
   test('the run ends when the planner meets the goal, and complete_goal waits for open checks', async () => {
     const target = fastTarget()
     const refused: string[] = []
@@ -726,7 +804,7 @@ describe('ScanRunner', () => {
     )
     const added = r.store.nodesOf(scan.id, 'intent').find((n) => n.title === 'Check /admin roles')
     expect(added).toBeDefined()
-    expect(r.store.edgesOf(scan.id)).toContainEqual({ srcId: fact?.id, dstId: added?.id, rel: 'spawns' })
+    expect(r.store.edgesOf(scan.id)).toContainEqual({ srcId: fact?.id, dstId: added?.id, rel: 'derived_from' })
     const errors = r.store.messagesOf(scan.id, null).items
     expect(JSON.stringify(errors)).not.toContain('"ids":[0]')
   })

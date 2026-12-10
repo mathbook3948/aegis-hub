@@ -318,11 +318,7 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
     const ref = item.reference === undefined ? null : menu.find((c) => c.id === item.reference)
     if (ref === undefined) throw new AppError(message('planner.unknown_checklist', { id: item.reference ?? '' }))
     if (ref && usedChecklists.has(ref.id)) throw new AppError(message('planner.checklist_used', { id: ref.id }))
-    const parents = [...new Set(item.parent_ids ?? [])]
-    for (const id of parents) {
-      const kind = nodeOf(id)?.kind
-      if (kind !== 'fact' && kind !== 'finding') throw new AppError(message('planner.bad_parent', { id }))
-    }
+    const parents = run.store.evidence(run.scanId, item.parent_ids ?? []).map((n) => n.id)
     const detail = [item.detail?.trim(), ref?.body].filter((part) => part !== undefined && part.length > 0)
     const id = run.store.addNode(run.scanId, {
       kind: 'intent',
@@ -336,7 +332,7 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
       }
     })
     if (parents.length === 0) run.store.link(run.goalId, 'spawns', id)
-    for (const parent of parents) run.store.link(parent, 'spawns', id)
+    for (const parent of parents) run.store.link(parent, 'derived_from', id)
     if (ref) usedChecklists.add(ref.id)
     added.push(id)
     return id

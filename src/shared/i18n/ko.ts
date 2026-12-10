@@ -202,7 +202,7 @@ export const ko: Messages = {
     listView: '목록',
     viewMode: '보기',
     legend: '범례',
-    rel: { spawns: '파생', yields: '발견', proves: '입증' },
+    rel: { spawns: '시작', derived_from: '근거', yields: '발견', proves: '입증' },
     nodeLabel: (kind, title) => `${kind}: ${title}`,
     nodeDetail: '노드 상세',
     nodeId: (id) => `#${id}`,

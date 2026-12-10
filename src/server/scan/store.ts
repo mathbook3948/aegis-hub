@@ -423,6 +423,26 @@ export class ScanStore {
     return rows.map((row) => toNode(row as unknown as NodeRow))
   }
 
+  evidence(scanId: number, ids: readonly number[], factsOnly = false): ScanNode[] {
+    const kinds: NodeKind[] = factsOnly ? ['fact'] : ['fact', 'finding']
+    const get = this.db.prepare('SELECT * FROM node WHERE id = ? AND scan_id = ?')
+    return [...new Set(ids)].map((id) => {
+      const node = get.get(id, scanId) as NodeRow | undefined
+      if (!node || !kinds.includes(node.kind))
+        throw new AppError(message(factsOnly ? 'graph.not_fact' : 'graph.not_evidence', { id }))
+      return toNode(node)
+    })
+  }
+
+  derivedFrom(nodeId: number): ScanNode[] {
+    const rows = this.db
+      .prepare(
+        "SELECT n.* FROM edge e JOIN node n ON n.id = e.src_id WHERE e.dst_id = ? AND e.rel = 'derived_from' ORDER BY n.id"
+      )
+      .all(nodeId)
+    return rows.map((row) => toNode(row as unknown as NodeRow))
+  }
+
   addAttempt(attempt: NewAttempt): void {
     this.db
       .prepare(
