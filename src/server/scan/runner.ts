@@ -37,23 +37,18 @@ export interface ScanRunnerOptions {
   tlsProbe?: TlsProbe
   browse?: Browse
   concurrency?: number
-  maxIntents?: number
   maxTurns?: number
-  timeLimitMs?: number
   plannerDelayMs?: number
   plannerHeartbeatMs?: number
 }
 
 const DEFAULT_MAX_TURNS = 40
 const DEFAULT_CONCURRENCY = 3
-const DEFAULT_MAX_INTENTS = 20
-const MAX_PLANNER_ROUNDS = 20
 const MAX_PLANNER_FAILURES = 3
 const DEFAULT_PLANNER_DELAY_MS = 1500
 const DEFAULT_PLANNER_HEARTBEAT_MS = 10 * 60 * 1000
 const PLANNED_PER_ROUND = 4
 const MAX_IDLE_ROUNDS = 2
-const DEFAULT_TIME_LIMIT_MS = 60 * 60 * 1000
 const MAX_RESUMES = 3
 
 export class ScanRunner {
@@ -328,10 +323,6 @@ export class ScanRunner {
     planned: boolean,
     finishedBefore = 0
   ): Promise<void> {
-    const timer = setTimeout(
-      () => controller.abort(message('scan.time_limit')),
-      this.options.timeLimitMs ?? DEFAULT_TIME_LIMIT_MS
-    )
     controller.signal.addEventListener('abort', () => this.wake(scanId), { once: true })
     const tally = { finished: finishedBefore, settled: 0, lastStop: null as AppMessage | null }
     const active = new Set<Promise<void>>()
@@ -343,10 +334,7 @@ export class ScanRunner {
       const guard = new Guard(guardPolicy(target))
       this.options.onUpdate(scanId, 'running')
       const concurrency = Math.max(1, this.options.concurrency ?? DEFAULT_CONCURRENCY)
-      const maxIntents = this.options.maxIntents ?? DEFAULT_MAX_INTENTS
       const delayMs = this.options.plannerDelayMs ?? DEFAULT_PLANNER_DELAY_MS
-      const plannedAtStart = this.plannedCount(scanId)
-      let plannerRounds = 0
       let plannedAt = 0
       let seen = snapshot(this.store, scanId)
       let failures = 0
@@ -373,15 +361,13 @@ export class ScanRunner {
           ).finally(() => active.delete(job))
           active.add(job)
         }
-        const room = maxIntents - (this.plannedCount(scanId) - plannedAtStart)
         const ready =
           planned &&
           failures < MAX_PLANNER_FAILURES &&
           !controller.signal.aborted &&
           !this.store.isPaused(scanId) &&
-          !met &&
-          plannerRounds < MAX_PLANNER_ROUNDS
-        if (failures >= MAX_PLANNER_FAILURES || plannerRounds >= MAX_PLANNER_ROUNDS || met) this.planned.delete(scanId)
+          !met
+        if (failures >= MAX_PLANNER_FAILURES || met) this.planned.delete(scanId)
         if (ready !== this.plannerReady.has(scanId)) {
           if (ready) this.plannerReady.add(scanId)
           else this.plannerReady.delete(scanId)
@@ -393,14 +379,12 @@ export class ScanRunner {
         const due = tally.settled > plannedAt || heartbeat || asked || (idle && idleRounds < MAX_IDLE_ROUNDS)
         if (ready && planning === null && due) {
           lastRoundAt = Date.now()
-          plannerRounds += 1
           const before = plannedAt
           plannedAt = tally.settled
           const round: Promise<void> = (async () => {
             this.activity.waiting(scanId, 'planner')
             await pause(delayMs, controller.signal)
             if (this.store.isPaused(scanId) || controller.signal.aborted) {
-              plannerRounds -= 1
               plannedAt = before
               return
             }
@@ -415,7 +399,7 @@ export class ScanRunner {
               store: this.store,
               scanId,
               goalId,
-              maxNewIntents: Math.max(0, Math.min(room, PLANNED_PER_ROUND)),
+              maxNewIntents: PLANNED_PER_ROUND,
               signal: controller.signal,
               seen,
               todos: this.todosOf(scanId),
@@ -499,7 +483,6 @@ export class ScanRunner {
       this.store.finish(scanId, status, reason)
       this.options.onUpdate(scanId, status)
     } finally {
-      clearTimeout(timer)
       this.running.delete(scanId)
       this.intentRuns.delete(scanId)
       this.closing.delete(scanId)
@@ -510,10 +493,6 @@ export class ScanRunner {
       this.activity.clear(scanId)
       this.wakers.delete(scanId)
     }
-  }
-
-  private plannedCount(scanId: number): number {
-    return this.store.nodesOf(scanId, 'intent').filter((n) => verifiesOf(n.payload) === null).length
   }
 
   private async runIntent(

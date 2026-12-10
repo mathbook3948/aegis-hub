@@ -34,7 +34,8 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - 그래프 요약은 열린 intent 30개, 도는 intent, 최근 끝난 intent 12개, finding 10개, 최근 fact 20개와 각 수, 그리고 intent의 parents와 yields를 담는다.
 - 끝난 intent는 요약에서 done, exhausted(턴 예산을 다 씀), blocked 중 하나로 보인다.
 - planner는 열리거나 도는 intent가 없고 goal이 열려 있으면 intent를 적어도 하나 더하거나 complete_goal을 불러야 한다.
-- planner는 한 번에 intent를 4개까지 더하고, 실행 한 번에 20번까지 돌며, 라운드마다 16턴 뒤에 마무리 지시를 받고 4턴 더 돈다.
+- planner는 한 라운드에 intent를 4개까지 더하고, 라운드마다 16턴 뒤에 마무리 지시를 받고 4턴 더 돈다.
+- 실행 한 번에 planner가 도는 라운드 수와 더하는 intent 수에는 상한이 없다.
 - planner와 worker는 노드 제목, 설명, 요약을 앱 언어로 쓰고, 명령, 페이로드, URL, 요청과 응답 원문, 도구 인자는 그대로 둔다.
 - planner는 intent를 더할 때 근거가 된 fact와 finding의 id를 parent_ids로 여럿 넘길 수 있고, 각각에서 derived_from으로 잇는다.
 - parent_ids가 비어 있으면 goal에서 spawns로 잇고, 이 그래프의 fact나 finding이 아닌 id가 섞이면 그 intent는 만들지 않고 거절한다.
@@ -47,7 +48,8 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - worker가 턴 예산을 다 쓰면 요청 도구를 막고 마무리 지시를 보낸 뒤 10턴 안에 기록과 finish를 하게 하며, 그 안에 끝내면 intent는 exhausted로 남는다.
 - 동시에 도는 worker 수는 설정값으로 제한하고 기본값은 3이다.
 - 동시에 도는 worker들은 스캔의 guard 하나를 함께 써서 요청 간격과 요청 상한을 나눠 쓴다.
-- 실행 한 번에 planner가 더하는 intent 수(기본 20, 확인 intent 제외), worker당 최대 턴 수(기본 40), 전체 제한 시간(기본 1시간)을 둔다.
+- worker당 최대 턴 수(기본 40)를 둔다.
+- 스캔 전체에는 제한 시간이 없고, planner가 complete_goal을 부르거나, 사용자가 멈추거나, 실패할 때만 끝난다.
 - 에이전트는 server 프로세스에서 돈다.
 - LLM 연결은 `llm_connection` 테이블에 여러 개 둔다.
 - 연결 하나는 공급자, 모델, Base URL, API 키, temperature, 최대 출력 토큰, 컨텍스트 길이를 가진다.
@@ -65,7 +67,7 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - 앱이나 server 프로세스가 다시 켜지면 running 상태로 남은 실행을 같은 실행 기록으로 자동으로 이어 간다.
 - 이어 갈 때 돌던 intent는 open으로 되돌리고, 그 worker는 이미 보낸 요청과 기록한 fact를 프롬프트로 받아 멈춘 곳부터 계속한다.
 - 일시정지한 스캔은 이어 간 뒤에도 일시정지 상태로 남는다.
-- 이어 간 실행은 앱 언어와 planner 사용 여부를 `scan_run`에 저장한 값으로 되살리고, 제한 시간과 planner 라운드는 처음부터 다시 센다.
+- 이어 간 실행은 앱 언어와 planner 사용 여부를 `scan_run`에 저장한 값으로 되살린다.
 - 돌던 intent가 끝나지 못한 채 세 번 연속 이어 간 실행이 또 중단되면 다시 켜질 때 이어 가지 않고 failed로 닫는다.
 - 모델을 못 찾는 등 이어 갈 수 없으면 그 원인으로 실행을 failed로 닫고, 되돌린 intent는 사용자가 다시 시작할 때 이어 간다.
 - intent가 돌았는데 끝난 것이 하나도 없는 실행은 failed로 닫는다.
@@ -75,7 +77,6 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - 스캔 상세는 스캔 전체의 입력과 출력 토큰 합계를 보여 준다.
 - planner는 intent에 high, normal, low 우선순위를 줄 수 있고, 열린 intent는 우선순위가 높은 것부터 실행한다.
 - 스캔을 일시정지하면 진행 중인 worker는 끝까지 돌고, 재개하기 전까지 새 intent와 planner는 시작하지 않는다.
-- 일시정지 중에도 전체 제한 시간은 흐른다.
 - 진행 중인 스캔에서는 에이전트 탭에서 intent 하나를 취소할 수 있다.
 - 끝난 intent의 worker에게 메시지를 보내면 그 intent를 다시 연다.
 - 취소한 intent는 blocked로 닫히고 나머지 intent는 계속 돈다.
