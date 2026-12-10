@@ -28,6 +28,9 @@ const SORT: Record<AssetKind, string> = {
 
 const STATUS = "json_extract(a.detail_json, '$.status')"
 
+const PATH =
+  "substr(json_extract(a.detail_json, '$.url'), instr(substr(json_extract(a.detail_json, '$.url'), 9), '/') + 8)"
+
 export function pageAssets(
   db: AegisDb,
   targetId: number,
@@ -50,7 +53,7 @@ export function pageAssets(
       `SELECT a.id, a.scan_id, a.kind, ${sort} AS sort, a.detail_json, a.first_seen_at, a.last_seen_at, ${findings} AS findings
        FROM asset a
        WHERE a.target_id = $target AND a.kind = $kind
-         AND ($needle = '' OR instr(lower(a.key), $needle) > 0)
+         AND ($needle = '' OR instr(lower(${kind === 'url' ? PATH : 'a.key'}), $needle) > 0)
          AND ($status = 'all'
            OR ($status = 'none' AND ${STATUS} IS NULL)
            OR (${STATUS} / 100) = CAST(substr($status, 1, 1) AS INTEGER))

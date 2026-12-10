@@ -84,6 +84,8 @@ test('web paths filter by text and status class and sort by URL', () => {
     'https://app.example.com/old'
   ])
   expect(list({ query: 'API/' })).toEqual(['POST /api/chat', 'GET /api/chat'])
+  expect(list({ query: 'example' })).toEqual([])
+  expect(list({ query: 'get' })).toEqual([])
   expect(list({ status: '5xx' })).toEqual(['GET /api/chat'])
   expect(list({ status: '4xx' })).toEqual(['GET /admin'])
   expect(list({ status: 'none' })).toEqual(['GET /old'])
