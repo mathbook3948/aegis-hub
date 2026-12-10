@@ -32,6 +32,7 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - planner는 intent를 더할 때 근거가 된 fact와 finding의 id를 basedOn으로 여럿 넘길 수 있고, 각각에서 derived_from으로 잇는다.
 - basedOn이 비어 있으면 goal에서 spawns로 잇고, 이 그래프의 fact나 finding이 아닌 id가 섞이면 intent를 만들지 않고 거절한다.
 - worker는 시작할 때 맡은 intent가 근거로 삼은 노드의 id, 제목, 설명을 받는다.
+- 확인 intent의 worker는 이 근거 목록을 받지 않는다.
 - worker는 finding을 기록할 때 근거가 된 fact의 id를 basedOn으로 여럿 넘길 수 있고, 증거 fact와 함께 각각 proves로 잇는다.
 - worker 하나는 intent 하나를 맡아 실행한다.
 - 동시에 도는 worker 수는 설정값으로 제한하고 기본값은 3이다.

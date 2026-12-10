@@ -13,6 +13,7 @@ import { checklists } from '../checklists'
 import { pageAssets } from '../assets'
 import { openDatabase, type AegisDb } from '../db'
 import { createTarget, getTarget } from '../targets'
+import { listFindings } from '../findings'
 import { ScanRunner } from './runner'
 
 let db: AegisDb
@@ -423,6 +424,10 @@ describe('ScanRunner', () => {
     const finding = detail.nodes.find((n) => n.kind === 'finding')
     const proving = detail.edges.filter((e) => e.rel === 'proves' && e.dstId === finding?.id).map((e) => e.srcId)
     expect(proving.sort()).toEqual([tls, cookie, evidence].sort())
+    expect(listFindings(db)[0]?.evidence).toBe('Set-Cookie: sid=1')
+    const verifyPrompt = workerPrompts.find((p) => p.startsWith('Verify: Session cookie can leak'))
+    expect(verifyPrompt).toBeDefined()
+    expect(verifyPrompt).not.toContain('## Nodes this check is based on')
     const hijack = detail.nodes.find((n) => n.title === 'Session hijack')
     const parents = detail.edges.filter((e) => e.dstId === hijack?.id)
     expect(parents).toEqual([
@@ -432,7 +437,7 @@ describe('ScanRunner', () => {
     expect(detail.nodes.some((n) => n.title === 'Bad parent')).toBe(false)
     expect(refused).toContain(`Node ${scan.id * 1000} is not a fact or finding of this graph.`)
     const hijackPrompt = workerPrompts.find((p) => p.startsWith('Session hijack'))
-    expect(hijackPrompt).toContain('## Facts this check is based on')
+    expect(hijackPrompt).toContain('## Nodes this check is based on')
     expect(hijackPrompt).toContain(`#${tls} [fact] TLS 1.0 accepted`)
     expect(hijackPrompt).toContain(`#${cookie} [fact] Session cookie lacks Secure`)
   })
