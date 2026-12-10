@@ -260,6 +260,37 @@ export interface AgentMessage {
   createdAt: string
 }
 
+export const USAGE_RANGES = [7, 30, 90] as const
+export type UsageRange = (typeof USAGE_RANGES)[number]
+
+export interface UsageTokens {
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+}
+
+export interface UsageDay extends UsageTokens {
+  day: string
+}
+
+export interface UsageModel extends UsageTokens {
+  connection: string
+  model: string
+  calls: number
+}
+
+export interface UsageQuery {
+  days: UsageRange
+  model?: string
+}
+
+export interface UsageReport {
+  days: UsageDay[]
+  models: UsageModel[]
+  modelNames: string[]
+  totals: UsageTokens & { calls: number }
+}
+
 export interface TokenUsage {
   inputTokens: number
   outputTokens: number
@@ -373,6 +404,7 @@ export interface ServerMethods {
   'llm.clearKey': { params: { id: number }; result: LlmOverview }
   'llm.setRoles': { params: LlmRoles; result: LlmOverview }
   'llm.test': { params: LlmConnectionDraft; result: LlmTest }
+  'llm.usage': { params: UsageQuery; result: UsageReport }
 }
 
 export interface ServerEvents {

@@ -11,6 +11,7 @@ import {
 import type { HandlerMap } from '../rpc'
 import type { Secrets } from '../secrets'
 import type { Fetch } from '../tools/curl'
+import { usageReport } from '../usage'
 
 type LlmMethods =
   | 'llm.overview'
@@ -20,6 +21,7 @@ type LlmMethods =
   | 'llm.clearKey'
   | 'llm.setRoles'
   | 'llm.test'
+  | 'llm.usage'
 
 export function llmHandlers(db: AegisDb, secrets: Secrets, fetchImpl?: Fetch): Pick<HandlerMap, LlmMethods> {
   return {
@@ -29,6 +31,7 @@ export function llmHandlers(db: AegisDb, secrets: Secrets, fetchImpl?: Fetch): P
     'llm.remove': ({ id }) => removeConnection(db, secrets, id),
     'llm.clearKey': ({ id }) => clearConnectionKey(db, secrets, id),
     'llm.setRoles': (roles) => setRoles(db, secrets, roles),
-    'llm.test': (draft) => testConnection(db, secrets, draft)
+    'llm.test': (draft) => testConnection(db, secrets, draft),
+    'llm.usage': async (query) => usageReport(db, query)
   }
 }

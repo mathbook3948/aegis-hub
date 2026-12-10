@@ -70,6 +70,7 @@ describe('openDatabase', () => {
       'finding_triage',
       'llm_connection',
       'llm_role',
+      'llm_usage',
       'node',
       'project',
       'scan',

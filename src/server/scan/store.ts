@@ -22,6 +22,7 @@ import type {
 import type { AegisDb } from '../db'
 import { AppError } from '@shared/i18n/errors'
 import { isAppMessage, message } from '@shared/i18n/messages'
+import { addUsage } from '../usage'
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
 
@@ -217,6 +218,14 @@ export class ScanStore {
         scanId,
         MAX_MESSAGES_PER_SCAN
       )
+    addUsage(this.db, {
+      connection: entry.connection,
+      model: entry.model,
+      agent,
+      inputTokens: tokens(entry.inputTokens),
+      outputTokens: tokens(entry.outputTokens),
+      cacheReadTokens: tokens(entry.cacheReadTokens)
+    })
   }
 
   messagesOf(scanId: number, nodeId: number | null): AgentMessage[] {
@@ -471,6 +480,7 @@ const MAX_TOOL_ARGS = 2000
 const tokens = (n: number) => (Number.isFinite(n) && n > 0 ? Math.round(n) : 0)
 
 export interface NewAgentMessage {
+  connection: string
   model: string
   text: string
   toolCalls: AgentToolCall[]

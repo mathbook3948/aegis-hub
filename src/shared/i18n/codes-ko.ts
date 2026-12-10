@@ -44,6 +44,7 @@ export const codesKo: MessageCatalog = {
   'finding.note_too_long': ({ max }) => `메모는 ${max}자까지 쓸 수 있습니다.`,
   'finding.bad_note': () => '메모는 글자로 입력해야 합니다.',
   'finding.bad_format': () => '지원하지 않는 내보내기 형식입니다.',
+  'usage.bad_range': () => '지원하지 않는 사용량 기간입니다.',
   'guard.bad_url': ({ url }) => `올바른 URL이 아닙니다: ${url}`,
   'guard.protocol': ({ protocol }) => `${protocol} 프로토콜은 허용되지 않습니다.`,
   'guard.url_credentials': () => '인증 정보가 들어간 URL은 허용되지 않습니다.',

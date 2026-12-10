@@ -44,7 +44,9 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
     streamFn: streamWith(run.llm),
     toolExecution: 'sequential'
   })
-  agent.subscribe(recordTranscript(run.context.store, run.context.scanId, run.context.intentId, 'worker'))
+  agent.subscribe(
+    recordTranscript(run.context.store, run.context.scanId, run.context.intentId, 'worker', run.llm.connection ?? '')
+  )
   let turns = 0
   let stopReason: AppMessage | null = null
   agent.subscribe((event) => {
