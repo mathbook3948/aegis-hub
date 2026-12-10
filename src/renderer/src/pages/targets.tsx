@@ -314,7 +314,7 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               <TabsTrigger value="agents">
                 {t.scans.tabAgents}
                 {busyAgents > 0 && (
-                  <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 text-primary-foreground tabular-nums">
+                  <span className="rounded bg-primary px-1.5 text-[10px] leading-4 text-primary-foreground tabular-nums">
                     {busyAgents}
                   </span>
                 )}
