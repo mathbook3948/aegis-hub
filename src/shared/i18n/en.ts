@@ -113,6 +113,8 @@ export const en = {
     continue: 'Continue',
     notStarted: 'Not started',
     scanLabel: (v: string) => `Start testing ${v}`,
+    pauseLabel: (v: string) => `Pause testing ${v}`,
+    resumeLabel: (v: string) => `Resume testing ${v}`,
     statusColumn: 'Status',
     findingsColumn: 'Findings',
     remove: 'Remove',

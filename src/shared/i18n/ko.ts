@@ -102,6 +102,8 @@ export const ko: Messages = {
     continue: '이어서 진행',
     notStarted: '시작 전',
     scanLabel: (v) => `${v} 점검 시작`,
+    pauseLabel: (v) => `${v} 점검 일시정지`,
+    resumeLabel: (v) => `${v} 점검 재개`,
     statusColumn: '상태',
     findingsColumn: '취약점',
     remove: '삭제',
