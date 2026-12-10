@@ -169,7 +169,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     name: 'nmap',
     label: 'nmap',
     description:
-      'TCP connect scan of the registered target host, like nmap -sT. Reports open, closed or filtered ports and the first bytes a service sends. Each port spends one request from the scan budget.',
+      'TCP connect scan of the registered target host, like nmap -sT. Reports open, closed or filtered ports and the first bytes a service sends. Each port counts as one request against the rate limit.',
     parameters: nmapParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
@@ -221,7 +221,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     name: 'playwright',
     label: 'playwright',
     description:
-      'Open a page of the registered target host in a headless browser, optionally click or fill elements, and return the rendered text, links, forms, console messages and the requests the page tried. Requests to other hosts are blocked. Every request the page makes spends the scan budget.',
+      'Open a page of the registered target host in a headless browser, optionally click or fill elements, and return the rendered text, links, forms, console messages and the requests the page tried. Requests to other hosts are blocked. Every request the page makes counts against the rate limit.',
     parameters: playwrightParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {

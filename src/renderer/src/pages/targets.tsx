@@ -122,7 +122,7 @@ function TargetList({ navigate }: { navigate: Navigate }) {
         actions={<AddTarget onAdded={rows.reload} />}
       />
       <ErrorText error={actions.error} />
-      <Panel>
+      <Panel fill>
         <div className="flex items-center gap-3 border-b p-3">
           <div className="relative w-72">
             <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -140,7 +140,6 @@ function TargetList({ navigate }: { navigate: Navigate }) {
           colSpan={4}
           empty={needle ? t.targets.noMatch : t.targets.empty}
           getKey={(row) => row.target.id}
-          maxHeight="calc(100svh - 17rem)"
           fixed
           head={
             <TableRow>
@@ -261,7 +260,7 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
 
   return (
     <>
-      <Button variant="ghost" size="sm" className="mb-2 -ml-2" onClick={back}>
+      <Button variant="ghost" size="sm" className="mb-2 -ml-2 self-start" onClick={back}>
         <ArrowLeft />
         {t.targets.allTargets}
       </Button>
@@ -309,7 +308,12 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
       <ErrorText error={error ?? actions.error ?? (missing ? null : targets.error) ?? summary.error ?? detail.error} />
       {target && (
         <>
-          <Tabs value={tab} onValueChange={(value) => setTab(value as TargetTab)} aria-label={t.scans.sections}>
+          <Tabs
+            value={tab}
+            onValueChange={(value) => setTab(value as TargetTab)}
+            aria-label={t.scans.sections}
+            className="min-h-0 flex-1"
+          >
             <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
               <TabsTrigger value="agents">
                 {t.scans.tabAgents}
@@ -327,8 +331,9 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               <TabsTrigger value="calls">{t.scans.attempts}</TabsTrigger>
               <TabsTrigger value="settings">{t.targets.settingsTab}</TabsTrigger>
             </TabsList>
-            <TabsContent value="graph" className="mt-2">
+            <TabsContent value="graph" className="mt-2 flex min-h-0 flex-col">
               <Panel
+                fill
                 title={t.scans.graph}
                 actions={
                   <ToggleGroup
@@ -353,7 +358,7 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                 )}
               </Panel>
             </TabsContent>
-            <TabsContent value="overview" className="mt-2">
+            <TabsContent value="overview" className="mt-2 min-h-0 overflow-y-auto">
               <WorkStats summary={scan ?? null} detail={work ?? null} />
               <div className="grid gap-4 xl:grid-cols-2">
                 <GoalPanel summary={scan ?? null} detail={work ?? null} />
@@ -365,9 +370,7 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                     <Field label={t.targets.host}>
                       <span className="font-mono">{target.host}</span>
                     </Field>
-                    <Field label={t.targets.limits}>
-                      {t.targets.limitValue(target.ratePerMin, target.maxRequestsPerScan)}
-                    </Field>
+                    <Field label={t.targets.limits}>{t.targets.limitValue(target.ratePerMin)}</Field>
                     <Field label={t.targets.writeMethods}>
                       {target.allowWriteMethods ? t.targets.writeAllowed : t.targets.readOnly}
                     </Field>
@@ -384,25 +387,28 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                 </Panel>
               </div>
             </TabsContent>
-            <TabsContent value="agents" className="mt-2">
+            <TabsContent value="agents" className="mt-2 flex min-h-0 flex-col">
               {work ? (
                 <AgentsView detail={work} agents={agents} active={active} />
               ) : (
-                <Panel title={t.scans.tabAgents}>{notStarted}</Panel>
+                <Panel fill title={t.scans.tabAgents}>
+                  {notStarted}
+                </Panel>
               )}
             </TabsContent>
-            <TabsContent value="timeline" className="mt-2">
-              <Panel title={t.scans.tabTimeline}>
+            <TabsContent value="timeline" className="mt-2 flex min-h-0 flex-col">
+              <Panel fill title={t.scans.tabTimeline}>
                 {work ? <Timeline detail={work} active={active} onSelect={setSelected} /> : notStarted}
               </Panel>
             </TabsContent>
-            <TabsContent value="calls" className="mt-2">
-              <Panel title={t.scans.attempts}>
+            <TabsContent value="calls" className="mt-2 flex min-h-0 flex-col">
+              <Panel fill title={t.scans.attempts}>
                 {work ? <ToolCalls detail={work} active={active} onSelect={setSelected} /> : notStarted}
               </Panel>
             </TabsContent>
-            <TabsContent value="findings" className="mt-2">
+            <TabsContent value="findings" className="mt-2 flex min-h-0 flex-col">
               <Panel
+                fill
                 title={t.scans.tabFindings}
                 actions={
                   <div className="flex gap-2">
@@ -424,10 +430,10 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                 {work ? <ScanFindings targetId={work.scan.targetId} onSelect={setSelected} /> : notStarted}
               </Panel>
             </TabsContent>
-            <TabsContent value="assets" className="mt-2">
+            <TabsContent value="assets" className="mt-2 flex min-h-0 flex-col">
               <TargetAssetsView targetId={target.id} />
             </TabsContent>
-            <TabsContent value="settings" className="mt-2">
+            <TabsContent value="settings" className="mt-2 min-h-0 overflow-y-auto">
               <TargetSettingsForm key={target.id} target={target} onSaved={targets.reload} />
             </TabsContent>
           </Tabs>
@@ -466,15 +472,15 @@ function TargetAssetsView({ targetId }: { targetId: number }) {
   const urls = useAssets(targetId, 'url')
 
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-4 xl:grid-cols-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="grid shrink-0 gap-4 xl:grid-cols-2">
         <Panel title={t.targets.ports}>
           <VirtualTable
             list={ports}
             colSpan={3}
             empty={t.targets.noPorts}
             getKey={(asset) => asset.id}
-            maxHeight="20rem"
+            maxHeight="12rem"
             head={
               <TableRow>
                 <TableHead className="pl-4">{t.targets.port}</TableHead>
@@ -503,7 +509,7 @@ function TargetAssetsView({ targetId }: { targetId: number }) {
             colSpan={4}
             empty={t.targets.noTls}
             getKey={(asset) => asset.id}
-            maxHeight="20rem"
+            maxHeight="12rem"
             head={
               <TableRow>
                 <TableHead className="pl-4">{t.targets.port}</TableHead>
@@ -539,13 +545,12 @@ function TargetAssetsView({ targetId }: { targetId: number }) {
           />
         </Panel>
       </div>
-      <Panel title={t.targets.urls}>
+      <Panel fill title={t.targets.urls}>
         <VirtualTable
           list={urls}
           colSpan={5}
           empty={t.targets.noUrls}
           getKey={(asset) => asset.id}
-          maxHeight="28rem"
           head={
             <TableRow>
               <TableHead className="pl-4">{t.targets.method}</TableHead>
@@ -602,14 +607,12 @@ function TlsSubject({ detail }: { detail: TlsAsset }) {
 
 interface SettingsDraft {
   ratePerMin: string
-  maxRequestsPerScan: string
   allowWriteMethods: boolean
   note: string
 }
 
 const toDraft = (target: Target): SettingsDraft => ({
   ratePerMin: String(target.ratePerMin),
-  maxRequestsPerScan: String(target.maxRequestsPerScan),
   allowWriteMethods: target.allowWriteMethods,
   note: target.note
 })
@@ -633,7 +636,6 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
       const updated = await server.call('target.update', {
         id: target.id,
         ratePerMin: Number(draft.ratePerMin),
-        maxRequestsPerScan: Number(draft.maxRequestsPerScan),
         allowWriteMethods: draft.allowWriteMethods,
         note: draft.note
       })
@@ -663,15 +665,6 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
             className="w-32"
             value={draft.ratePerMin}
             onChange={(e) => set('ratePerMin', e.target.value)}
-          />
-        </FormRow>
-        <FormRow id="target-max" label={t.targets.maxRequests} hint={t.targets.maxRequestsHint}>
-          <Input
-            id="target-max"
-            inputMode="numeric"
-            className="w-32"
-            value={draft.maxRequestsPerScan}
-            onChange={(e) => set('maxRequestsPerScan', e.target.value)}
           />
         </FormRow>
         <FormRow id="target-write" label={t.targets.allowWrite} hint={t.targets.allowWriteHint}>

@@ -17,7 +17,7 @@
 - guard는 리다이렉트로 옮겨 갈 주소도 매번 검사하고, 다른 호스트로 가는 리다이렉트는 따라가지 않는다.
 - 네트워크에 닿는 코드는 `src/server/tools/`에만 둔다.
 - 예외로 playwright의 숨은 브라우저 창은 utilityProcess에서 만들 수 없어 main의 `src/main/browser.ts`에서 연다.
-- guard는 target별 분당 요청 수와 스캔당 요청 수를 제한한다.
+- guard는 target별 분당 요청 수만 제한하고, 스캔 전체의 요청 총량은 제한하지 않는다.
 - PUT, PATCH, DELETE 요청은 target 설정으로 켠 경우에만 허용한다.
 - 경로 제외 설정은 두지 않고, 등록한 호스트의 모든 경로를 점검 대상으로 본다.
 - 스캔이 도는 동안에는 target 설정을 바꿀 수 없다.

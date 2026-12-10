@@ -7,7 +7,10 @@ const DETAIL_CHARS = 160
 export class ActivityBoard {
   private readonly scans = new Map<number, Map<string, AgentActivity>>()
 
-  constructor(private readonly now: () => Date = () => new Date()) {}
+  constructor(
+    private readonly now: () => Date = () => new Date(),
+    private readonly changed: (scanId: number) => void = () => undefined
+  ) {}
 
   start(scanId: number, agent: AgentName, nodeId: number | null, title: string): string {
     const key = nodeId === null ? agent : `${agent}:${nodeId}`
@@ -25,6 +28,7 @@ export class ActivityBoard {
       startedAt: at,
       phaseAt: at
     })
+    this.changed(scanId)
     return key
   }
 
@@ -52,17 +56,20 @@ export class ActivityBoard {
             .trim()
           if (text) entry.text = text.slice(-TEXT_CHARS)
           if (entry.phase !== 'thinking') this.setPhase(scanId, key, 'thinking')
+          this.changed(scanId)
           break
         }
         case 'tool_execution_start':
           entry.tool = event.toolName
           entry.detail = argsSummary(event.args)
           this.setPhase(scanId, key, 'tool')
+          this.changed(scanId)
           break
         case 'tool_execution_end':
           entry.tool = null
           entry.detail = null
           this.setPhase(scanId, key, 'thinking')
+          this.changed(scanId)
           break
       }
     }
@@ -70,6 +77,7 @@ export class ActivityBoard {
 
   end(scanId: number, key: string): void {
     this.scans.get(scanId)?.delete(key)
+    this.changed(scanId)
   }
 
   list(scanId: number): AgentActivity[] {
@@ -78,6 +86,7 @@ export class ActivityBoard {
 
   clear(scanId: number): void {
     this.scans.delete(scanId)
+    this.changed(scanId)
   }
 
   private setPhase(scanId: number, key: string, phase: AgentPhase): void {

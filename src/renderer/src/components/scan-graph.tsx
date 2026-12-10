@@ -97,7 +97,7 @@ export function ScanGraph({
   }, [detail])
 
   return (
-    <div className="h-[calc(100vh-20rem)] min-h-[32rem] w-full" data-testid="scan-graph">
+    <div className="min-h-[20rem] w-full flex-1" data-testid="scan-graph">
       <ReactFlow
         nodes={nodes}
         edges={edges}

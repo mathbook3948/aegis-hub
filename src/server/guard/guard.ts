@@ -8,7 +8,7 @@ export class BudgetExhaustedError extends GuardError {}
 export interface GuardPolicy {
   host: string
   ratePerMin: number
-  maxRequests: number
+  maxRequests?: number
   allowWriteMethods: boolean
 }
 
@@ -73,7 +73,9 @@ export class Guard {
   }
 
   get requestsLeft(): number {
-    return Math.max(0, this.policy.maxRequests - this.used)
+    return this.policy.maxRequests === undefined
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, this.policy.maxRequests - this.used)
   }
 
   acquire(signal?: AbortSignal): Promise<void> {
@@ -84,8 +86,9 @@ export class Guard {
 
   private async take(signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted()
-    if (this.used >= this.policy.maxRequests) {
-      throw new BudgetExhaustedError(message('guard.budget_used', { max: this.policy.maxRequests }))
+    const max = this.policy.maxRequests
+    if (max !== undefined && this.used >= max) {
+      throw new BudgetExhaustedError(message('guard.budget_used', { max }))
     }
     const wait = this.nextAt - this.clock.now()
     if (wait > 0) await this.clock.sleep(wait, signal)

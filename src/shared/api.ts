@@ -21,7 +21,6 @@ export interface Target {
   host: string
   ownerConfirmedAt: string
   ratePerMin: number
-  maxRequestsPerScan: number
   allowWriteMethods: boolean
   note: string
   createdAt: string
@@ -30,7 +29,6 @@ export interface Target {
 export interface TargetSettings {
   id: number
   ratePerMin: number
-  maxRequestsPerScan: number
   allowWriteMethods: boolean
   note: string
 }
@@ -534,6 +532,7 @@ export interface ServerMethods {
 export interface ServerEvents {
   'system.heartbeat': { at: number }
   'scan.updated': { scanId: number; status: ScanStatus }
+  'scan.activity': { scanId: number; agents: AgentActivity[]; at: number }
 }
 
 export type MethodName = keyof ServerMethods

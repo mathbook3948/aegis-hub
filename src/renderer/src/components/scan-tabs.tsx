@@ -23,7 +23,7 @@ import {
 import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-graph'
 import { Badge } from '@renderer/components/ui/badge'
 import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
-import { TAB_HEIGHT, VirtualList, VirtualTable } from '@renderer/components/virtual-list'
+import { FILL, VirtualList, VirtualTable } from '@renderer/components/virtual-list'
 import { useI18n } from '@renderer/i18n'
 import { useCursorList, usePolling } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
@@ -140,7 +140,7 @@ export function Timeline({
       getKey={eventKey}
       gap={0}
       estimate={37}
-      maxHeight={TAB_HEIGHT}
+      maxHeight={FILL}
       className="[&_ol]:divide-y"
       renderItem={(event, measure) => {
         const { icon, text, node } = row(event)
@@ -193,7 +193,7 @@ export function ToolCalls({
   const tools = calls.page?.tools ?? []
 
   return (
-    <div>
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-3 border-b p-3">
         <SelectField
           label={t.scans.toolFilter}
@@ -206,7 +206,6 @@ export function ToolCalls({
       <VirtualTable
         list={calls}
         colSpan={5}
-        maxHeight="max(16rem, calc(100svh - 35rem))"
         empty={t.scans.noCalls}
         getKey={(call) => call.id}
         head={
@@ -273,7 +272,7 @@ export function ScanFindings({ targetId, onSelect }: { targetId: number; onSelec
   }
 
   return (
-    <div>
+    <div className="flex min-h-0 flex-1 flex-col">
       <ErrorText error={error} />
       <VirtualTable
         list={findings}
