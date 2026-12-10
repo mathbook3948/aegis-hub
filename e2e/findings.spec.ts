@@ -56,8 +56,8 @@ test('a finding opens on its own page and its status, severity and note can be c
       await pick(page, 'Status', 'In progress')
       await pick(page, 'Severity', 'Critical')
       await page.getByLabel('Note').fill('Ops owns the fix')
-      await page.getByRole('button', { name: 'Save' }).click()
-      await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
+      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeDisabled()
 
       await page.getByRole('button', { name: 'All findings' }).click()
       const row = page.getByRole('row', { name: 'Details of Admin panel without login' })
@@ -66,8 +66,8 @@ test('a finding opens on its own page and its status, severity and note can be c
 
       await page.getByRole('row', { name: 'Details of Admin panel without login' }).click()
       await pick(page, 'Status', 'False positive')
-      await page.getByRole('button', { name: 'Save' }).click()
-      await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
+      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'Saved', exact: true })).toBeDisabled()
       await page.getByRole('button', { name: 'All findings' }).click()
       await expect(page.getByText('No findings match.')).toBeVisible()
     } finally {

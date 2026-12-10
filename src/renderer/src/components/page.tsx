@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, type LucideIcon } from 'lucide-react'
 import type {
   AppMessage,
   Finding,
@@ -338,6 +338,38 @@ export function FormSection({
       <div className="min-h-0 flex-1 divide-y overflow-y-auto [scrollbar-width:thin]">{children}</div>
       {footer && <div className="flex items-center gap-3 border-t bg-muted/30 px-6 py-3">{footer}</div>}
     </section>
+  )
+}
+
+export function SaveButton({
+  dirty,
+  saving,
+  saved,
+  className
+}: {
+  dirty: boolean
+  saving: boolean
+  saved: boolean
+  className?: string
+}) {
+  const { t } = useI18n()
+  if (dirty || saving) {
+    return (
+      <Button type="submit" className={className} disabled={saving}>
+        {t.common.save}
+      </Button>
+    )
+  }
+  return (
+    <Button
+      type="submit"
+      variant="ghost"
+      className={cn('disabled:opacity-100', saved ? 'text-success' : 'text-muted-foreground/60', className)}
+      disabled
+    >
+      {saved && <Check />}
+      {saved ? t.common.saved : t.common.save}
+    </Button>
   )
 }
 

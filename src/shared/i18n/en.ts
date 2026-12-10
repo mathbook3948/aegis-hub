@@ -67,7 +67,8 @@ export const en = {
     viewAll: 'View all',
     loadingMore: 'Loading more',
     refresh: 'Refresh',
-    save: 'Save'
+    save: 'Save',
+    saved: 'Saved'
   },
   dashboard: {
     targets: 'Targets',
@@ -191,8 +192,7 @@ export const en = {
     allowWrite: 'Allow write methods',
     allowWriteHint: 'Allows POST, PUT, DELETE and more. Off for production.',
     otherSection: 'Other',
-    noteHint: 'Owner, test window and so on.',
-    saved: 'Saved'
+    noteHint: 'Owner, test window and so on.'
   },
   scans: {
     checksSummary: (running: number, open: number, done: number) => `${running} running, ${open} waiting, ${done} done`,

@@ -16,6 +16,7 @@ import {
   LinkRow,
   PageHeader,
   Panel,
+  SaveButton,
   RowActions,
   SelectField,
   SeverityCounts
@@ -490,7 +491,6 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
   const [saved, setSaved] = useState(false)
   const set = <K extends keyof SettingsDraft>(key: K, value: SettingsDraft[K]) => {
     setDraft((current) => ({ ...current, [key]: value }))
-    setSaved(false)
   }
   const dirty = JSON.stringify(draft) !== JSON.stringify(toDraft(target))
 
@@ -553,10 +553,7 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
       </FormSection>
       <div className="flex items-center justify-end gap-3">
         <ErrorText error={error} />
-        {saved && !dirty && <span className="text-xs text-success">{t.targets.saved}</span>}
-        <Button type="submit" disabled={!dirty || saving}>
-          {t.common.save}
-        </Button>
+        <SaveButton dirty={dirty} saving={saving} saved={saved} />
       </div>
     </form>
   )

@@ -56,7 +56,8 @@ export const ko: Messages = {
     viewAll: '전체 보기',
     loadingMore: '더 불러오는 중',
     refresh: '새로고침',
-    save: '저장'
+    save: '저장',
+    saved: '저장됨'
   },
   dashboard: {
     targets: '대상',
@@ -180,8 +181,7 @@ export const ko: Messages = {
     allowWrite: '쓰기 메서드 허용',
     allowWriteHint: 'POST, PUT, DELETE 등을 허용합니다. 운영 호스트는 끄세요.',
     otherSection: '기타',
-    noteHint: '담당자, 점검 가능 시간 등',
-    saved: '저장됨'
+    noteHint: '담당자, 점검 가능 시간 등'
   },
   scans: {
     checksSummary: (running, open, done) => `진행 ${running}, 대기 ${open}, 완료 ${done}`,
