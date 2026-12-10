@@ -44,14 +44,13 @@ export async function nmap(
   signal?: AbortSignal
 ): Promise<NmapResult> {
   const started = Date.now()
-  const ports = [...new Set(input.ports ?? COMMON_PORTS)]
+  const { scope } = guard.policy
+  const ports = [...new Set(input.ports ?? (scope.kind === 'origin' ? [scope.port] : COMMON_PORTS))]
   if (ports.length === 0) throw new GuardError(message('guard.no_ports'))
   if (ports.length > MAX_PORTS) throw new GuardError(message('guard.too_many_ports', { max: MAX_PORTS }))
-  for (const port of ports) {
-    if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new GuardError(message('guard.bad_port', { port }))
-  }
+  for (const port of ports) guard.checkPort(port)
   const timeoutMs = Math.min(Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 100), MAX_TIMEOUT_MS)
-  const host = socketHost(guard.policy.host)
+  const host = socketHost(scope.host)
   const results: PortResult[] = []
   let stoppedEarly: string | null = null
   for (const port of ports) {
@@ -65,7 +64,7 @@ export async function nmap(
     results.push(await probe(host, port, timeoutMs, signal))
   }
   return {
-    host: guard.policy.host,
+    host: scope.host,
     ports: results,
     stoppedEarly,
     budgetExhausted: stoppedEarly !== null,

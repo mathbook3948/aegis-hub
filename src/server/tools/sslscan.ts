@@ -1,8 +1,7 @@
 import { isIP } from 'node:net'
 import { connect, type PeerCertificate, type SecureVersion } from 'node:tls'
-import { BudgetExhaustedError, GuardError, type Guard } from '../guard/guard'
+import { BudgetExhaustedError, type Guard } from '../guard/guard'
 import { socketHost } from './nmap'
-import { message } from '@shared/i18n/messages'
 
 export const TLS_VERSIONS: SecureVersion[] = ['TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1.3']
 
@@ -68,9 +67,10 @@ export async function sslscan(
   signal?: AbortSignal
 ): Promise<SslscanResult> {
   const started = Date.now()
-  const port = input.port ?? 443
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new GuardError(message('guard.bad_port', { port }))
-  const host = socketHost(guard.policy.host)
+  const { scope } = guard.policy
+  const port = input.port ?? (scope.kind === 'origin' ? scope.port : 443)
+  guard.checkPort(port)
+  const host = socketHost(scope.host)
   const servername = isIP(host) ? undefined : host
   const base = { host, port, servername, timeoutMs: TIMEOUT_MS, signal }
 
@@ -106,7 +106,7 @@ export async function sslscan(
     }
   }
   return {
-    host: guard.policy.host,
+    host: scope.host,
     port,
     handshake,
     error,
