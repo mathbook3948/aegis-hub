@@ -6,12 +6,14 @@ import type {
   AppMessage,
   AssetKind,
   EdgeRel,
+  IntentState,
   NodeKind,
   Scan,
   ScanAttempt,
   ScanDetail,
   ScanEdge,
   ScanNode,
+  ScanRun,
   ScanStats,
   ScanStatus,
   ScanSummary,
@@ -36,8 +38,10 @@ interface ScanRow {
   started_at: string | null
   finished_at: string | null
   paused_at: string | null
-  retest_of: number | null
+  goal: string | null
 }
+
+const SCAN_SELECT = `SELECT s.*, (SELECT g.state FROM node g WHERE g.scan_id = s.id AND g.kind = 'goal' ORDER BY g.id LIMIT 1) AS goal FROM scan s`
 
 interface NodeRow {
   id: number
@@ -89,75 +93,87 @@ export class ScanStore {
   }
 
   isActive(targetId: number): boolean {
-    return this.listScans(targetId).some((s) => s.status === 'queued' || s.status === 'running')
+    const scan = this.scanOf(targetId)
+    return scan !== null && (scan.status === 'queued' || scan.status === 'running')
   }
 
-  createScan(targetId: number, retestOf: number | null = null): Scan {
-    const id = Number(
-      this.db.prepare('INSERT INTO scan (target_id, retest_of) VALUES (?, ?)').run(targetId, retestOf).lastInsertRowid
-    )
-    return this.getScan(id)
+  ensureScan(targetId: number): Scan {
+    this.db.prepare('INSERT INTO scan (target_id) VALUES (?) ON CONFLICT(target_id) DO NOTHING').run(targetId)
+    const scan = this.scanOf(targetId)
+    if (!scan) throw new ScanNotFoundError(message('scan.not_found', { id: targetId }))
+    return scan
+  }
+
+  scanOf(targetId: number): Scan | null {
+    const row = this.db.prepare(`${SCAN_SELECT} WHERE s.target_id = ?`).get(targetId)
+    return row ? toScan(row as unknown as ScanRow) : null
   }
 
   getScan(id: number): Scan {
-    const row = this.db.prepare('SELECT * FROM scan WHERE id = ?').get(id)
+    const row = this.db.prepare(`${SCAN_SELECT} WHERE s.id = ?`).get(id)
     if (!row) throw new ScanNotFoundError(message('scan.not_found', { id }))
     return toScan(row as unknown as ScanRow)
   }
 
-  listScans(targetId: number): ScanSummary[] {
-    const rows = this.db.prepare('SELECT * FROM scan WHERE target_id = ? ORDER BY id DESC').all(targetId)
-    const stats = this.statsByScan(targetId)
-    return rows.map((row) => {
-      const scan = toScan(row as unknown as ScanRow)
-      return { ...scan, stats: stats.get(scan.id) ?? emptyStats() }
-    })
+  summaryOf(targetId: number): ScanSummary | null {
+    const scan = this.scanOf(targetId)
+    return scan ? { ...scan, stats: this.statsOf(scan.id) } : null
   }
 
-  private statsByScan(targetId: number): Map<number, ScanStats> {
-    const out = new Map<number, ScanStats>()
-    const get = (id: number) => {
-      let s = out.get(id)
-      if (!s) {
-        s = emptyStats()
-        out.set(id, s)
-      }
-      return s
-    }
+  statsOf(scanId: number): ScanStats {
+    const stats = emptyStats()
     const nodes = this.db
       .prepare(
-        `SELECT n.scan_id, n.kind, n.state, COALESCE((SELECT ft.severity FROM finding_triage ft WHERE ft.node_id = n.id), json_extract(n.payload_json, '$.severity')) AS severity
-         FROM node n JOIN scan s ON s.id = n.scan_id
-         WHERE s.target_id = ? AND n.kind IN ('intent', 'finding')`
+        `SELECT n.kind, n.state, COALESCE((SELECT ft.severity FROM finding_triage ft WHERE ft.node_id = n.id), json_extract(n.payload_json, '$.severity')) AS severity
+         FROM node n WHERE n.scan_id = ? AND n.kind IN ('intent', 'finding')`
       )
-      .all(targetId) as { scan_id: number; kind: string; state: string; severity: unknown }[]
+      .all(scanId) as { kind: string; state: string; severity: unknown }[]
     for (const n of nodes) {
-      const s = get(n.scan_id)
       if (n.kind === 'intent') {
-        s.intentsTotal += 1
-        if (n.state === 'done' || n.state === 'blocked') s.intentsDone += 1
+        if (INTENT_STATES.includes(n.state as IntentState)) stats.checks[n.state as IntentState] += 1
       } else if (n.state === 'confirmed') {
         const severity = SEVERITY_KEYS.includes(n.severity as Severity) ? (n.severity as Severity) : 'info'
-        s.findings[severity] += 1
+        stats.findings[severity] += 1
       }
     }
-    const attempts = this.db
-      .prepare(
-        'SELECT a.scan_id, COUNT(*) AS n FROM attempt a JOIN scan s ON s.id = a.scan_id WHERE s.target_id = ? GROUP BY a.scan_id'
-      )
-      .all(targetId) as { scan_id: number; n: number }[]
-    for (const a of attempts) get(a.scan_id).attempts = a.n
-    return out
+    stats.attempts = this.countAttempts(scanId)
+    return stats
+  }
+
+  runsOf(scanId: number): ScanRun[] {
+    this.getScan(scanId)
+    const rows = this.db
+      .prepare(`SELECT * FROM scan_run WHERE scan_id = ? ORDER BY id DESC LIMIT ${MAX_LISTED}`)
+      .all(scanId) as unknown as RunRow[]
+    return rows.map(toRun)
   }
 
   markRunning(id: number): void {
-    this.db.prepare(`UPDATE scan SET status = 'running', started_at = ${NOW} WHERE id = ?`).run(id)
+    this.db
+      .prepare(
+        `UPDATE scan SET status = 'running', error = NULL, started_at = ${NOW}, finished_at = NULL, paused_at = NULL WHERE id = ?`
+      )
+      .run(id)
+    this.db.prepare(`INSERT INTO scan_run (scan_id, started_at) VALUES (?, ${NOW})`).run(id)
   }
 
   finish(id: number, status: Exclude<ScanStatus, 'queued' | 'running'>, error: AppMessage | null = null): void {
+    const json = error === null ? null : JSON.stringify(error)
     this.db
       .prepare(`UPDATE scan SET status = ?, error = ?, finished_at = ${NOW}, paused_at = NULL WHERE id = ?`)
-      .run(status, error === null ? null : JSON.stringify(error), id)
+      .run(status, json, id)
+    this.db
+      .prepare(
+        `UPDATE scan_run SET status = ?, error = ?, finished_at = ${NOW} WHERE scan_id = ? AND status = 'running'`
+      )
+      .run(status, json, id)
+  }
+
+  goalOf(scanId: number): ScanNode | null {
+    const row = this.db
+      .prepare("SELECT * FROM node WHERE scan_id = ? AND kind = 'goal' ORDER BY id LIMIT 1")
+      .get(scanId)
+    return row ? toNode(row as unknown as NodeRow) : null
   }
 
   setPaused(id: number, paused: boolean): boolean {
@@ -188,7 +204,7 @@ export class ScanStore {
   reopenIntent(nodeId: number): void {
     this.db
       .prepare(
-        `UPDATE node SET state = 'open', payload_json = json_remove(payload_json, '$.outcome'), updated_at = ${NOW}
+        `UPDATE node SET state = 'open', payload_json = json_remove(payload_json, '$.outcome', '$.verdict'), updated_at = ${NOW}
          WHERE id = ? AND kind = 'intent' AND state IN ('done', 'blocked')`
       )
       .run(nodeId)
@@ -199,7 +215,7 @@ export class ScanStore {
       .prepare(
         `INSERT INTO agent_message (scan_id, node_id, agent, model, text, tool_calls_json, stop_reason, input_tokens, output_tokens, cache_read_tokens)
          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-         WHERE (SELECT COUNT(*) FROM agent_message WHERE scan_id = ?) < ?`
+         WHERE (SELECT COUNT(*) FROM agent_message WHERE scan_id = ? AND created_at >= (SELECT started_at FROM scan WHERE id = ?)) < ?`
       )
       .run(
         scanId,
@@ -217,7 +233,8 @@ export class ScanStore {
         tokens(entry.outputTokens),
         tokens(entry.cacheReadTokens),
         scanId,
-        MAX_MESSAGES_PER_SCAN
+        scanId,
+        MAX_MESSAGES_PER_RUN
       )
     addUsage(this.db, {
       connection: entry.connection,
@@ -263,11 +280,21 @@ export class ScanStore {
   }
 
   failInterrupted(): number {
+    const reason = JSON.stringify(message('scan.interrupted'))
+    this.db
+      .prepare(
+        `UPDATE node SET state = 'blocked', payload_json = json_set(payload_json, '$.outcome', json(?)), updated_at = ${NOW}
+         WHERE kind = 'intent' AND state = 'running'`
+      )
+      .run(JSON.stringify({ kind: 'stopped', reason: message('scan.interrupted') }))
+    this.db
+      .prepare(`UPDATE scan_run SET status = 'failed', error = ?, finished_at = ${NOW} WHERE status = 'running'`)
+      .run(reason)
     const result = this.db
       .prepare(
         `UPDATE scan SET status = 'failed', error = ?, finished_at = ${NOW}, paused_at = NULL WHERE status IN ('queued', 'running')`
       )
-      .run(JSON.stringify(message('scan.interrupted')))
+      .run(reason)
     return Number(result.changes)
   }
 
@@ -276,6 +303,17 @@ export class ScanStore {
       .prepare('INSERT INTO node (scan_id, kind, state, title, detail, payload_json) VALUES (?, ?, ?, ?, ?, ?)')
       .run(scanId, node.kind, node.state, node.title, node.detail ?? '', JSON.stringify(node.payload ?? {}))
     return Number(result.lastInsertRowid)
+  }
+
+  setVerdict(
+    intentId: number,
+    verdict: { result: 'reproduced' | 'not_reproduced'; steps: string; evidence: string }
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE node SET payload_json = json_set(payload_json, '$.verdict', json(?)), updated_at = ${NOW} WHERE id = ? AND kind = 'intent'`
+      )
+      .run(JSON.stringify(verdict), intentId)
   }
 
   setNodeState(id: number, state: string, payload?: Record<string, unknown>): void {
@@ -409,9 +447,13 @@ export class ScanStore {
   }
 
   timeline(scanId: number): TimelineEvent[] {
-    const scan = this.getScan(scanId)
-    const events: TimelineEvent[] = [{ kind: 'scan', at: scan.createdAt, phase: 'created' }]
-    if (scan.startedAt) events.push({ kind: 'scan', at: scan.startedAt, phase: 'started' })
+    const runs = this.runsOf(scanId)
+    const events: TimelineEvent[] = runs.map((run) => ({
+      kind: 'scan',
+      at: run.startedAt,
+      phase: 'started',
+      runId: run.id
+    }))
     const messages = this.db
       .prepare(
         `SELECT * FROM (SELECT * FROM agent_message WHERE scan_id = ? ORDER BY id DESC LIMIT ${MAX_LISTED}) ORDER BY id`
@@ -448,7 +490,8 @@ export class ScanStore {
     for (const n of nodes) events.push({ kind: 'node', at: n.created_at, nodeId: n.id })
     for (const m of this.ownerMessages(scanId))
       events.push({ kind: 'owner', at: m.createdAt, id: m.id, nodeId: m.nodeId, text: m.text })
-    if (scan.finishedAt) events.push({ kind: 'scan', at: scan.finishedAt, phase: 'finished' })
+    for (const run of runs)
+      if (run.finishedAt) events.push({ kind: 'scan', at: run.finishedAt, phase: 'finished', runId: run.id })
     return events
       .map((event, order) => ({ event, order }))
       .sort((x, y) => (x.event.at < y.event.at ? -1 : x.event.at > y.event.at ? 1 : x.order - y.order))
@@ -501,10 +544,11 @@ export class ScanStore {
 
 const SEVERITY_KEYS: Severity[] = ['critical', 'high', 'medium', 'low', 'info']
 
+const INTENT_STATES: IntentState[] = ['open', 'running', 'done', 'blocked']
+
 function emptyStats(): ScanStats {
   return {
-    intentsDone: 0,
-    intentsTotal: 0,
+    checks: { open: 0, running: 0, done: 0, blocked: 0 },
     findings: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
     attempts: 0
   }
@@ -512,7 +556,7 @@ function emptyStats(): ScanStats {
 
 const MAX_ASSETS_PER_KIND = 1000
 const MAX_MESSAGE_TEXT = 8000
-const MAX_MESSAGES_PER_SCAN = 1500
+const MAX_MESSAGES_PER_RUN = 1500
 const MAX_MESSAGES_SHOWN = 300
 const MAX_LISTED = 2000
 const TIMELINE_TEXT = 240
@@ -581,7 +625,25 @@ function toScan(row: ScanRow): Scan {
     startedAt: row.started_at,
     finishedAt: row.finished_at,
     pausedAt: row.paused_at,
-    retestOf: row.retest_of
+    goal: row.goal === 'met' ? 'met' : 'open'
+  }
+}
+
+interface RunRow {
+  id: number
+  status: ScanRun['status']
+  error: string | null
+  started_at: string
+  finished_at: string | null
+}
+
+function toRun(row: RunRow): ScanRun {
+  return {
+    id: row.id,
+    status: row.status,
+    error: row.error === null ? null : parseMessage(row.error),
+    startedAt: row.started_at,
+    finishedAt: row.finished_at
   }
 }
 

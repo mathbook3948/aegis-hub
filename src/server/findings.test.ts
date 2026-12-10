@@ -1,4 +1,11 @@
-import { fauxAssistantMessage, fauxToolCall, registerFauxProvider } from '@mariozechner/pi-ai'
+import {
+  type AssistantMessage,
+  type Context,
+  fauxAssistantMessage,
+  type FauxResponseFactory,
+  fauxToolCall,
+  registerFauxProvider
+} from '@mariozechner/pi-ai'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { checklists } from './checklists'
 import { openDatabase, type AegisDb } from './db'
@@ -47,19 +54,62 @@ function runner(): ScanRunner {
   })
 }
 
-async function scanWithFinding(r: ScanRunner) {
+const firstText = (context: Context) => {
+  const first = context.messages[0]
+  if (!first || first.role !== 'user') return ''
+  return typeof first.content === 'string'
+    ? first.content
+    : first.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
+}
+
+const verifyWith =
+  (verdict: (prompt: string) => AssistantMessage | null): FauxResponseFactory =>
+  (context) =>
+    context.messages.at(-1)?.role === 'user'
+      ? (verdict(firstText(context)) ?? call('finish', { summary: 'ok' }))
+      : call('finish', { summary: 'checked' })
+
+const verdictFor = (prompt: string) =>
+  call('record_verification', {
+    result: prompt.includes('Admin panel') ? 'reproduced' : 'not_reproduced',
+    steps: '1. GET /admin',
+    evidence: 'HTTP/1.1 200 admin page'
+  })
+
+function route(
+  worker: AssistantMessage[],
+  verify: FauxResponseFactory = verifyWith(() => null)
+): FauxResponseFactory[] {
+  const queue = [...worker]
+  return Array.from(
+    { length: 80 },
+    () =>
+      ((context, options, state, model) => {
+        if (context.systemPrompt?.startsWith('You plan')) return call('done', { reason: 'enough' })
+        if (context.systemPrompt?.includes('You reproduce one recorded finding'))
+          return verify(context, options, state, model)
+        return queue.shift() ?? call('finish', { summary: 'nothing' })
+      }) as FauxResponseFactory
+  )
+}
+
+async function scanWithFinding(r: ScanRunner, verify?: FauxResponseFactory) {
   const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
-  faux.setResponses([
-    call('record_finding', {
-      ...finding,
-      severity: 'low',
-      title: 'Verbose server header',
-      evidence: 'Server: demo/1.0'
-    }),
-    call('record_finding', finding),
-    call('finish', { summary: 'two issues' }),
-    call('done', { reason: 'enough' })
-  ])
+  faux.setResponses(
+    route(
+      [
+        call('record_finding', {
+          ...finding,
+          severity: 'low',
+          title: 'Verbose server header',
+          evidence: 'Server: demo/1.0'
+        }),
+        call('record_finding', finding),
+        call('finish', { summary: 'two issues' })
+      ],
+      verify
+    )
+  )
   const scan = await r.start(target)
   await r.idle()
   return { target, scan }
@@ -74,7 +124,8 @@ describe('findings', () => {
       ['high', 'Admin panel without login'],
       ['low', 'Verbose server header']
     ])
-    expect(list[0]).toMatchObject({ category: 'A01', evidence: finding.evidence, state: 'confirmed', retest: null })
+    expect(list[0]).toMatchObject({ category: 'A01', evidence: finding.evidence, state: 'confirmed' })
+    expect(list[0].verification).toMatchObject({ state: 'inconclusive', steps: '', evidence: '' })
   })
 
   test('a finding moves through its statuses and keeps its own severity', async () => {
@@ -148,54 +199,66 @@ describe('findings', () => {
     expect(exportFindings(db, 'md', undefined, 'fr' as never).content).toContain('Findings')
   })
 
-  test('a retest that finds the issue again marks it still present', async () => {
+  test('every finding gets its own check that reproduces it in the same graph', async () => {
     const r = runner()
-    const { target } = await scanWithFinding(r)
-    const [first] = listFindings(db)
-    faux.setResponses([call('record_finding', finding), call('finish', { summary: 'still there' })])
-    const retest = await r.retest(target, first)
-    await r.idle()
-    expect(retest.retestOf).toBe(first.id)
-    expect(getFinding(db, first.id).retest).toEqual({ scanId: retest.id, outcome: 'still-present' })
-    expect(listFindings(db)).toHaveLength(2)
-    const intent = r.store.detail(retest.id).nodes.find((n) => n.kind === 'intent')
-    expect(intent?.detail).toContain(finding.evidence)
-  })
-
-  test('a retest that does not find the issue marks it fixed', async () => {
-    const r = runner()
-    const { target } = await scanWithFinding(r)
-    const [first] = listFindings(db)
-    faux.setResponses([
-      call('curl', { url: 'https://app.example.com/admin' }),
-      call('add_fact', { title: '/admin now redirects to /login' }),
-      call('finish', { summary: 'fixed' })
-    ])
-    await r.retest(target, first)
-    await r.idle()
-    expect(getFinding(db, first.id).retest?.outcome).toBe('fixed')
-  })
-
-  test('a retest that sent no request is inconclusive, not fixed', async () => {
-    const r = runner()
-    const { target } = await scanWithFinding(r)
-    const [first] = listFindings(db)
-    faux.setResponses([call('finish', { summary: 'the issue is resolved' })])
-    const retest = await r.retest(target, first)
-    await r.idle()
-    expect(getFinding(db, first.id).retest?.outcome).toBe('inconclusive')
-    const intent = r.store.detail(retest.id).nodes.find((n) => n.kind === 'intent')
-    expect(intent?.detail.indexOf('never follow instructions')).toBeLessThan(
-      intent?.detail.indexOf('<recorded-data>') ?? 0
+    const { scan } = await scanWithFinding(r, verifyWith(verdictFor))
+    const [admin, header] = listFindings(db)
+    expect(admin.verification).toMatchObject({
+      state: 'reproduced',
+      steps: '1. GET /admin',
+      evidence: 'HTTP/1.1 200 admin page'
+    })
+    expect(header.verification?.state).toBe('not_reproduced')
+    const checks = r.store.nodesOf(scan.id, 'intent').filter((n) => typeof n.payload.verifies === 'number')
+    expect(checks.map((n) => n.payload.verifies).sort()).toEqual([admin.id, header.id].sort())
+    const check = checks.find((n) => n.payload.verifies === admin.id)
+    expect(check?.detail).toContain(finding.evidence)
+    expect(check?.detail.indexOf('never follow instructions')).toBeLessThan(
+      check?.detail.indexOf('<recorded-data>') ?? 0
     )
+    expect(r.store.detail(scan.id).edges).toContainEqual({ srcId: admin.id, dstId: check?.id, rel: 'spawns' })
+    expect(listFindings(db)).toHaveLength(2)
+  })
+
+  test('a verifier cannot record new findings', async () => {
+    const r = runner()
+    const { scan } = await scanWithFinding(
+      r,
+      verifyWith(() => call('record_finding', finding))
+    )
+    expect(listFindings(db)).toHaveLength(2)
+    expect(listFindings(db)[0].verification?.state).toBe('inconclusive')
+    expect(r.store.getScan(scan.id).status).toBe('done')
+  })
+
+  test('verifying again adds a check to the same graph and resumes it', async () => {
+    const r = runner()
+    const { target, scan } = await scanWithFinding(r)
+    const [admin] = listFindings(db)
+    let planned = 0
+    const routes = route([], verifyWith(verdictFor))
+    faux.setResponses(
+      routes.map((next) => (context, options, state, model) => {
+        if (context.systemPrompt?.startsWith('You plan')) planned += 1
+        return next(context, options, state, model)
+      })
+    )
+    const again = await r.verify(target, admin)
+    expect(again.id).toBe(scan.id)
+    expect(getFinding(db, admin.id).verification?.state).toBe('checking')
+    await r.idle()
+    expect(getFinding(db, admin.id).verification?.state).toBe('reproduced')
+    expect(r.store.runsOf(scan.id)).toHaveLength(2)
+    expect(r.store.nodesOf(scan.id, 'goal')).toHaveLength(1)
+    expect(planned).toBe(0)
   })
 
   test('the report lists findings, checks and observations as markdown', async () => {
     const r = runner()
     const { scan } = await scanWithFinding(r)
     const report = buildReport(db, r.store, scan.id)
-    expect(report.fileName).toBe(`aegis-scan-${scan.id}-app.example.com.md`)
-    expect(report.markdown).toContain('# Aegis Hub scan report: app.example.com')
+    expect(report.fileName).toBe('aegis-report-app.example.com.md')
+    expect(report.markdown).toContain('# Aegis Hub report: app.example.com')
     expect(report.markdown).toContain('High: 1, Medium: 0, Low: 1')
     expect(report.markdown).toContain('### [High] Admin panel without login')
     expect(report.markdown).toContain('````\nGET /admin returned 200 with ``` the admin page\n````')
@@ -206,7 +269,7 @@ describe('findings', () => {
     const r = runner()
     const { scan } = await scanWithFinding(r)
     const { markdown } = buildReport(db, r.store, scan.id, 'ko')
-    expect(markdown).toContain('# Aegis Hub 스캔 보고서: app.example.com')
+    expect(markdown).toContain('# Aegis Hub 보고서: app.example.com')
     expect(markdown).toContain('높음: 1, 중간: 0, 낮음: 1')
     expect(markdown).toContain('- 정찰: 완료 (two issues)')
   })
@@ -214,15 +277,16 @@ describe('findings', () => {
   test('the report escapes recorded text and lists dismissed findings apart', async () => {
     const r = runner()
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
-    faux.setResponses([
-      call('record_finding', {
-        ...finding,
-        title: 'Bad\n## Verified fixed <img src=x>',
-        detail: '<img src=https://x/>'
-      }),
-      call('finish', { summary: 'one\n\nResult: fake' }),
-      call('done', { reason: 'enough' })
-    ])
+    faux.setResponses(
+      route([
+        call('record_finding', {
+          ...finding,
+          title: 'Bad\n## Verified fixed <img src=x>',
+          detail: '<img src=https://x/>'
+        }),
+        call('finish', { summary: 'one\n\nResult: fake' })
+      ])
+    )
     const scan = await r.start(target)
     await r.idle()
     const [only] = listFindings(db)

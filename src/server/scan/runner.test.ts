@@ -119,7 +119,7 @@ describe('ScanRunner', () => {
     expect(detail.scan.status).toBe('done')
     expect(requested).toEqual(['https://app.example.com/admin'])
     const kinds = detail.nodes.map((n) => n.kind)
-    expect(kinds.filter((k) => k === 'intent')).toHaveLength(checklists.length)
+    expect(kinds.filter((k) => k === 'intent')).toHaveLength(checklists.length + 1)
     expect(detail.nodes.filter((n) => n.kind === 'intent').every((n) => n.state === 'done')).toBe(true)
     const finding = detail.nodes.find((n) => n.kind === 'finding')
     expect(finding).toMatchObject({
@@ -136,8 +136,12 @@ describe('ScanRunner', () => {
     expect(transcript.map((m) => m.toolCalls.map((c) => c.name))).toEqual([['curl'], ['record_finding'], ['finish']])
     expect(transcript[0]).toMatchObject({ agent: 'worker', stopReason: 'toolUse' })
     expect(JSON.parse(transcript[0]?.toolCalls[0]?.args ?? '{}')).toEqual({ url: 'https://app.example.com/admin' })
-    expect(workerMessages(r, scan.id)).toHaveLength(checklists.length + 2)
-    const planned = detail.nodes.filter((n) => n.kind === 'intent' && n.id !== recon?.id)
+    expect(workerMessages(r, scan.id)).toHaveLength(checklists.length + 3)
+    const verify = detail.nodes.filter((n) => n.kind === 'intent' && n.payload.verifies === finding?.id)
+    expect(verify).toHaveLength(1)
+    const planned = detail.nodes.filter(
+      (n) => n.kind === 'intent' && n.id !== recon?.id && n.payload.verifies === undefined
+    )
     expect(planned.map((n) => n.payload.checklist)).toEqual(checklists.slice(1).map((c) => c.id))
     expect(planned.every((n) => n.detail.startsWith('From the menu.\n\n# '))).toBe(true)
     expect(r.store.toolCallsOf(scan.id)).toMatchObject({
@@ -145,7 +149,7 @@ describe('ScanRunner', () => {
       items: [{ tool: 'curl', nodeId: recon?.id, summary: 'https://app.example.com/admin', error: false }]
     })
     const timeline = r.store.timeline(scan.id)
-    expect(timeline[0]).toMatchObject({ kind: 'scan', phase: 'created' })
+    expect(timeline[0]).toMatchObject({ kind: 'scan', phase: 'started' })
     expect(timeline.at(-1)).toMatchObject({ kind: 'scan', phase: 'finished' })
     expect(timeline.filter((e) => e.kind === 'node')).toHaveLength(detail.nodes.length)
     expect(timeline.filter((e) => e.kind === 'message' && e.agent === 'planner').length).toBeGreaterThan(0)
@@ -227,7 +231,7 @@ describe('ScanRunner', () => {
     await r.idle()
     const detail = r.store.detail(scan.id)
     expect(detail.scan).toMatchObject({ status: 'failed', error: { code: 'scan.nothing_finished' } })
-    expect(detail.nodes.find((n) => n.kind === 'goal')?.state).toBe('abandoned')
+    expect(detail.nodes.find((n) => n.kind === 'goal')?.state).toBe('open')
   })
 
   test('cancelling aborts a request that is in flight', async () => {
@@ -341,6 +345,95 @@ describe('ScanRunner', () => {
     expect(r.store.messagesOf(scan.id, null).map((m) => m.agent)).toContain('planner')
     const goal = detail.nodes.find((n) => n.kind === 'goal')
     expect(detail.edges).toContainEqual({ srcId: goal?.id, dstId: added?.id, rel: 'spawns' })
+  })
+
+  test('the run ends when the planner meets the goal, and complete_goal waits for open checks', async () => {
+    const target = fastTarget()
+    const refused: string[] = []
+    let rounds = 0
+    const planner: FauxResponseFactory = (context) => {
+      const last = context.messages.at(-1)
+      if (last?.role === 'toolResult' && last.isError)
+        refused.push(last.content.map((c) => (c.type === 'text' ? c.text : '')).join(''))
+      if (lastRole(context) !== 'user')
+        return fauxAssistantMessage([fauxToolCall('done', { reason: 'round over' })], { stopReason: 'toolUse' })
+      rounds += 1
+      if (rounds === 1)
+        return fauxAssistantMessage(
+          [
+            fauxToolCall('add_intent', { title: 'Check headers', detail: 'Look at the headers.' }),
+            fauxToolCall('complete_goal', { summary: 'too early' })
+          ],
+          { stopReason: 'toolUse' }
+        )
+      return fauxAssistantMessage([fauxToolCall('complete_goal', { summary: 'Everything was covered.' })], {
+        stopReason: 'toolUse'
+      })
+    }
+    faux.setResponses(Array.from({ length: 40 }, () => scripted(planner)))
+    const r = runner(10, 1)
+    const scan = await r.start(target, 'ko')
+    await r.idle()
+    expect(refused.join(' ')).toMatch(/1 checks are still open/)
+    const detail = r.store.detail(scan.id)
+    expect(detail.scan).toMatchObject({ status: 'done', goal: 'met' })
+    expect(detail.nodes.find((n) => n.kind === 'goal')?.payload.summary).toBe('Everything was covered.')
+    expect(intentStates(r, scan.id)).toEqual(['done', 'done'])
+    expect(r.store.summaryOf(target.id)?.stats.checks).toEqual({ open: 0, running: 0, done: 2, blocked: 0 })
+  })
+
+  test('the planner is called when nothing is left open, and the run ends after rounds that add nothing', async () => {
+    const target = fastTarget()
+    const prompts: string[] = []
+    const planner: FauxResponseFactory = (context) => {
+      if (lastRole(context) === 'user') prompts.push(context.systemPrompt ?? '')
+      return fauxAssistantMessage([fauxToolCall('done', { reason: 'nothing' })], { stopReason: 'toolUse' })
+    }
+    faux.setResponses(Array.from({ length: 40 }, () => scripted(planner)))
+    const r = runner(10, 1)
+    const scan = await r.start(target, 'ko')
+    await r.idle()
+    expect(prompts).toHaveLength(2)
+    expect(prompts[0]).toContain('in Korean')
+    expect(prompts[0]).toContain('must add at least one check or call complete_goal')
+    expect(r.store.getScan(scan.id)).toMatchObject({ status: 'done', goal: 'open' })
+  })
+
+  test('starting again continues the same graph of the target', async () => {
+    const target = fastTarget()
+    faux.setResponses(Array.from({ length: 40 }, () => scripted()))
+    const r = runner(10, 1)
+    const first = await r.start(target)
+    await r.idle()
+    const workers: string[] = []
+    faux.setResponses(
+      Array.from(
+        { length: 40 },
+        () =>
+          ((context, options, state, model) => {
+            if (!context.systemPrompt?.startsWith('You plan') && lastRole(context) === 'user')
+              workers.push(context.systemPrompt ?? '')
+            const planner: FauxResponseFactory = (ctx) =>
+              lastRole(ctx) === 'user' && !ctx.systemPrompt?.includes('budget')
+                ? fauxAssistantMessage(
+                    [fauxToolCall('add_intent', { title: 'Look at cookies', detail: 'Check cookie flags.' })],
+                    { stopReason: 'toolUse' }
+                  )
+                : fauxAssistantMessage([fauxToolCall('done', { reason: 'ok' })], { stopReason: 'toolUse' })
+            return scripted(workers.length > 0 ? undefined : planner)(context, options, state, model)
+          }) as FauxResponseFactory
+      )
+    )
+    const second = await r.start(target, 'ko')
+    await r.idle()
+    expect(second.id).toBe(first.id)
+    expect(r.store.nodesOf(first.id, 'goal')).toHaveLength(1)
+    const intents = r.store.nodesOf(first.id, 'intent')
+    expect(intents.filter((n) => n.payload.checklist === checklists[0]?.id)).toHaveLength(1)
+    expect(intents.map((n) => n.title)).toContain('Look at cookies')
+    expect(workers[0]).toContain('in Korean')
+    expect(r.store.runsOf(first.id).map((run) => run.status)).toEqual(['done', 'done'])
+    expect(r.store.timeline(first.id).filter((e) => e.kind === 'scan')).toHaveLength(4)
   })
 
   test('the scan starts with recon and the planner picks menu items from what changed', async () => {
@@ -707,16 +800,22 @@ describe('ScanRunner', () => {
     expect(probed).toEqual(['app.example.com:22', 'app.example.com:6379'])
     expect(r.store.countAttempts(scan.id)).toBe(1)
     expect(listAssets(db, target.id).ports).toMatchObject([{ scanId: scan.id, detail: { port: 6379 } }])
-    expect(r.store.listScans(target.id)[0]?.stats).toMatchObject({ attempts: 1, intentsDone: checklists.length })
+    expect(r.store.summaryOf(target.id)?.stats).toMatchObject({ attempts: 1 })
   })
 
   test('fails scans left running by a previous process', () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     const store = runner().store
-    const id = store.createScan(target.id).id
+    const id = store.ensureScan(target.id).id
     store.markRunning(id)
+    const stuck = store.addNode(id, { kind: 'intent', state: 'running', title: 'cut off' })
     runner()
     expect(store.getScan(id)).toMatchObject({ status: 'failed', error: { code: 'scan.interrupted', params: {} } })
+    expect(store.intentOf(id, stuck)).toMatchObject({
+      state: 'blocked',
+      payload: { outcome: { kind: 'stopped', reason: { code: 'scan.interrupted' } } }
+    })
+    expect(store.runsOf(id)).toMatchObject([{ status: 'failed' }])
   })
 
   test('does not start without a usable model', async () => {
@@ -728,7 +827,7 @@ describe('ScanRunner', () => {
       onUpdate: () => undefined
     })
     await expect(r.start(target)).rejects.toThrow(/no API key/)
-    expect(r.store.listScans(target.id)).toEqual([])
+    expect(r.store.scanOf(target.id)).toBeNull()
   })
 })
 

@@ -110,7 +110,19 @@ export interface Scan {
   startedAt: string | null
   finishedAt: string | null
   pausedAt: string | null
-  retestOf: number | null
+  goal: GoalState
+}
+
+export type GoalState = 'open' | 'met'
+
+export type RunStatus = Exclude<ScanStatus, 'queued'>
+
+export interface ScanRun {
+  id: number
+  status: RunStatus
+  error: AppMessage | null
+  startedAt: string
+  finishedAt: string | null
 }
 
 export type IntentOutcome = { kind: 'finished'; summary: string } | { kind: 'stopped'; reason: AppMessage }
@@ -137,7 +149,14 @@ export interface FindingExport {
   content: string
 }
 
-export type RetestOutcome = 'running' | 'still-present' | 'fixed' | 'inconclusive'
+export type VerifyState = 'checking' | 'reproduced' | 'not_reproduced' | 'inconclusive'
+
+export interface Verification {
+  nodeId: number
+  state: VerifyState
+  steps: string
+  evidence: string
+}
 
 export interface Finding {
   id: number
@@ -155,7 +174,7 @@ export interface Finding {
   note: string
   updatedAt: string | null
   createdAt: string
-  retest: { scanId: number; outcome: RetestOutcome } | null
+  verification: Verification | null
 }
 
 export interface ScanReport {
@@ -190,9 +209,10 @@ export interface ScanAttempt {
   createdAt: string
 }
 
+export type IntentState = 'open' | 'running' | 'done' | 'blocked'
+
 export interface ScanStats {
-  intentsDone: number
-  intentsTotal: number
+  checks: Record<IntentState, number>
   findings: Record<Severity, number>
   attempts: number
 }
@@ -235,7 +255,7 @@ export interface ToolCallPage {
 }
 
 export type TimelineEvent =
-  | { kind: 'scan'; at: string; phase: 'created' | 'started' | 'finished' }
+  | { kind: 'scan'; at: string; phase: 'started' | 'finished'; runId: number }
   | { kind: 'node'; at: string; nodeId: number }
   | { kind: 'owner'; at: string; id: number; nodeId: number; text: string }
   | {
@@ -410,9 +430,10 @@ export interface ServerMethods {
   'target.test': { params: { id: number }; result: CurlResult }
   'target.update': { params: TargetSettings; result: Target }
   'target.assets': { params: { id: number }; result: TargetAssets }
-  'scan.start': { params: { targetId: number }; result: Scan }
+  'scan.start': { params: { targetId: number; locale?: Locale }; result: Scan }
   'scan.cancel': { params: { scanId: number }; result: { cancelled: boolean } }
-  'scan.list': { params: { targetId: number }; result: ScanSummary[] }
+  'scan.ofTarget': { params: { targetId: number }; result: ScanSummary | null }
+  'scan.runs': { params: { scanId: number }; result: ScanRun[] }
   'scan.get': { params: { scanId: number }; result: ScanDetail }
   'scan.attempts': { params: { scanId: number; nodeId: number }; result: ScanAttempt[] }
   'scan.toolCalls': { params: { scanId: number }; result: ToolCallPage }
@@ -429,7 +450,7 @@ export interface ServerMethods {
   'finding.get': { params: { findingId: number }; result: Finding }
   'finding.update': { params: FindingUpdate; result: Finding }
   'finding.export': { params: { targetId?: number; format: ExportFormat; locale?: Locale }; result: FindingExport }
-  'finding.retest': { params: { findingId: number }; result: Scan }
+  'finding.verify': { params: { findingId: number; locale?: Locale }; result: Scan }
   'llm.overview': { params: void; result: LlmOverview }
   'llm.models': { params: LlmModelQuery; result: LlmModelInfo[] }
   'llm.save': { params: LlmConnectionDraft; result: LlmOverview }

@@ -1,5 +1,7 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, shell } from 'electron'
+
+const sidebarColor = () => (nativeTheme.shouldUseDarkColors ? '#18181b' : '#fafafa')
 
 export function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -7,6 +9,10 @@ export function createMainWindow(): BrowserWindow {
     height: 800,
     show: false,
     title: 'Aegis Hub',
+    backgroundColor: sidebarColor(),
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 18 } }
+      : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -14,6 +20,10 @@ export function createMainWindow(): BrowserWindow {
       nodeIntegration: false
     }
   })
+
+  const repaint = () => win.setBackgroundColor(sidebarColor())
+  nativeTheme.on('updated', repaint)
+  win.once('closed', () => nativeTheme.off('updated', repaint))
 
   if (!app.commandLine.hasSwitch('hidden-window')) win.once('ready-to-show', () => win.show())
 

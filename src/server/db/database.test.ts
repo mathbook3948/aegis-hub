@@ -75,6 +75,7 @@ describe('openDatabase', () => {
       'owner_message',
       'project',
       'scan',
+      'scan_run',
       'setting',
       'target'
     ])
@@ -141,6 +142,59 @@ describe('openDatabase', () => {
       { provider: 'anthropic', model: '', base_url: '' },
       { provider: 'openai-compatible', model: 'qwen', base_url: 'http://127.0.0.1:11434/v1' }
     ])
+  })
+
+  test('merges the scans of a target into one graph and keeps each scan as a run', () => {
+    const path = dbPath()
+    const raw = new DatabaseSync(path)
+    raw.exec('PRAGMA foreign_keys = ON')
+    for (const migration of migrations.filter((m) => m.version < 13)) raw.exec(migration.sql)
+    raw.exec('PRAGMA user_version = 12')
+    raw.exec(`
+      INSERT INTO project (id, name) VALUES (1, 'demo');
+      INSERT INTO target (id, project_id, kind, value) VALUES (1, 1, 'url', 'https://a.test');
+      INSERT INTO scan (id, target_id, status, started_at) VALUES (1, 1, 'done', '2026-01-01T00:00:00.000Z');
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (1, 1, 'goal', 'met', 'g1');
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (2, 1, 'intent', 'done', 'recon');
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (3, 1, 'finding', 'confirmed', 'xss');
+      INSERT INTO edge (src_id, rel, dst_id) VALUES (1, 'spawns', 2);
+      INSERT INTO attempt (scan_id, node_id, tool, request_json, duration_ms) VALUES (1, 2, 'curl', '{}', 1);
+      INSERT INTO scan (id, target_id, status, started_at, retest_of) VALUES (2, 1, 'failed', '2026-01-02T00:00:00.000Z', 3);
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (4, 2, 'goal', 'abandoned', 'g2');
+      INSERT INTO node (id, scan_id, kind, state, title, payload_json) VALUES (5, 2, 'intent', 'blocked', 'retest', '{"retestOf":3}');
+      INSERT INTO edge (src_id, rel, dst_id) VALUES (4, 'spawns', 5);
+      UPDATE node SET state = 'done' WHERE id = 5;
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (6, 2, 'finding', 'confirmed', 'xss again');
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (7, 1, 'intent', 'running', 'cut off');
+    `)
+    raw.close()
+    const db = open(path)
+    expect(db.prepare('SELECT id, target_id FROM scan').all()).toEqual([{ id: 2, target_id: 1 }])
+    expect(db.prepare('SELECT scan_id, status FROM scan_run ORDER BY id').all()).toEqual([
+      { scan_id: 2, status: 'done' },
+      { scan_id: 2, status: 'failed' }
+    ])
+    expect(db.prepare('SELECT id, kind, state FROM node ORDER BY id').all()).toEqual([
+      { id: 1, kind: 'goal', state: 'open' },
+      { id: 2, kind: 'intent', state: 'done' },
+      { id: 3, kind: 'finding', state: 'confirmed' },
+      { id: 5, kind: 'intent', state: 'done' },
+      { id: 7, kind: 'intent', state: 'blocked' }
+    ])
+    expect(db.prepare('SELECT DISTINCT scan_id FROM node').all()).toEqual([{ scan_id: 2 }])
+    expect(db.prepare('SELECT src_id, dst_id FROM edge ORDER BY dst_id').all()).toEqual([
+      { src_id: 1, dst_id: 2 },
+      { src_id: 1, dst_id: 5 }
+    ])
+    expect(
+      db
+        .prepare(
+          "SELECT json_extract(payload_json, '$.verifies') AS v, json_extract(payload_json, '$.verdict.result') AS r FROM node WHERE id = 5"
+        )
+        .get()
+    ).toEqual({ v: 3, r: 'reproduced' })
+    expect(db.prepare('SELECT scan_id FROM attempt').all()).toEqual([{ scan_id: 2 }])
+    expect(() => db.prepare('INSERT INTO scan (target_id) VALUES (1)').run()).toThrow()
   })
 
   test('refuses a database written by a newer app version', () => {

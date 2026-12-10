@@ -1,12 +1,4 @@
-import type {
-  Finding,
-  FindingState,
-  FindingStatus,
-  FindingUpdate,
-  RetestOutcome,
-  ScanStatus,
-  Severity
-} from '@shared/api'
+import type { Finding, FindingState, FindingStatus, FindingUpdate, Severity, Verification } from '@shared/api'
 import { FINDING_STATUSES } from '@shared/api'
 import type { AegisDb } from './db'
 import { AppError } from '@shared/i18n/errors'
@@ -29,25 +21,24 @@ interface FindingRow {
   updated_at: string | null
   created_at: string
   evidence: string | null
-  retest_scan_id: number | null
-  retest_status: ScanStatus | null
-  retest_findings: number | null
-  retest_requests: number | null
+  verify_id: number | null
+  verify_state: string | null
+  verify_payload: string | null
 }
 
 const SELECT = `
   SELECT n.id, n.scan_id, s.target_id, t.value AS target, n.title, n.detail, n.state, n.payload_json, n.created_at,
     ft.status, ft.severity AS severity_override, ft.note, ft.updated_at,
     (SELECT f.detail FROM edge e JOIN node f ON f.id = e.src_id WHERE e.dst_id = n.id AND e.rel = 'proves' LIMIT 1) AS evidence,
-    r.id AS retest_scan_id, r.status AS retest_status,
-    (SELECT COUNT(*) FROM node rf WHERE rf.scan_id = r.id AND rf.kind = 'finding') AS retest_findings,
-    (SELECT COUNT(*) FROM attempt a WHERE a.scan_id = r.id AND a.error IS NULL) AS retest_requests
+    v.id AS verify_id, v.state AS verify_state, v.payload_json AS verify_payload
   FROM node n
   JOIN scan s ON s.id = n.scan_id
   JOIN target t ON t.id = s.target_id
   LEFT JOIN finding_triage ft ON ft.node_id = n.id
-  LEFT JOIN scan r ON r.id = (SELECT MAX(id) FROM scan WHERE retest_of = n.id)
-  WHERE n.kind = 'finding' AND s.retest_of IS NULL`
+  LEFT JOIN node v ON v.id = (
+    SELECT MAX(i.id) FROM node i
+    WHERE i.scan_id = n.scan_id AND i.kind = 'intent' AND json_extract(i.payload_json, '$.verifies') = n.id)
+  WHERE n.kind = 'finding'`
 
 export class FindingNotFoundError extends AppError {}
 
@@ -133,19 +124,27 @@ function toFinding(row: FindingRow): Finding {
     evidence: row.evidence ?? '',
     state: row.state,
     createdAt: row.created_at,
-    retest:
-      row.retest_scan_id === null || row.retest_status === null
-        ? null
-        : {
-            scanId: row.retest_scan_id,
-            outcome: outcomeOf(row.retest_status, row.retest_findings ?? 0, row.retest_requests ?? 0)
-          }
+    verification: verificationOf(row)
   }
 }
 
-function outcomeOf(status: ScanStatus, findings: number, requests: number): RetestOutcome {
-  if (status === 'queued' || status === 'running') return 'running'
-  if (status !== 'done') return 'inconclusive'
-  if (findings > 0) return 'still-present'
-  return requests > 0 ? 'fixed' : 'inconclusive'
+function verificationOf(row: FindingRow): Verification | null {
+  if (row.verify_id === null || row.verify_state === null) return null
+  const payload = JSON.parse(row.verify_payload ?? '{}') as {
+    verdict?: { result?: unknown; steps?: unknown; evidence?: unknown }
+  }
+  const verdict = payload.verdict
+  const text = (value: unknown) => (typeof value === 'string' ? value : '')
+  const state =
+    row.verify_state === 'open' || row.verify_state === 'running'
+      ? 'checking'
+      : verdict?.result === 'reproduced' || verdict?.result === 'not_reproduced'
+        ? verdict.result
+        : 'inconclusive'
+  return {
+    nodeId: row.verify_id,
+    state,
+    steps: state === 'checking' ? '' : text(verdict?.steps),
+    evidence: state === 'checking' ? '' : text(verdict?.evidence)
+  }
 }

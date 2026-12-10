@@ -18,7 +18,6 @@ import { Badge } from '@renderer/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
 import { type Locale, useI18n } from '@renderer/i18n'
 import { usePolling, useQuery } from '@renderer/lib/hooks'
-import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
 import { parseMarkdown } from '@renderer/lib/markdown'
 import { cn } from '@renderer/lib/utils'
@@ -220,7 +219,6 @@ export function ToolCalls({
   const [tool, setTool] = useState('all')
   const byId = new Map(detail.nodes.map((n) => [n.id, n]))
   const all = calls.data?.items ?? []
-  const total = calls.data?.total ?? 0
   const tools = [...new Set(all.map((c) => c.tool))].sort()
   const visible = tool === 'all' ? all : all.filter((c) => c.tool === tool)
 
@@ -235,7 +233,6 @@ export function ToolCalls({
           onChange={setTool}
           className="w-40"
         />
-        <span className="text-xs text-muted-foreground">{t.common.count(visible.length, total)}</span>
       </div>
       <Table>
         <TableHeader>
@@ -291,16 +288,8 @@ export function ToolCalls({
   )
 }
 
-export function ScanFindings({
-  detail,
-  onSelect,
-  navigate
-}: {
-  detail: ScanDetail
-  onSelect: (id: number) => void
-  navigate: Navigate
-}) {
-  const { t, time } = useI18n()
+export function ScanFindings({ detail, onSelect }: { detail: ScanDetail; onSelect: (id: number) => void }) {
+  const { t, time, locale } = useI18n()
   const targetId = detail.scan.targetId
   const load = useCallback(() => server.call('finding.list', { targetId }), [targetId])
   const findings = useQuery(load, 'scan.updated')
@@ -311,8 +300,8 @@ export function ScanFindings({
   const retest = async (id: number) => {
     setError(null)
     try {
-      const scan = await server.call('finding.retest', { findingId: id })
-      navigate({ page: 'scans', scanId: scan.id })
+      await server.call('finding.verify', { findingId: id, locale })
+      await findings.reload()
     } catch (e) {
       setError(e)
     }
@@ -355,6 +344,7 @@ export function ScanFindings({
                         icon={RotateCcw}
                         tip={t.findings.retest}
                         label={t.findings.retestLabel(f.title)}
+                        disabled={f.verification?.state === 'checking'}
                         onClick={() => void retest(f.id)}
                       />
                     )}

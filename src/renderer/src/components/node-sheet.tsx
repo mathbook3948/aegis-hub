@@ -88,7 +88,7 @@ function NodeBody({
         </div>
         <SheetTitle className="pr-6 text-base leading-snug">{title(node)}</SheetTitle>
         <SheetDescription>
-          {t.scans.created} {time(node.createdAt)}
+          {t.scans.time} {time(node.createdAt)}
         </SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-5 px-4 pb-6">
@@ -102,7 +102,7 @@ function NodeBody({
             onSent={onChanged}
           />
         )}
-        {node.detail.trim() !== '' && (
+        {node.detail.trim() !== '' && typeof node.payload.verifies !== 'number' && (
           <Section title={t.scans.nodeDescription}>
             <p className="whitespace-pre-wrap break-words text-sm">{node.detail}</p>
           </Section>

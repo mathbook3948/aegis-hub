@@ -20,7 +20,7 @@ export const test = base.extend<{ page: Page }>({
   }
 })
 
-export type PageName = 'Dashboard' | 'Targets' | 'Scans' | 'Findings' | 'Model' | 'Settings'
+export type PageName = 'Dashboard' | 'Targets' | 'Findings' | 'Model' | 'Settings'
 
 export async function goTo(page: Page, name: PageName) {
   await page.locator('[data-sidebar="menu-button"]', { hasText: name }).click()

@@ -1,4 +1,4 @@
-import { Bug, Cpu, LayoutDashboard, Radar, Settings, ShieldCheck, Target, type LucideIcon } from 'lucide-react'
+import { Bug, Cpu, LayoutDashboard, Settings, ShieldCheck, Target, type LucideIcon } from 'lucide-react'
 import { useI18n } from '@renderer/i18n'
 import { type Navigate, type PageId, toPage } from '@renderer/lib/route'
 import {
@@ -16,14 +16,13 @@ import {
 const ICONS: Record<PageId, LucideIcon> = {
   dashboard: LayoutDashboard,
   targets: Target,
-  scans: Radar,
   findings: Bug,
   model: Cpu,
   settings: Settings
 }
 
 const GROUPS: { label: 'features' | 'system'; pages: PageId[] }[] = [
-  { label: 'features', pages: ['dashboard', 'targets', 'scans', 'findings'] },
+  { label: 'features', pages: ['dashboard', 'targets', 'findings'] },
   { label: 'system', pages: ['model', 'settings'] }
 ]
 
@@ -31,7 +30,7 @@ export function AppSidebar({ current, navigate }: { current: PageId; navigate: N
   const { t } = useI18n()
   return (
     <Sidebar variant="inset">
-      <SidebarHeader>
+      <SidebarHeader className="app-drag app-titlebar">
         <div className="flex items-center gap-2 px-2 py-1.5">
           <div className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
             <ShieldCheck className="size-4" />

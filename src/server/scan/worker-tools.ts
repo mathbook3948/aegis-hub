@@ -8,6 +8,7 @@ import { MAX_ACTIONS, playwright } from '../tools/playwright'
 import type { Browse } from '../browser'
 import { BudgetExhaustedError, type Guard } from '../guard/guard'
 import type { ScanStore } from './store'
+import { addVerifyIntent } from './verify'
 import { AppError, englishText } from '@shared/i18n/errors'
 import { isAppMessage, message } from '@shared/i18n/messages'
 import type { TlsAsset, UrlAsset } from '@shared/api'
@@ -17,6 +18,8 @@ export interface WorkerContext {
   guard: Guard
   scanId: number
   intentId: number
+  verifies: number | null
+  onAdd?: () => void
   fetchImpl?: Fetch
   portProbe?: PortProbe
   tlsProbe?: TlsProbe
@@ -29,6 +32,7 @@ export interface WorkerOutcome {
 }
 
 const BODY_FOR_MODEL = 8 * 1024
+const MAX_VERDICT_TEXT = 8000
 
 const curlParams = Type.Object({
   url: Type.String({ description: 'Absolute http or https URL on the registered target host.' }),
@@ -55,6 +59,12 @@ const findingParams = Type.Object({
   category: Type.String({ description: 'OWASP Top 10 or OWASP LLM Top 10 id, for example A05 or LLM01.' }),
   evidence: Type.String({ description: 'The request and the part of the response that proves it.' }),
   detail: Type.String({ description: 'Impact and how to fix it.' })
+})
+
+const verificationParams = Type.Object({
+  result: Type.Union([Type.Literal('reproduced'), Type.Literal('not_reproduced')]),
+  steps: Type.String({ description: 'Numbered steps another tester can follow to reproduce it.' }),
+  evidence: Type.String({ description: 'The request sent and the part of the response that shows the result.' })
 })
 
 const nmapParams = Type.Object({
@@ -267,7 +277,29 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         payload: { severity: params.severity, category: params.category }
       })
       ctx.store.link(factId, 'proves', findingId)
+      addVerifyIntent(ctx.store, ctx.scanId, {
+        id: findingId,
+        title: params.title,
+        detail: params.detail,
+        evidence: params.evidence
+      })
+      ctx.onAdd?.()
       return { content: [{ type: 'text', text: `finding ${findingId} recorded` }], details: { id: findingId } }
+    }
+  }
+
+  const verificationTool: AgentTool<typeof verificationParams> = {
+    name: 'record_verification',
+    label: 'Record verification',
+    description: 'Record whether the finding was reproduced, with the steps and the proving request and response.',
+    parameters: verificationParams,
+    execute: async (_id, params) => {
+      ctx.store.setVerdict(ctx.intentId, {
+        result: params.result,
+        steps: params.steps.slice(0, MAX_VERDICT_TEXT),
+        evidence: params.evidence.slice(0, MAX_VERDICT_TEXT)
+      })
+      return { content: [{ type: 'text', text: 'verification recorded' }], details: {} }
     }
   }
 
@@ -282,7 +314,8 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     }
   }
 
-  return [curlTool, nmapTool, sslscanTool, playwrightTool, factTool, findingTool, finishTool] as AgentTool[]
+  const record = ctx.verifies === null ? findingTool : verificationTool
+  return [curlTool, nmapTool, sslscanTool, playwrightTool, factTool, record, finishTool] as AgentTool[]
 }
 
 function describeError(error: unknown): string {
