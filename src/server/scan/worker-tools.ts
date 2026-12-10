@@ -12,6 +12,7 @@ import { addVerifyIntent } from './verify'
 import { AppError, englishText } from '@shared/i18n/errors'
 import { isAppMessage, message } from '@shared/i18n/messages'
 import type { TlsAsset, UrlAsset } from '@shared/api'
+import { inScope } from '@shared/scope'
 
 export interface WorkerContext {
   store: ScanStore
@@ -36,11 +37,13 @@ const BODY_FOR_MODEL = 8 * 1024
 const MAX_VERDICT_TEXT = 8000
 
 const curlParams = Type.Object({
-  url: Type.String({ description: 'Absolute http or https URL on the registered target host.' }),
+  url: Type.String({ description: 'Absolute http or https URL inside the authorized scope.' }),
   method: Type.Optional(Type.String({ description: 'GET, HEAD, OPTIONS or POST. Defaults to GET.' })),
   headers: Type.Optional(Type.Record(Type.String(), Type.String())),
   body: Type.Optional(Type.String()),
-  followRedirects: Type.Optional(Type.Boolean({ description: 'Follow same-host redirects. Defaults to true.' }))
+  followRedirects: Type.Optional(
+    Type.Boolean({ description: 'Follow redirects that stay inside the scope. Defaults to true.' })
+  )
 })
 
 const factFields = {
@@ -89,6 +92,12 @@ const findingParams = Type.Object({
     description: 'Evidence and PoC: the requests and the parts of the responses or tool output that prove it, verbatim.'
   }),
   detail: Type.String({ description: 'Impact and how to fix it.' }),
+  urls: Type.Optional(
+    Type.Array(Type.String(), {
+      description:
+        'Full URLs of the affected endpoints on the target, such as https://app.example.com/api/chat. The query string is ignored.'
+    })
+  ),
   basedOn: Type.Optional(
     Type.Array(Type.Integer(), {
       description:
@@ -110,17 +119,23 @@ const nmapParams = Type.Object({
   ports: Type.Optional(
     Type.Array(Type.Integer({ minimum: 1, maximum: 65_535 }), {
       maxItems: MAX_PORTS,
-      description: `TCP ports to check. Defaults to ${COMMON_PORTS.length} common service ports.`
+      description: `TCP ports to check, only ports inside the scope. Defaults to the port of a URL target, or ${COMMON_PORTS.length} common service ports for a host target.`
     })
   )
 })
 
 const sslscanParams = Type.Object({
-  port: Type.Optional(Type.Integer({ minimum: 1, maximum: 65_535, description: 'TLS port. Defaults to 443.' }))
+  port: Type.Optional(
+    Type.Integer({
+      minimum: 1,
+      maximum: 65_535,
+      description: 'TLS port inside the scope. Defaults to the port of a URL target, or 443 for a host target.'
+    })
+  )
 })
 
 const playwrightParams = Type.Object({
-  url: Type.String({ description: 'Absolute http or https URL on the registered target host.' }),
+  url: Type.String({ description: 'Absolute http or https URL inside the authorized scope.' }),
   actions: Type.Optional(
     Type.Array(
       Type.Union([
@@ -183,7 +198,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     name: 'curl',
     label: 'curl',
     description:
-      'Send one HTTP request to the registered target host, like curl. Requests to any other host are refused. The response body is cut to 8 KiB.',
+      'Send one HTTP request inside the authorized scope, like curl. Requests outside it are refused. The response body is cut to 8 KiB.',
     parameters: curlParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
@@ -209,7 +224,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     name: 'nmap',
     label: 'nmap',
     description:
-      'TCP connect scan of the registered target host, like nmap -sT. Reports open, closed or filtered ports and the first bytes a service sends. Each port counts as one request against the rate limit.',
+      'TCP connect scan of the registered target host, like nmap -sT, limited to the ports inside the scope. Reports open, closed or filtered ports and the first bytes a service sends. Each port counts as one request against the rate limit.',
     parameters: nmapParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
@@ -235,7 +250,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     name: 'sslscan',
     label: 'sslscan',
     description:
-      'Inspect TLS on one port of the registered target host, like sslscan. Reports the certificate, whether it is trusted, the negotiated cipher and which of TLS 1.0 to 1.3 the server accepts.',
+      'Inspect TLS on one port of the registered target host inside the scope, like sslscan. Reports the certificate, whether it is trusted, the negotiated cipher and which of TLS 1.0 to 1.3 the server accepts.',
     parameters: sslscanParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
@@ -261,7 +276,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     name: 'playwright',
     label: 'playwright',
     description:
-      'Open a page of the registered target host in a headless browser, optionally click or fill elements, and return the rendered text, links, forms, console messages and the requests the page tried. Requests to other hosts are blocked. Every request the page makes counts against the rate limit.',
+      'Open a page inside the authorized scope in a headless browser, optionally click or fill elements, and return the rendered text, links, forms, console messages and the requests the page tried. Requests outside the scope are blocked. Every request the page makes counts against the rate limit.',
     parameters: playwrightParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
@@ -333,7 +348,11 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         state: 'confirmed',
         title: params.title,
         detail: params.detail,
-        payload: { severity: params.severity, category: params.category }
+        payload: {
+          severity: params.severity,
+          category: params.category,
+          urls: [...new Set((params.urls ?? []).flatMap((raw) => endpointOf(ctx, raw) ?? []))]
+        }
       })
       ctx.store.link(factId, 'proves', findingId)
       for (const fact of support) ctx.store.link(fact.id, 'proves', findingId)
@@ -383,6 +402,17 @@ function describeError(error: unknown): string {
   return isAppMessage(error) ? englishText(error) : String(error)
 }
 
+function endpointOf(ctx: WorkerContext, raw: string): string | null {
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return null
+  }
+  if (!inScope(url, ctx.guard.policy.scope)) return null
+  return `${url.origin}${url.pathname}`
+}
+
 function recordUrl(
   ctx: WorkerContext,
   raw: string,
@@ -390,14 +420,8 @@ function recordUrl(
   status: number | null,
   tool: UrlAsset['tool']
 ): void {
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    return
-  }
-  if (!['http:', 'https:'].includes(url.protocol) || url.hostname !== ctx.guard.policy.host) return
-  const clean = `${url.origin}${url.pathname}`
+  const clean = endpointOf(ctx, raw)
+  if (clean === null) return
   const detail: UrlAsset = { url: clean, method, status, tool }
   ctx.store.recordAsset(ctx.scanId, 'url', `${method} ${clean}`, detail)
 }

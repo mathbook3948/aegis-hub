@@ -68,12 +68,6 @@ export interface Asset<D> {
   detail: D
 }
 
-export interface TargetAssets {
-  ports: Asset<PortAsset>[]
-  urls: Asset<UrlAsset>[]
-  tls: Asset<TlsAsset>[]
-}
-
 export interface NewTarget {
   kind: TargetKind
   value: string
@@ -231,6 +225,7 @@ export interface AgentActivity {
   phase: AgentPhase
   tool: string | null
   detail: string | null
+  thinking: string
   text: string
   turns: number
   startedAt: string | null
@@ -266,8 +261,18 @@ export interface ToolCallPage extends Page<ToolCallSummary> {
 
 export type AnyAsset =
   | ({ kind: 'port' } & Asset<PortAsset>)
-  | ({ kind: 'url' } & Asset<UrlAsset>)
+  | ({ kind: 'url'; findings: number } & Asset<UrlAsset>)
   | ({ kind: 'tls' } & Asset<TlsAsset>)
+
+export const HTTP_STATUS_CLASSES = ['2xx', '3xx', '4xx', '5xx', 'none'] as const
+export type HttpStatusClass = (typeof HTTP_STATUS_CLASSES)[number]
+
+export interface AssetQuery extends PageParams {
+  id: number
+  kind: AssetKind
+  query?: string
+  status?: HttpStatusClass | 'all'
+}
 
 export interface TargetRow {
   target: Target
@@ -281,6 +286,7 @@ export interface FindingQuery extends PageParams {
   query?: string
   severity?: Severity | 'all'
   status?: FindingFilter
+  url?: string
 }
 
 export interface TargetSummary {
@@ -386,6 +392,7 @@ export type ChatEntry =
       kind: 'agent'
       id: number
       at: string
+      thinking: string
       text: string
       toolCalls: AgentToolCall[]
       model: string
@@ -495,13 +502,15 @@ export interface ServerMethods {
   'target.create': { params: NewTarget; result: Target }
   'target.remove': { params: { id: number }; result: { removed: boolean } }
   'target.update': { params: TargetSettings; result: Target }
-  'target.assets': { params: PageParams & { id: number; kind: AssetKind }; result: Page<AnyAsset> }
+  'target.assets': { params: AssetQuery; result: Page<AnyAsset> }
+  'target.assetCounts': { params: { id: number }; result: Record<AssetKind, number> }
   'scan.start': { params: { targetId: number; locale?: Locale }; result: Scan }
   'scan.cancel': { params: { scanId: number }; result: { cancelled: boolean } }
   'scan.ofTarget': { params: { targetId: number }; result: ScanSummary | null }
   'scan.runs': { params: PageParams & { scanId: number }; result: Page<ScanRun> }
   'scan.get': { params: { scanId: number }; result: ScanDetail }
   'scan.attempts': { params: PageParams & { scanId: number; nodeId: number }; result: Page<ScanAttempt> }
+  'scan.toolCall': { params: { scanId: number; callId: number }; result: ScanAttempt }
   'scan.toolCalls': { params: PageParams & { scanId: number; tool?: string }; result: ToolCallPage }
   'scan.timeline': { params: PageParams & { scanId: number }; result: Page<TimelineEvent> }
   'scan.messages': { params: PageParams & { scanId: number; nodeId: number | null }; result: Page<AgentMessage> }
@@ -531,6 +540,7 @@ export interface ServerEvents {
   'system.heartbeat': { at: number }
   'scan.updated': { scanId: number; status: ScanStatus }
   'scan.activity': { scanId: number; agents: AgentActivity[]; at: number }
+  'scan.message': { scanId: number }
 }
 
 export type MethodName = keyof ServerMethods

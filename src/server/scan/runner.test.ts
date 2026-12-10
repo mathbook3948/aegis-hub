@@ -177,6 +177,13 @@ describe('ScanRunner', () => {
       cursor = page.next
     } while (cursor !== null)
     expect(paged).toEqual(timeline)
+    const [listed] = r.store.toolCallsOf(scan.id).items
+    expect(r.store.toolCall(scan.id, listed?.id ?? 0)).toMatchObject({
+      tool: 'curl',
+      nodeId: recon?.id,
+      request: { url: 'https://app.example.com/admin' }
+    })
+    expect(() => r.store.toolCall(scan.id + 1, listed?.id ?? 0)).toThrow(/does not exist/)
     const calls = r.store.toolCallsOf(scan.id, { tool: 'nmap' })
     expect(calls).toMatchObject({ items: [], tools: ['curl'] })
     expect(updates.at(-1)).toBe('done')

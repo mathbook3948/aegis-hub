@@ -20,6 +20,7 @@ import {
   SeverityBadge,
   useNodeTitle
 } from '@renderer/components/page'
+import { CallResult, ToolCallSheet } from '@renderer/components/node-sheet'
 import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-graph'
 import { Badge } from '@renderer/components/ui/badge'
 import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
@@ -184,6 +185,7 @@ export function ToolCalls({
   const title = useNodeTitle()
   const scanId = detail.scan.id
   const [tool, setTool] = useState('all')
+  const [callId, setCallId] = useState<number | null>(null)
   const load = useCallback(
     (params: PageParams) => server.call('scan.toolCalls', { scanId, ...params, ...(tool === 'all' ? {} : { tool }) }),
     [scanId, tool]
@@ -205,51 +207,56 @@ export function ToolCalls({
       </div>
       <VirtualTable
         list={calls}
-        colSpan={5}
+        colSpan={6}
         empty={t.scans.noCalls}
         getKey={(call) => call.id}
         head={
           <TableRow>
-            <TableHead className="pl-4">{t.scans.time}</TableHead>
-            <TableHead>{t.scans.tool}</TableHead>
-            <TableHead className="w-3/5">{t.scans.request}</TableHead>
-            <TableHead className="hidden w-2/5 lg:table-cell">{t.scans.check}</TableHead>
-            <TableHead className="pr-4 text-right">{t.scans.elapsed}</TableHead>
+            <TableHead className="w-32 pl-4">{t.scans.time}</TableHead>
+            <TableHead className="w-32">{t.scans.tool}</TableHead>
+            <TableHead>{t.scans.request}</TableHead>
+            <TableHead className="w-20">{t.scans.result}</TableHead>
+            <TableHead className="hidden w-1/4 lg:table-cell">{t.scans.check}</TableHead>
+            <TableHead className="w-24 pr-4 text-right">{t.scans.elapsed}</TableHead>
           </TableRow>
         }
         renderRow={(call, measure) => {
           const node = call.nodeId === null ? undefined : byId.get(call.nodeId)
-          const summary = call.summary
-          const cells = (
-            <>
+          return (
+            <LinkRow
+              key={call.id}
+              measure={measure}
+              open={() => setCallId(call.id)}
+              label={t.scans.openCall(call.summary)}
+            >
               <TableCell className="pl-4 text-xs text-muted-foreground tabular-nums">{time(call.createdAt)}</TableCell>
               <TableCell>
-                <Badge variant="secondary" className="font-mono">
-                  {call.tool}
+                <Badge variant="secondary" className="max-w-full font-mono" title={call.tool}>
+                  <span className="truncate">{call.tool}</span>
                 </Badge>
               </TableCell>
-              <TableCell className="max-w-0 truncate font-mono text-xs" title={summary}>
-                {call.error && <span className="mr-2 font-sans text-destructive">{t.scans.error}</span>}
-                {summary}
+              <TableCell className="truncate font-mono text-xs" title={call.summary}>
+                {call.summary}
               </TableCell>
-              <TableCell className="hidden max-w-0 truncate text-xs lg:table-cell">
-                {node ? title(node) : '-'}
+              <TableCell>
+                <CallResult failed={call.error} />
               </TableCell>
+              <TableCell className="hidden truncate text-xs lg:table-cell">{node ? title(node) : '-'}</TableCell>
               <TableCell className="pr-4 text-right text-xs text-muted-foreground tabular-nums">
                 {t.scans.duration(call.durationMs)}
               </TableCell>
-            </>
-          )
-          return node ? (
-            <LinkRow key={call.id} measure={measure} open={() => onSelect(node.id)} label={t.scans.openNode(summary)}>
-              {cells}
             </LinkRow>
-          ) : (
-            <TableRow key={call.id} {...measure}>
-              {cells}
-            </TableRow>
           )
         }}
+      />
+      <ToolCallSheet
+        detail={detail}
+        callId={callId}
+        onSelect={(id) => {
+          setCallId(null)
+          onSelect(id)
+        }}
+        onClose={() => setCallId(null)}
       />
     </div>
   )
@@ -281,11 +288,11 @@ export function ScanFindings({ targetId, onSelect }: { targetId: number; onSelec
         getKey={(f) => f.id}
         head={
           <TableRow>
-            <TableHead className="pl-4">{t.scans.severity}</TableHead>
-            <TableHead className="w-full">{t.findings.finding}</TableHead>
-            <TableHead>{t.findings.statusColumn}</TableHead>
-            <TableHead className="hidden lg:table-cell">{t.findings.found}</TableHead>
-            <TableHead className="pr-4 text-right">{t.common.actions}</TableHead>
+            <TableHead className="w-28 pl-4">{t.scans.severity}</TableHead>
+            <TableHead>{t.findings.finding}</TableHead>
+            <TableHead className="w-36">{t.findings.statusColumn}</TableHead>
+            <TableHead className="hidden w-36 lg:table-cell">{t.findings.found}</TableHead>
+            <TableHead className="w-20 pr-4 text-right">{t.common.actions}</TableHead>
           </TableRow>
         }
         renderRow={(f, measure) => (

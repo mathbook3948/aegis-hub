@@ -3,7 +3,7 @@ import type { BrowseJob } from '@shared/protocol'
 import { actionScript, judgeRequest, toSnapshot } from './browse-policy'
 
 const job: BrowseJob = {
-  host: 'app.example.com',
+  scope: { kind: 'origin', host: 'app.example.com', origin: 'https://app.example.com', port: 443 },
   url: 'https://app.example.com/',
   actions: [],
   maxRequests: 3,
@@ -15,7 +15,12 @@ const job: BrowseJob = {
 describe('judgeRequest', () => {
   test('allows and counts requests to the registered host', () => {
     expect(judgeRequest('https://app.example.com/app.js', 'GET', job, 0)).toEqual({ allow: true, counted: true })
-    expect(judgeRequest('http://app.example.com:8080/api', 'POST', job, 2)).toEqual({ allow: true, counted: true })
+    expect(judgeRequest('https://app.example.com/api', 'POST', job, 2)).toEqual({ allow: true, counted: true })
+  })
+
+  test('allows other ports only for a whole host target', () => {
+    const hostJob: BrowseJob = { ...job, scope: { kind: 'host', host: 'app.example.com' } }
+    expect(judgeRequest('http://app.example.com:8080/api', 'GET', hostJob, 0).allow).toBe(true)
   })
 
   test('allows local schemes without counting them', () => {
@@ -23,8 +28,10 @@ describe('judgeRequest', () => {
   })
 
   test.each([
-    ['https://cdn.example.net/x.js', 'GET', 0, /other host/],
-    ['https://app.example.com.evil.test/', 'GET', 0, /other host/],
+    ['https://cdn.example.net/x.js', 'GET', 0, /out of scope/],
+    ['https://app.example.com.evil.test/', 'GET', 0, /out of scope/],
+    ['https://app.example.com:8081/', 'GET', 0, /out of scope/],
+    ['http://app.example.com/', 'GET', 0, /out of scope/],
     ['wss://app.example.com/socket', 'GET', 0, /wss: is not allowed/],
     ['file:///etc/passwd', 'GET', 0, /file: is not allowed/],
     ['https://user:pw@app.example.com/', 'GET', 0, /credentials/],

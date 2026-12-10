@@ -13,6 +13,7 @@ export interface MessageParams {
   'target.scan_running': Record<string, never>
   'target.settings_locked': Record<string, never>
   'scan.not_found': { id: number }
+  'scan.call_not_found': { id: number }
   'scan.target_removed': { target: string }
   'scan.already_running': { target: string }
   'scan.cancelled_by_user': Record<string, never>
@@ -45,6 +46,8 @@ export interface MessageParams {
   'guard.protocol': { protocol: string }
   'guard.url_credentials': Record<string, never>
   'guard.host_denied': { host: string; target: string }
+  'guard.origin_denied': { origin: string; target: string }
+  'guard.port_denied': { port: number; target: string }
   'guard.method_disabled': { method: string }
   'guard.method_denied': { method: string }
   'guard.budget_used': { max: number }

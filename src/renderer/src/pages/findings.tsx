@@ -155,12 +155,12 @@ function FindingList({ navigate }: { navigate: Navigate }) {
           estimate={57}
           head={
             <TableRow>
-              <TableHead className="pl-4">{t.findings.severity}</TableHead>
-              <TableHead className="w-full">{t.findings.finding}</TableHead>
-              <TableHead className="hidden lg:table-cell">{t.findings.target}</TableHead>
-              <TableHead>{t.findings.statusColumn}</TableHead>
-              <TableHead className="hidden xl:table-cell">{t.findings.found}</TableHead>
-              <TableHead className="pr-4 text-right">{t.common.actions}</TableHead>
+              <TableHead className="w-28 pl-4">{t.findings.severity}</TableHead>
+              <TableHead>{t.findings.finding}</TableHead>
+              <TableHead className="hidden w-44 lg:table-cell">{t.findings.target}</TableHead>
+              <TableHead className="w-36">{t.findings.statusColumn}</TableHead>
+              <TableHead className="hidden w-36 xl:table-cell">{t.findings.found}</TableHead>
+              <TableHead className="w-20 pr-4 text-right">{t.common.actions}</TableHead>
             </TableRow>
           }
           renderRow={(f, measure) => (
@@ -182,7 +182,7 @@ function FindingList({ navigate }: { navigate: Navigate }) {
                   {f.detail}
                 </div>
               </TableCell>
-              <TableCell className="hidden lg:table-cell">
+              <TableCell className="hidden truncate lg:table-cell" title={f.target}>
                 <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">{f.target}</span>
               </TableCell>
               <TableCell>

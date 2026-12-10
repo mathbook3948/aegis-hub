@@ -132,9 +132,9 @@ function Doing({ agent }: { agent: AgentActivity }) {
       </div>
     )
   }
-  const text = agent.text.split('\n').filter(Boolean).slice(-2).join(' ')
+  const text = (agent.text || agent.thinking).split('\n').filter(Boolean).slice(-2).join(' ')
   return (
-    <span className="line-clamp-2 break-words text-muted-foreground" title={agent.text}>
+    <span className="line-clamp-2 break-words text-muted-foreground" title={text}>
       {text || '-'}
     </span>
   )

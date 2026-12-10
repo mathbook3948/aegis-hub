@@ -59,7 +59,6 @@ export function VirtualTable<T>({
   getKey,
   estimate = 41,
   maxHeight = FILL,
-  fixed = false,
   className
 }: {
   list: CursorList<T>
@@ -70,7 +69,6 @@ export function VirtualTable<T>({
   getKey: (item: T) => string | number
   estimate?: number
   maxHeight?: CSSProperties['maxHeight']
-  fixed?: boolean
   className?: string
 }) {
   const { t } = useI18n()
@@ -83,7 +81,7 @@ export function VirtualTable<T>({
         viewportStyle={{ maxHeight }}
         className={cn(maxHeight === FILL && 'min-h-0 flex-1', className)}
       >
-        <table data-slot="table" className={cn('w-full caption-bottom text-sm', fixed && 'table-fixed')}>
+        <table data-slot="table" className="w-full table-fixed caption-bottom text-sm">
           <TableHeader className="sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0">
             {head}
           </TableHeader>

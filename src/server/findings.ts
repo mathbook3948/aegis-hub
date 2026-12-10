@@ -55,6 +55,12 @@ const SELECT = `
     WHERE i.scan_id = n.scan_id AND i.kind = 'intent' AND json_extract(i.payload_json, '$.verifies') = n.id)
   WHERE n.kind = 'finding'`
 
+export const LINKED_FINDING = `
+  SELECT s.target_id, j.value AS url, n.id FROM node n
+  JOIN scan s ON s.id = n.scan_id
+  JOIN json_each(n.payload_json, '$.urls') j
+  WHERE n.kind = 'finding'`
+
 export class FindingNotFoundError extends AppError {}
 
 const RANKED = `
@@ -79,6 +85,7 @@ export function pageFindings(db: AegisDb, params: FindingQuery): Page<Finding> {
          AND ($severity < 0 OR rank = $severity)
          AND ($status = 'all' OR ($status = 'unresolved' AND effective_status IN ('open', 'in_progress')) OR effective_status = $status)
          AND ($needle = '' OR instr(lower(title || ' ' || detail || ' ' || target || ' ' || COALESCE(json_extract(payload_json, '$.category'), '') || ' ' || COALESCE(note, '')), $needle) > 0)
+         AND ($url IS NULL OR id IN (SELECT id FROM (${LINKED_FINDING}) WHERE url = $url))
          AND ($rank IS NULL OR rank > $rank OR (rank = $rank AND id < $id))
        ORDER BY rank, id DESC
        LIMIT $limit`
@@ -88,6 +95,7 @@ export function pageFindings(db: AegisDb, params: FindingQuery): Page<Finding> {
       severity,
       status,
       needle,
+      url: params.url ?? null,
       rank: after === null ? null : Number(after[0]),
       id: after === null ? 0 : Number(after[1]),
       limit: limit + 1

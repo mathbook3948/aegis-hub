@@ -1,12 +1,13 @@
 import { AppError } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
+import { portInScope, scopeLabel, type Scope } from '@shared/scope'
 
 export class GuardError extends AppError {}
 
 export class BudgetExhaustedError extends GuardError {}
 
 export interface GuardPolicy {
-  host: string
+  scope: Scope
   ratePerMin: number
   maxRequests?: number
   allowWriteMethods: boolean
@@ -60,8 +61,12 @@ export class Guard {
     }
     if (!WEB_PROTOCOLS.has(url.protocol)) throw new GuardError(message('guard.protocol', { protocol: url.protocol }))
     if (url.username || url.password) throw new GuardError(message('guard.url_credentials'))
-    if (url.hostname !== this.policy.host) {
-      throw new GuardError(message('guard.host_denied', { host: url.hostname, target: this.policy.host }))
+    const { scope } = this.policy
+    if (url.hostname !== scope.host) {
+      throw new GuardError(message('guard.host_denied', { host: url.hostname, target: scope.host }))
+    }
+    if (scope.kind === 'origin' && url.origin !== scope.origin) {
+      throw new GuardError(message('guard.origin_denied', { origin: url.origin, target: scope.origin }))
     }
     const method = rawMethod.toUpperCase()
     if (WRITE_METHODS.has(method)) {
@@ -70,6 +75,13 @@ export class Guard {
       throw new GuardError(message('guard.method_denied', { method }))
     }
     return url
+  }
+
+  checkPort(port: number): void {
+    if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new GuardError(message('guard.bad_port', { port }))
+    if (!portInScope(this.policy.scope, port)) {
+      throw new GuardError(message('guard.port_denied', { port, target: scopeLabel(this.policy.scope) }))
+    }
   }
 
   get requestsLeft(): number {

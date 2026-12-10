@@ -17,7 +17,11 @@ describe('ActivityBoard', () => {
         ]
       }
     } as never)
-    expect(board.list(1)[0]).toMatchObject({ phase: 'thinking', text: 'Look at the root page first.\nFetching /' })
+    expect(board.list(1)[0]).toMatchObject({
+      phase: 'thinking',
+      thinking: 'Look at the root page first.',
+      text: 'Fetching /'
+    })
     observe({ type: 'tool_execution_start', toolCallId: 'a', toolName: 'nmap', args: { ports: [22, 443] } })
     expect(board.list(1)[0]).toMatchObject({ phase: 'tool', tool: 'nmap', detail: '{"ports":[22,443]}' })
     observe({ type: 'tool_execution_end', toolCallId: 'a', toolName: 'nmap', result: {}, isError: false })
@@ -39,6 +43,38 @@ describe('ActivityBoard', () => {
     observe({ type: 'tool_execution_end', toolCallId: 'a', toolName: 'curl', result: {}, isError: false })
     board.end(3, key)
     expect(changes).toEqual([3, 3, 3, 3, 3, 3])
+  })
+
+  test('keeps the whole streamed thinking instead of only its tail', () => {
+    const board = new ActivityBoard()
+    const key = board.start(1, 'worker', 7, 'Recon')
+    const long = Array.from({ length: 200 }, (_, i) => `step ${i}`).join(' ')
+    board.observe(
+      1,
+      key
+    )({
+      type: 'message_update',
+      message: { role: 'assistant', content: [{ type: 'thinking', thinking: long }] }
+    } as never)
+    expect(board.list(1)[0]).toMatchObject({ thinking: long, text: '' })
+  })
+
+  test('drops the streamed text once the message is saved to the chat', () => {
+    const saved: number[] = []
+    const board = new ActivityBoard(undefined, undefined, (scanId) => saved.push(scanId))
+    const key = board.start(1, 'worker', 7, 'Recon')
+    const observe = board.observe(1, key)
+    const message = {
+      role: 'assistant',
+      content: [
+        { type: 'thinking', thinking: 'a' },
+        { type: 'text', text: 'b' }
+      ]
+    }
+    observe({ type: 'message_update', message } as never)
+    observe({ type: 'message_end', message } as never)
+    expect(board.list(1)[0]).toMatchObject({ thinking: '', text: '' })
+    expect(saved).toEqual([1])
   })
 
   test('summarizes tool arguments by their url first', () => {

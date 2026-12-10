@@ -17,6 +17,7 @@ export const codesEn: MessageCatalog = {
   'target.settings_locked': () =>
     'Settings cannot change while a scan of this target is running. Wait for it to finish or cancel it.',
   'scan.not_found': ({ id }) => `Scan ${id} does not exist.`,
+  'scan.call_not_found': ({ id }) => `Tool call ${id} does not exist.`,
   'scan.target_removed': ({ target }) => `${target} was removed.`,
   'scan.already_running': ({ target }) => `A scan of ${target} is already running.`,
   'scan.cancelled_by_user': () => 'Cancelled by the user.',
@@ -49,6 +50,8 @@ export const codesEn: MessageCatalog = {
   'guard.protocol': ({ protocol }) => `Protocol ${protocol} is not allowed.`,
   'guard.url_credentials': () => 'URLs with credentials are not allowed.',
   'guard.host_denied': ({ host, target }) => `Host ${host} is not the registered target ${target}.`,
+  'guard.origin_denied': ({ origin, target }) => `${origin} is outside the registered origin ${target}.`,
+  'guard.port_denied': ({ port, target }) => `Port ${port} is outside the registered address ${target}.`,
   'guard.method_disabled': ({ method }) => `${method} is not enabled for this target.`,
   'guard.method_denied': ({ method }) => `Method ${method} is not allowed.`,
   'guard.budget_used': ({ max }) => `The request budget of ${max} is used up.`,
