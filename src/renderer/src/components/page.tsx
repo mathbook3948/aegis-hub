@@ -19,6 +19,7 @@ import { Button } from './ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { TableCell, TableHead, TableRow } from './ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
+import type { RowMeasure } from './virtual-list'
 
 export function PageHeader({
   title,
@@ -90,16 +91,19 @@ export function LinkRow({
   label,
   selected,
   className,
+  measure,
   children
 }: {
   open: () => void
   label: string
   selected?: boolean
   className?: string
+  measure?: RowMeasure
   children: ReactNode
 }) {
   return (
     <TableRow
+      {...measure}
       tabIndex={0}
       aria-label={label}
       data-state={selected ? 'selected' : undefined}

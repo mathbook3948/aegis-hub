@@ -23,6 +23,12 @@
         "react/set-state-in-effect": "off",
         "eslint/no-shadow": "off"
       }
+    },
+    {
+      "files": ["src/renderer/src/components/virtual-list.tsx"],
+      "rules": {
+        "react/incompatible-library": "off"
+      }
     }
   ]
 }

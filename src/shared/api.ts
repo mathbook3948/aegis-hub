@@ -119,6 +119,7 @@ export type RunStatus = Exclude<ScanStatus, 'queued'>
 
 export interface ScanRun {
   id: number
+  number: number
   status: RunStatus
   error: AppMessage | null
   startedAt: string
@@ -249,8 +250,52 @@ export interface ToolCallSummary {
   createdAt: string
 }
 
-export interface ToolCallPage {
-  items: ToolCallSummary[]
+export const PAGE_SIZE = 50
+export const MAX_PAGE_SIZE = 200
+
+export interface PageParams {
+  cursor?: string | null
+  limit?: number
+}
+
+export interface Page<T> {
+  items: T[]
+  next: string | null
+}
+
+export interface ToolCallPage extends Page<ToolCallSummary> {
+  tools: string[]
+}
+
+export type AnyAsset =
+  | ({ kind: 'port' } & Asset<PortAsset>)
+  | ({ kind: 'url' } & Asset<UrlAsset>)
+  | ({ kind: 'tls' } & Asset<TlsAsset>)
+
+export interface TargetRow {
+  target: Target
+  scan: ScanSummary | null
+}
+
+export type FindingFilter = FindingStatus | 'unresolved' | 'all'
+
+export interface FindingQuery extends PageParams {
+  targetId?: number
+  query?: string
+  severity?: Severity | 'all'
+  status?: FindingFilter
+}
+
+export interface TargetSummary {
+  targets: number
+  tested: number
+  active: number
+  recent: TargetRow[]
+}
+
+export interface FindingSummary {
+  unresolved: Record<Severity, number>
+  reproduced: number
   total: number
 }
 
@@ -425,20 +470,23 @@ export interface ServerMethods {
   'system.info': { params: void; result: SystemInfo }
   'echo.say': { params: { text: string }; result: { text: string } }
   'target.list': { params: void; result: Target[] }
+  'target.get': { params: { id: number }; result: Target }
+  'target.summary': { params: void; result: TargetSummary }
+  'target.page': { params: PageParams & { query?: string }; result: Page<TargetRow> }
   'target.create': { params: NewTarget; result: Target }
   'target.remove': { params: { id: number }; result: { removed: boolean } }
   'target.test': { params: { id: number }; result: CurlResult }
   'target.update': { params: TargetSettings; result: Target }
-  'target.assets': { params: { id: number }; result: TargetAssets }
+  'target.assets': { params: PageParams & { id: number; kind: AssetKind }; result: Page<AnyAsset> }
   'scan.start': { params: { targetId: number; locale?: Locale }; result: Scan }
   'scan.cancel': { params: { scanId: number }; result: { cancelled: boolean } }
   'scan.ofTarget': { params: { targetId: number }; result: ScanSummary | null }
-  'scan.runs': { params: { scanId: number }; result: ScanRun[] }
+  'scan.runs': { params: PageParams & { scanId: number }; result: Page<ScanRun> }
   'scan.get': { params: { scanId: number }; result: ScanDetail }
-  'scan.attempts': { params: { scanId: number; nodeId: number }; result: ScanAttempt[] }
-  'scan.toolCalls': { params: { scanId: number }; result: ToolCallPage }
-  'scan.timeline': { params: { scanId: number }; result: TimelineEvent[] }
-  'scan.messages': { params: { scanId: number; nodeId: number | null }; result: AgentMessage[] }
+  'scan.attempts': { params: PageParams & { scanId: number; nodeId: number }; result: Page<ScanAttempt> }
+  'scan.toolCalls': { params: PageParams & { scanId: number; tool?: string }; result: ToolCallPage }
+  'scan.timeline': { params: PageParams & { scanId: number }; result: Page<TimelineEvent> }
+  'scan.messages': { params: PageParams & { scanId: number; nodeId: number | null }; result: Page<AgentMessage> }
   'scan.pause': { params: { scanId: number }; result: { paused: boolean } }
   'scan.resume': { params: { scanId: number }; result: { resumed: boolean } }
   'scan.cancelIntent': { params: { scanId: number; nodeId: number }; result: { cancelled: boolean } }
@@ -446,7 +494,8 @@ export interface ServerMethods {
   'scan.message': { params: { scanId: number; nodeId: number; text: string }; result: OwnerMessage }
   'scan.activity': { params: { scanId: number }; result: AgentActivity[] }
   'scan.report': { params: { scanId: number; locale?: Locale }; result: ScanReport }
-  'finding.list': { params: { targetId?: number }; result: Finding[] }
+  'finding.page': { params: FindingQuery; result: Page<Finding> }
+  'finding.summary': { params: { targetId?: number }; result: FindingSummary }
   'finding.get': { params: { findingId: number }; result: Finding }
   'finding.update': { params: FindingUpdate; result: Finding }
   'finding.export': { params: { targetId?: number; format: ExportFormat; locale?: Locale }; result: FindingExport }

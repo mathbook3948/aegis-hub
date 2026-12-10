@@ -1,5 +1,6 @@
-import type { NewTarget, Target, TargetKind, TargetSettings } from '@shared/api'
+import type { NewTarget, Page, PageParams, Target, TargetKind, TargetSettings } from '@shared/api'
 import type { AegisDb } from './db'
+import { decodeCursor, pageLimit, toPage } from './paging'
 import type { GuardPolicy } from './guard/guard'
 import { InvalidTargetError, normalizeTarget } from './guard/host'
 import { AppError } from '@shared/i18n/errors'
@@ -32,6 +33,44 @@ export class TargetNotFoundError extends AppError {}
 export function listTargets(db: AegisDb): Target[] {
   const rows = db.prepare(`SELECT ${COLUMNS} FROM target WHERE ${SCANNABLE} ORDER BY id`).all()
   return rows.map((row) => toTarget(row as unknown as TargetRow))
+}
+
+export function pageTargets(db: AegisDb, params: PageParams & { query?: string }): Page<Target> {
+  const limit = pageLimit(params)
+  const after = Number(decodeCursor(params.cursor, ['number'])?.[0] ?? 0)
+  const needle = typeof params.query === 'string' ? params.query.trim().toLowerCase() : ''
+  const rows = db
+    .prepare(
+      `SELECT ${COLUMNS} FROM target WHERE ${SCANNABLE} AND id > ? AND (? = '' OR instr(lower(value), ?) > 0) ORDER BY id LIMIT ?`
+    )
+    .all(after, needle, needle, limit + 1) as unknown as TargetRow[]
+  return toPage(rows, limit, toTarget, (r) => [r.id])
+}
+
+export interface TargetCounts {
+  targets: number
+  tested: number
+  active: number
+  recent: Target[]
+}
+
+export function countTargets(db: AegisDb, recent: number): TargetCounts {
+  const counts = db
+    .prepare(
+      `SELECT COUNT(*) AS targets, COUNT(s.started_at) AS tested,
+         COALESCE(SUM(CASE WHEN s.status IN ('queued', 'running') THEN 1 ELSE 0 END), 0) AS active
+       FROM target t LEFT JOIN scan s ON s.target_id = t.id
+       WHERE t.kind IN ('url', 'host') AND t.owner_confirmed_at IS NOT NULL`
+    )
+    .get() as { targets: number; tested: number; active: number }
+  const rows = db
+    .prepare(
+      `SELECT ${COLUMNS} FROM target
+       JOIN (SELECT target_id, started_at, id AS scan_id FROM scan WHERE started_at IS NOT NULL) s ON s.target_id = target.id
+       WHERE ${SCANNABLE} ORDER BY s.started_at DESC, s.scan_id DESC LIMIT ?`
+    )
+    .all(recent) as unknown as TargetRow[]
+  return { ...counts, recent: rows.map(toTarget) }
 }
 
 export function getTarget(db: AegisDb, id: number): Target {

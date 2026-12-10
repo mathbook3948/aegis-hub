@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useState } from 'react'
 import { RotateCcw, Square } from 'lucide-react'
-import type { AgentMessage, AppMessage, EdgeRel, ScanAttempt, ScanDetail, ScanNode } from '@shared/api'
+import type { AgentMessage, AppMessage, EdgeRel, PageParams, ScanAttempt, ScanDetail, ScanNode } from '@shared/api'
 import { isAppMessage } from '@shared/i18n/messages'
 import { ErrorText, ToneBadge, useNodeTitle } from '@renderer/components/page'
 import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-graph'
@@ -9,8 +9,9 @@ import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Separator } from '@renderer/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@renderer/components/ui/sheet'
+import { type RowMeasure, VirtualList } from '@renderer/components/virtual-list'
 import { useI18n } from '@renderer/i18n'
-import { usePolling, useQuery } from '@renderer/lib/hooks'
+import { useCursorList, usePolling } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
 
 const ATTEMPT_POLL_MS = 2000
@@ -185,29 +186,30 @@ function Transcript({
   active: boolean
 }) {
   const { t } = useI18n()
-  const load = useCallback(() => server.call('scan.messages', { scanId, nodeId }), [scanId, nodeId])
-  const messages = useQuery(load, 'scan.updated')
+  const load = useCallback(
+    (params: PageParams) => server.call('scan.messages', { ...params, scanId, nodeId }),
+    [scanId, nodeId]
+  )
+  const messages = useCursorList<AgentMessage>(load, 'scan.updated')
   usePolling(messages.reload, active, ATTEMPT_POLL_MS)
-  const list = messages.data ?? []
   return (
-    <Section title={`${title} (${list.length})`}>
-      <ErrorText error={messages.error} />
-      {messages.data && list.length === 0 && <p className="text-muted-foreground text-sm">{t.scans.noMessages}</p>}
-      <ol className="flex flex-col gap-2">
-        {list.map((m) => (
-          <MessageItem key={m.id} message={m} />
-        ))}
-      </ol>
+    <Section title={title}>
+      <VirtualList
+        list={messages}
+        empty={t.scans.noMessages}
+        getKey={(m) => m.id}
+        renderItem={(m, measure) => <MessageItem key={m.id} message={m} measure={measure} />}
+      />
     </Section>
   )
 }
 
-function MessageItem({ message }: { message: AgentMessage }) {
+function MessageItem({ message, measure }: { message: AgentMessage; measure: RowMeasure }) {
   const { t, time, locale } = useI18n()
   const number = (n: number) => n.toLocaleString(locale)
   const names = message.toolCalls.map((c) => c.name).join(', ')
   return (
-    <li className="rounded-md border">
+    <li className="rounded-md border" {...measure}>
       <details>
         <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm">
           <span className="min-w-0 flex-1 truncate text-xs">
@@ -284,27 +286,28 @@ function Links({
 
 function Attempts({ scanId, nodeId, active }: { scanId: number; nodeId: number; active: boolean }) {
   const { t } = useI18n()
-  const load = useCallback(() => server.call('scan.attempts', { scanId, nodeId }), [scanId, nodeId])
-  const attempts = useQuery(load, 'scan.updated')
+  const load = useCallback(
+    (params: PageParams) => server.call('scan.attempts', { ...params, scanId, nodeId }),
+    [scanId, nodeId]
+  )
+  const attempts = useCursorList<ScanAttempt>(load, 'scan.updated')
   usePolling(attempts.reload, active, ATTEMPT_POLL_MS)
-  const list = attempts.data ?? []
   return (
-    <Section title={`${t.scans.attempts} (${list.length})`}>
-      <ErrorText error={attempts.error} />
-      {attempts.data && list.length === 0 && <p className="text-muted-foreground text-sm">{t.scans.noAttempts}</p>}
-      <ol className="flex flex-col gap-2">
-        {list.map((a) => (
-          <AttemptItem key={a.id} attempt={a} />
-        ))}
-      </ol>
+    <Section title={t.scans.attempts}>
+      <VirtualList
+        list={attempts}
+        empty={t.scans.noAttempts}
+        getKey={(a) => a.id}
+        renderItem={(a, measure) => <AttemptItem key={a.id} attempt={a} measure={measure} />}
+      />
     </Section>
   )
 }
 
-function AttemptItem({ attempt }: { attempt: ScanAttempt }) {
+function AttemptItem({ attempt, measure }: { attempt: ScanAttempt; measure: RowMeasure }) {
   const { t, time } = useI18n()
   return (
-    <li className="rounded-md border">
+    <li className="rounded-md border" {...measure}>
       <details>
         <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm">
           <Badge variant="secondary" className="font-mono">

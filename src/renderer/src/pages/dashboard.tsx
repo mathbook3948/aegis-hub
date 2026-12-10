@@ -4,7 +4,6 @@ import { useCallback, useState } from 'react'
 import {
   EmptyRow,
   ErrorText,
-  isActive,
   LinkRow,
   PageHeader,
   Panel,
@@ -18,33 +17,38 @@ import { Button } from '@renderer/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
 import { useI18n } from '@renderer/i18n'
-import { isOpen, loadFindings, loadWork } from '@renderer/lib/data'
 import { usePolling, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
 
 const USAGE_POLL_MS = 5000
 
+const RECENT = 6
+
 const loadMonth = () => server.call('llm.usage', { days: 30 })
+const loadTargetSummary = () => server.call('target.summary')
+const loadFindingSummary = () => server.call('finding.summary', {})
+const loadRecentFindings = () => server.call('finding.page', { status: 'unresolved', limit: RECENT })
 
 export function Dashboard({ navigate }: { navigate: Navigate }) {
   const { t, time, locale } = useI18n()
-  const work = useQuery(loadWork, 'scan.updated')
-  const findings = useQuery(loadFindings, 'scan.updated')
+  const work = useQuery(loadTargetSummary, 'scan.updated')
+  const findings = useQuery(loadFindingSummary, 'scan.updated')
+  const recentFindings = useQuery(loadRecentFindings, 'scan.updated')
   const month = useQuery(loadMonth, 'scan.updated')
   const monthTokens = month.data
     ? month.data.totals.inputTokens + month.data.totals.cacheReadTokens + month.data.totals.outputTokens
     : 0
 
-  const rows = work.data ?? []
-  const tested = rows
-    .flatMap(({ scan, target }) => (scan?.startedAt ? [{ scan, target, startedAt: scan.startedAt }] : []))
-    .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))
-  const confirmed = (findings.data ?? []).filter((f) => f.state === 'confirmed')
-  const open = confirmed.filter(isOpen)
-  const fixed = confirmed.filter((f) => f.verification?.state === 'reproduced').length
-  const severe = open.filter((f) => f.severity === 'critical' || f.severity === 'high').length
-  const active = rows.filter((r) => r.scan !== null && isActive(r.scan.status)).length
+  const tested = (work.data?.recent ?? []).flatMap(({ scan, target }) =>
+    scan?.startedAt ? [{ scan, target, startedAt: scan.startedAt }] : []
+  )
+  const unresolved = findings.data?.unresolved
+  const openCount = unresolved ? Object.values(unresolved).reduce((a, b) => a + b, 0) : 0
+  const fixed = findings.data?.reproduced ?? 0
+  const severe = unresolved ? unresolved.critical + unresolved.high : 0
+  const active = work.data?.active ?? 0
+  const open = recentFindings.data?.items ?? []
   usePolling(month.reload, active > 0, USAGE_POLL_MS)
 
   const viewAll = (page: 'targets' | 'findings') => (
@@ -63,13 +67,13 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
     <>
       <PageHeader title={t.nav.dashboard} description={t.dashboard.description} />
       <div className="mb-6 grid grid-cols-5 gap-3">
-        <StatCard label={t.dashboard.targets} value={rows.length} icon={Target}>
+        <StatCard label={t.dashboard.targets} value={work.data?.targets ?? 0} icon={Target}>
           {t.dashboard.targetsHint}
         </StatCard>
         <StatCard label={t.dashboard.activeScans} value={active} icon={Radar} tone={active ? 'info' : undefined}>
-          {t.dashboard.scansTotal(tested.length)}
+          {t.dashboard.scansTotal(work.data?.tested ?? 0)}
         </StatCard>
-        <StatCard label={t.dashboard.openFindings} value={open.length} icon={Bug} tone={severe ? 'danger' : undefined}>
+        <StatCard label={t.dashboard.openFindings} value={openCount} icon={Bug} tone={severe ? 'danger' : undefined}>
           {t.dashboard.severeHint(severe)}
         </StatCard>
         <StatCard label={t.dashboard.fixed} value={fixed} icon={ShieldAlert} tone={fixed ? 'danger' : undefined}>
@@ -87,7 +91,7 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
               {tested.length === 0 ? (
                 <EmptyRow colSpan={3} text={t.dashboard.noScans} />
               ) : (
-                tested.slice(0, 6).map(({ scan, target, startedAt }) => (
+                tested.map(({ scan, target, startedAt }) => (
                   <LinkRow
                     key={target.id}
                     open={() => navigate({ page: 'targets', targetId: target.id })}
@@ -114,7 +118,7 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
               {open.length === 0 ? (
                 <EmptyRow colSpan={3} text={t.dashboard.noFindings} />
               ) : (
-                open.slice(0, 6).map((f) => (
+                open.map((f) => (
                   <LinkRow
                     key={f.id}
                     open={() => navigate({ page: 'findings', findingId: f.id })}

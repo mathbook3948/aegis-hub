@@ -248,7 +248,7 @@ describe('findings', () => {
     expect(getFinding(db, admin.id).verification?.state).toBe('checking')
     await r.idle()
     expect(getFinding(db, admin.id).verification?.state).toBe('reproduced')
-    expect(r.store.runsOf(scan.id)).toHaveLength(2)
+    expect(r.store.countRuns(scan.id)).toBe(2)
     expect(r.store.nodesOf(scan.id, 'goal')).toHaveLength(1)
     expect(planned).toBe(0)
   })

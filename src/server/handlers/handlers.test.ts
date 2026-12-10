@@ -141,7 +141,7 @@ describe('target settings', () => {
     )
     await expect(h['target.update']({ ...base, excludedPaths: ['logout'] })).rejects.toThrow(/start with \//)
     await expect(h['target.update']({ ...base, id: 999, excludedPaths: [] })).rejects.toThrow(/does not exist/)
-    expect(await h['target.assets']({ id: target.id })).toEqual({ ports: [], urls: [], tls: [] })
+    expect(await h['target.assets']({ id: target.id, kind: 'url' })).toEqual({ items: [], next: null })
   })
 
   test('stores excluded paths normalized and refuses ones that never match', async () => {

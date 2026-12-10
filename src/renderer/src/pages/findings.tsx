@@ -1,9 +1,15 @@
 import { type ReactNode, useCallback, useState } from 'react'
 import { AlertTriangle, ArrowLeft, Bug, Download, Info, RotateCcw, Search, ShieldAlert } from 'lucide-react'
-import { type ExportFormat, FINDING_STATUSES, type Finding, type FindingStatus, type Severity } from '@shared/api'
+import {
+  type ExportFormat,
+  FINDING_STATUSES,
+  type Finding,
+  type FindingFilter,
+  type PageParams,
+  type Severity
+} from '@shared/api'
 import { message } from '@shared/i18n/messages'
 import {
-  EmptyRow,
   ErrorText,
   FindingStatus as FindingStatusBadge,
   FormRow,
@@ -22,16 +28,17 @@ import {
 } from '@renderer/components/page'
 import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
+import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
+import { VirtualTable } from '@renderer/components/virtual-list'
 import { Textarea } from '@renderer/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
 import { type Locale, useI18n } from '@renderer/i18n'
-import { isOpen, loadFindings, loadTargets } from '@renderer/lib/data'
-import { useQuery } from '@renderer/lib/hooks'
+import { loadTargets } from '@renderer/lib/data'
+import { useCursorList, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
 
-type StatusFilter = FindingStatus | 'unresolved' | 'all'
+const loadSummary = () => server.call('finding.summary', {})
 
 const FORMATS: { format: ExportFormat; label: string }[] = [
   { format: 'md', label: 'Markdown' },
@@ -59,12 +66,20 @@ async function download(format: ExportFormat, targetId: number | undefined, loca
 
 function FindingList({ navigate }: { navigate: Navigate }) {
   const { t, time, locale } = useI18n()
-  const findings = useQuery(loadFindings, 'scan.updated')
   const targets = useQuery(loadTargets)
+  const summary = useQuery(loadSummary, 'scan.updated')
   const [query, setQuery] = useState('')
   const [severity, setSeverity] = useState<Severity | 'all'>('all')
-  const [status, setStatus] = useState<StatusFilter>('unresolved')
+  const [status, setStatus] = useState<FindingFilter>('unresolved')
   const [targetId, setTargetId] = useState('all')
+  const needle = query.trim()
+  const scope = targetId === 'all' ? undefined : Number(targetId)
+  const load = useCallback(
+    (params: PageParams) =>
+      server.call('finding.page', { ...params, query: needle, severity, status, targetId: scope }),
+    [needle, severity, status, scope]
+  )
+  const findings = useCursorList<Finding>(load, 'scan.updated')
   const [busy, setBusy] = useState<number | null>(null)
   const [error, setError] = useState<unknown>(null)
 
@@ -81,18 +96,9 @@ function FindingList({ navigate }: { navigate: Navigate }) {
     }
   }
 
-  const all = findings.data ?? []
-  const unresolved = all.filter(isOpen)
-  const bySeverity = (s: Severity) => unresolved.filter((f) => f.severity === s).length
-  const needle = query.trim().toLowerCase()
-  const visible = all.filter(
-    (f) =>
-      (status === 'all' || (status === 'unresolved' ? isOpen(f) : f.status === status)) &&
-      (severity === 'all' || f.severity === severity) &&
-      (targetId === 'all' || String(f.targetId) === targetId) &&
-      (!needle || `${f.title} ${f.detail} ${f.target} ${f.category} ${f.note}`.toLowerCase().includes(needle))
-  )
-  const scope = targetId === 'all' ? undefined : Number(targetId)
+  const unresolved = summary.data?.unresolved
+  const bySeverity = (s: Severity) => unresolved?.[s] ?? 0
+  const openCount = unresolved ? Object.values(unresolved).reduce((a, b) => a + b, 0) : 0
 
   return (
     <>
@@ -112,13 +118,13 @@ function FindingList({ navigate }: { navigate: Navigate }) {
         ))}
       />
       <div className="mb-6 grid grid-cols-5 gap-3">
-        <StatCard label={t.findings.open} value={unresolved.length} icon={Bug} />
+        <StatCard label={t.findings.open} value={openCount} icon={Bug} />
         <StatCard label={t.severity.critical} value={bySeverity('critical')} icon={ShieldAlert} tone="danger" />
         <StatCard label={t.severity.high} value={bySeverity('high')} icon={AlertTriangle} tone="danger" />
         <StatCard label={t.severity.medium} value={bySeverity('medium')} icon={AlertTriangle} tone="warning" />
         <StatCard label={t.severity.low} value={bySeverity('low')} icon={Info} tone="info" />
       </div>
-      <ErrorText error={error ?? findings.error ?? targets.error} />
+      <ErrorText error={error ?? summary.error ?? targets.error} />
       <Panel>
         <div className="flex flex-wrap items-center gap-3 border-b p-3">
           <div className="relative w-64">
@@ -169,8 +175,14 @@ function FindingList({ navigate }: { navigate: Navigate }) {
             className="w-56"
           />
         </div>
-        <Table>
-          <TableHeader>
+        <VirtualTable
+          list={findings}
+          colSpan={6}
+          empty={summary.data?.total === 0 ? t.findings.empty : t.findings.noMatch}
+          getKey={(f) => f.id}
+          estimate={57}
+          maxHeight="calc(100svh - 26rem)"
+          head={
             <TableRow>
               <TableHead className="pl-4">{t.findings.severity}</TableHead>
               <TableHead className="w-full">{t.findings.finding}</TableHead>
@@ -179,52 +191,47 @@ function FindingList({ navigate }: { navigate: Navigate }) {
               <TableHead className="hidden xl:table-cell">{t.findings.found}</TableHead>
               <TableHead className="pr-4 text-right">{t.common.actions}</TableHead>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {visible.length === 0 ? (
-              <EmptyRow colSpan={6} text={all.length === 0 ? t.findings.empty : t.findings.noMatch} />
-            ) : (
-              visible.map((f) => (
-                <LinkRow
-                  key={f.id}
-                  open={() => navigate({ page: 'findings', findingId: f.id })}
-                  label={t.findings.detailsLabel(f.title)}
-                >
-                  <TableCell className="pl-4">
-                    <SeverityBadge severity={f.severity} />
-                  </TableCell>
-                  <TableCell className="max-w-0">
-                    <div className="truncate font-medium" title={f.title}>
-                      {f.title}
-                    </div>
-                    <div className="truncate text-xs text-muted-foreground">
-                      {f.category && `${f.category}, `}
-                      {f.detail}
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden lg:table-cell">
-                    <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">{f.target}</span>
-                  </TableCell>
-                  <TableCell>
-                    <FindingStatusBadge finding={f} />
-                  </TableCell>
-                  <TableCell className="hidden text-xs text-muted-foreground tabular-nums xl:table-cell">
-                    {time(f.createdAt)}
-                  </TableCell>
-                  <RowActions>
-                    <IconAction
-                      icon={RotateCcw}
-                      tip={t.findings.retest}
-                      label={t.findings.retestLabel(f.title)}
-                      disabled={busy === f.id || f.verification?.state === 'checking'}
-                      onClick={() => void retest(f.id)}
-                    />
-                  </RowActions>
-                </LinkRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+          }
+          renderRow={(f, measure) => (
+            <LinkRow
+              key={f.id}
+              measure={measure}
+              open={() => navigate({ page: 'findings', findingId: f.id })}
+              label={t.findings.detailsLabel(f.title)}
+            >
+              <TableCell className="pl-4">
+                <SeverityBadge severity={f.severity} />
+              </TableCell>
+              <TableCell className="max-w-0">
+                <div className="truncate font-medium" title={f.title}>
+                  {f.title}
+                </div>
+                <div className="truncate text-xs text-muted-foreground">
+                  {f.category && `${f.category}, `}
+                  {f.detail}
+                </div>
+              </TableCell>
+              <TableCell className="hidden lg:table-cell">
+                <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">{f.target}</span>
+              </TableCell>
+              <TableCell>
+                <FindingStatusBadge finding={f} />
+              </TableCell>
+              <TableCell className="hidden text-xs text-muted-foreground tabular-nums xl:table-cell">
+                {time(f.createdAt)}
+              </TableCell>
+              <RowActions>
+                <IconAction
+                  icon={RotateCcw}
+                  tip={t.findings.retest}
+                  label={t.findings.retestLabel(f.title)}
+                  disabled={busy === f.id || f.verification?.state === 'checking'}
+                  onClick={() => void retest(f.id)}
+                />
+              </RowActions>
+            </LinkRow>
+          )}
+        />
       </Panel>
     </>
   )
