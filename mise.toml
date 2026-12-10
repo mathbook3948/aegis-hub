@@ -31,7 +31,7 @@ run = [
 ]
 
 [tasks.e2e]
-description = "빌드한 앱을 숨긴 창으로 띄워 e2e 테스트"
+description = "빌드한 앱을 띄워 e2e 테스트 (CI가 아니면 숨긴 창)"
 run = ["npx electron-vite build", "npm run e2e"]
 
 [tasks.check]

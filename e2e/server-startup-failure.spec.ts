@@ -1,12 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { _electron, expect, test } from '@playwright/test'
+import { expect, launchApp, test } from './fixture.ts'
 
 test('a database that cannot be opened stops the server without a restart loop', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'aegis-e2e-'))
   mkdirSync(join(profile, 'aegis.db'))
-  const app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`, '--hidden-window'] })
+  const app = await launchApp(profile, [])
   let log = ''
   app.process().stdout?.on('data', (chunk) => (log += chunk))
   app.process().stderr?.on('data', (chunk) => (log += chunk))
