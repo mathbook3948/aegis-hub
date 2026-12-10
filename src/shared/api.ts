@@ -19,7 +19,6 @@ export interface Target {
   kind: TargetKind
   value: string
   host: string
-  ownerConfirmedAt: string
   ratePerMin: number
   allowWriteMethods: boolean
   note: string

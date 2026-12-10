@@ -374,7 +374,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                   <Field label={t.targets.writeMethods}>
                     {target.allowWriteMethods ? t.targets.writeAllowed : t.targets.readOnly}
                   </Field>
-                  <Field label={t.targets.ownerConfirmed}>{time(target.ownerConfirmedAt)}</Field>
                   <Field label={t.targets.added}>{time(target.createdAt)}</Field>
                 </dl>
               </Panel>

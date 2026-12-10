@@ -59,7 +59,6 @@ describe('targets', () => {
     const h = handlers()
     const target = await h['target.create']({ kind: 'host', value: 'App.Example.com', ownerConfirmed: true })
     expect(target).toMatchObject({ kind: 'host', value: 'app.example.com', host: 'app.example.com' })
-    expect(target.ownerConfirmedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
     expect(await h['target.list']()).toEqual([target])
     expect(await h['target.remove']({ id: target.id })).toEqual({ removed: true })
     expect(await h['target.list']()).toEqual([])

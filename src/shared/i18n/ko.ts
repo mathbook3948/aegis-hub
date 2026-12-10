@@ -129,7 +129,6 @@ export const ko: Messages = {
     writeMethods: '쓰기 메서드',
     writeAllowed: 'POST, PUT, PATCH, DELETE 허용',
     readOnly: '읽기만 (GET, HEAD, OPTIONS)',
-    ownerConfirmed: '소유 확인',
     runs: '실행 기록',
     run: '실행',
     started: '시작',
