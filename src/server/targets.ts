@@ -13,7 +13,6 @@ interface TargetRow {
   value: string
   owner_confirmed_at: string
   rate_per_min: number
-  max_requests_per_scan: number
   allow_write_methods: number
   excluded_paths_json: string
   note: string
@@ -21,11 +20,11 @@ interface TargetRow {
 }
 
 const COLUMNS =
-  'id, kind, value, owner_confirmed_at, rate_per_min, max_requests_per_scan, allow_write_methods, excluded_paths_json, note, created_at'
+  'id, kind, value, owner_confirmed_at, rate_per_min, allow_write_methods, excluded_paths_json, note, created_at'
 const MAX_PATHS = 50
 const MAX_PATH_LENGTH = 200
 const MAX_NOTE_LENGTH = 2000
-const LIMITS = { rate_per_min: { min: 1, max: 600 }, max_requests: { min: 1, max: 100_000 } } as const
+const LIMITS = { rate_per_min: { min: 1, max: 600 } } as const
 const SCANNABLE = "kind IN ('url', 'host') AND owner_confirmed_at IS NOT NULL"
 
 export class TargetNotFoundError extends AppError {}
@@ -96,14 +95,13 @@ export function createTarget(db: AegisDb, input: NewTarget): Target {
 export function updateTarget(db: AegisDb, input: TargetSettings): Target {
   getTarget(db, input.id)
   const rate = wholeNumber(input.ratePerMin, 'rate_per_min')
-  const max = wholeNumber(input.maxRequestsPerScan, 'max_requests')
   const paths = parsePaths(input.excludedPaths)
   const note = typeof input.note === 'string' ? input.note.trim() : ''
   if (note.length > MAX_NOTE_LENGTH)
     throw new InvalidTargetError(message('target.note_too_long', { max: MAX_NOTE_LENGTH }))
   db.prepare(
-    'UPDATE target SET rate_per_min = ?, max_requests_per_scan = ?, allow_write_methods = ?, excluded_paths_json = ?, note = ? WHERE id = ?'
-  ).run(rate, max, input.allowWriteMethods === true ? 1 : 0, JSON.stringify(paths), note, input.id)
+    'UPDATE target SET rate_per_min = ?, allow_write_methods = ?, excluded_paths_json = ?, note = ? WHERE id = ?'
+  ).run(rate, input.allowWriteMethods === true ? 1 : 0, JSON.stringify(paths), note, input.id)
   return getTarget(db, input.id)
 }
 
@@ -139,7 +137,6 @@ export function guardPolicy(target: Target): GuardPolicy {
   return {
     host: target.host,
     ratePerMin: target.ratePerMin,
-    maxRequests: target.maxRequestsPerScan,
     allowWriteMethods: target.allowWriteMethods,
     excludedPaths: target.excludedPaths
   }
@@ -159,7 +156,6 @@ function toTarget(row: TargetRow): Target {
     host: normalizeTarget(row.kind, row.value).host,
     ownerConfirmedAt: row.owner_confirmed_at,
     ratePerMin: row.rate_per_min,
-    maxRequestsPerScan: row.max_requests_per_scan,
     allowWriteMethods: row.allow_write_methods === 1,
     excludedPaths: JSON.parse(row.excluded_paths_json) as string[],
     note: row.note,

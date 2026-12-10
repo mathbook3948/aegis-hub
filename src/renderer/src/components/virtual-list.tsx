@@ -15,7 +15,7 @@ export interface RowMeasure {
 
 const NEAR_END = 10
 const LIST_GAP = 8
-export const TAB_HEIGHT = 'max(16rem, calc(100svh - 30rem))'
+export const FILL = '100%'
 
 function useVirtualRows<T>(list: CursorList<T>, estimate: number, getKey: (item: T) => string | number, gap = 0) {
   const viewport = useRef<HTMLDivElement>(null)
@@ -50,7 +50,7 @@ export function VirtualTable<T>({
   renderRow,
   getKey,
   estimate = 41,
-  maxHeight = TAB_HEIGHT,
+  maxHeight = FILL,
   fixed = false,
   className
 }: {
@@ -70,7 +70,11 @@ export function VirtualTable<T>({
   return (
     <>
       <ErrorText error={list.error} />
-      <ScrollArea viewportRef={viewport} viewportStyle={{ maxHeight }} className={className}>
+      <ScrollArea
+        viewportRef={viewport}
+        viewportStyle={{ maxHeight }}
+        className={cn(maxHeight === FILL && 'min-h-0 flex-1', className)}
+      >
         <table data-slot="table" className={cn('w-full caption-bottom text-sm', fixed && 'table-fixed')}>
           <TableHeader className="sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0">
             {head}
@@ -133,7 +137,11 @@ export function VirtualList<T>({
       {list.page !== null && list.items.length === 0 ? (
         <p className="text-muted-foreground text-sm">{empty}</p>
       ) : (
-        <ScrollArea viewportRef={viewport} viewportStyle={{ maxHeight }} className={className}>
+        <ScrollArea
+          viewportRef={viewport}
+          viewportStyle={{ maxHeight }}
+          className={cn(maxHeight === FILL && 'min-h-0 flex-1', className)}
+        >
           <ol className="flex flex-col" style={{ gap, paddingTop: top, paddingBottom: bottom }}>
             {rows.map((virtual) => {
               const value = list.items[virtual.index]

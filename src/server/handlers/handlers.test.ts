@@ -83,7 +83,6 @@ describe('targets', () => {
       h['target.update']({
         id: target.id,
         ratePerMin: 10,
-        maxRequestsPerScan: 10,
         allowWriteMethods: true,
         excludedPaths: [],
         note: ''
@@ -106,14 +105,12 @@ describe('target settings', () => {
   test('updates limits, excluded paths and the note, and validates them', async () => {
     const h = handlers()
     const target = await h['target.create']({ kind: 'host', value: 'app.example.com', ownerConfirmed: true })
-    const base = { id: target.id, ratePerMin: 30, maxRequestsPerScan: 200, allowWriteMethods: true, note: ' staging ' }
+    const base = { id: target.id, ratePerMin: 30, allowWriteMethods: true, note: ' staging ' }
     const updated = await h['target.update']({ ...base, excludedPaths: [' /logout ', '', '/logout', '/admin/delete'] })
     expect(updated).toMatchObject({ ...base, note: 'staging', excludedPaths: ['/logout', '/admin/delete'] })
     expect((await h['target.list']())[0]).toEqual(updated)
     await expect(h['target.update']({ ...base, ratePerMin: 0, excludedPaths: [] })).rejects.toThrow(/from 1 to 600/)
-    await expect(h['target.update']({ ...base, maxRequestsPerScan: 1.5, excludedPaths: [] })).rejects.toThrow(
-      /whole number/
-    )
+    await expect(h['target.update']({ ...base, ratePerMin: 1.5, excludedPaths: [] })).rejects.toThrow(/whole number/)
     await expect(h['target.update']({ ...base, excludedPaths: ['logout'] })).rejects.toThrow(/start with \//)
     await expect(h['target.update']({ ...base, id: 999, excludedPaths: [] })).rejects.toThrow(/does not exist/)
     expect(await h['target.assets']({ id: target.id, kind: 'url' })).toEqual({ items: [], next: null })
@@ -122,7 +119,7 @@ describe('target settings', () => {
   test('stores excluded paths normalized and refuses ones that never match', async () => {
     const h = handlers()
     const target = await h['target.create']({ kind: 'host', value: 'app.example.com', ownerConfirmed: true })
-    const base = { id: target.id, ratePerMin: 60, maxRequestsPerScan: 100, allowWriteMethods: false, note: '' }
+    const base = { id: target.id, ratePerMin: 60, allowWriteMethods: false, note: '' }
     const updated = await h['target.update']({ ...base, excludedPaths: ['/Admin/Delete/', '/admin//delete', '/a/./b'] })
     expect(updated.excludedPaths).toEqual(['/admin/delete', '/a/b'])
     for (const bad of ['/', '/a?b', '/a#b', '/%ff']) {

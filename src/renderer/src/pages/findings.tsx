@@ -125,7 +125,7 @@ function FindingList({ navigate }: { navigate: Navigate }) {
         <StatCard label={t.severity.low} value={bySeverity('low')} icon={Info} tone="info" />
       </div>
       <ErrorText error={error ?? summary.error ?? targets.error} />
-      <Panel>
+      <Panel fill>
         <div className="flex flex-wrap items-center gap-3 border-b p-3">
           <div className="relative w-64">
             <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -181,7 +181,6 @@ function FindingList({ navigate }: { navigate: Navigate }) {
           empty={summary.data?.total === 0 ? t.findings.empty : t.findings.noMatch}
           getKey={(f) => f.id}
           estimate={57}
-          maxHeight="calc(100svh - 26rem)"
           head={
             <TableRow>
               <TableHead className="pl-4">{t.findings.severity}</TableHead>
@@ -257,7 +256,7 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
 
   return (
     <>
-      <Button variant="ghost" size="sm" className="mb-2 -ml-2" onClick={back}>
+      <Button variant="ghost" size="sm" className="mb-2 -ml-2 self-start" onClick={back}>
         <ArrowLeft />
         {t.findings.allFindings}
       </Button>

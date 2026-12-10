@@ -27,6 +27,20 @@ describe('ActivityBoard', () => {
     expect(board.list(1)).toEqual([])
   })
 
+  test('reports every change so the app can push it right away', () => {
+    const changes: number[] = []
+    const board = new ActivityBoard(undefined, (scanId) => changes.push(scanId))
+    const key = board.start(3, 'worker', 7, 'Recon')
+    const observe = board.observe(3, key)
+    for (const text of ['Look', 'Look at the root']) {
+      observe({ type: 'message_update', message: { role: 'assistant', content: [{ type: 'text', text }] } } as never)
+    }
+    observe({ type: 'tool_execution_start', toolCallId: 'a', toolName: 'curl', args: { url: 'https://a/' } })
+    observe({ type: 'tool_execution_end', toolCallId: 'a', toolName: 'curl', result: {}, isError: false })
+    board.end(3, key)
+    expect(changes).toEqual([3, 3, 3, 3, 3, 3])
+  })
+
   test('summarizes tool arguments by their url first', () => {
     expect(argsSummary({ url: 'https://a.example/x', method: 'GET' })).toBe('https://a.example/x')
     expect(argsSummary('plain')).toBeNull()

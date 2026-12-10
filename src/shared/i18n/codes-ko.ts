@@ -33,8 +33,7 @@ export const codesKo: MessageCatalog = {
   'scan.time_limit': () => '스캔 제한 시간이 지났습니다.',
   'scan.max_turns': ({ turns }) => `${turns}턴 뒤에 멈췄습니다.`,
   'scan.no_finish': () => '에이전트가 finish를 부르지 않고 멈췄습니다.',
-  'target.bad_number': ({ field, min, max }) =>
-    `${field === 'rate_per_min' ? '분당 요청 수' : '스캔당 요청 수'}는 ${min}에서 ${max} 사이의 정수여야 합니다.`,
+  'target.bad_number': ({ min, max }) => `분당 요청 수는 ${min}에서 ${max} 사이의 정수여야 합니다.`,
   'target.bad_path': ({ path }) => `제외 경로는 /로 시작하고 공백이 없어야 합니다: ${path}`,
   'target.too_many_paths': ({ max }) => `제외 경로는 최대 ${max}개까지 둘 수 있습니다.`,
   'target.note_too_long': ({ max }) => `메모는 최대 ${max}자까지 쓸 수 있습니다.`,

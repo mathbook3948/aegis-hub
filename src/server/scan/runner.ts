@@ -30,6 +30,7 @@ import { message } from '@shared/i18n/messages'
 export interface ScanRunnerOptions {
   resolveLlm(): Promise<ScanModels>
   onUpdate(scanId: number, status: ScanStatus): void
+  onActivity?(scanId: number, agents: AgentActivity[]): void
   fetchImpl?: Fetch
   portProbe?: PortProbe
   tlsProbe?: TlsProbe
@@ -55,7 +56,7 @@ const DEFAULT_TIME_LIMIT_MS = 60 * 60 * 1000
 
 export class ScanRunner {
   readonly store: ScanStore
-  readonly activity = new ActivityBoard()
+  readonly activity = new ActivityBoard(undefined, (scanId) => this.options.onActivity?.(scanId, this.agents(scanId)))
   private readonly running = new Map<number, AbortController>()
   private readonly intentRuns = new Map<number, Map<number, AbortController>>()
   private readonly closing = new Set<number>()

@@ -52,14 +52,20 @@ export function AgentsView({
   const [selected, setSelected] = useState<Selected>({ kind: 'planner' })
   const title = useNodeTitle()
   const { t } = useI18n()
-  const intents = useMemo(() => detail.nodes.filter((n) => n.kind === 'intent'), [detail.nodes])
+  const intents = useMemo(
+    () =>
+      detail.nodes
+        .filter((n) => n.kind === 'intent')
+        .toSorted((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || b.id - a.id),
+    [detail.nodes]
+  )
   const liveOf = (nodeId: number | null) =>
     agents.find((a) => a.nodeId === nodeId && (nodeId !== null || a.agent === 'planner'))
   const node = selected.kind === 'worker' ? intents.find((n) => n.id === selected.nodeId) : undefined
   const name = node ? title(node) : t.scans.agentName.planner
   const nodeId = selected.kind === 'worker' ? selected.nodeId : null
   return (
-    <div className="grid h-[max(30rem,calc(100svh-17rem))] min-w-0 grid-cols-[17rem_minmax(0,1fr)] gap-4">
+    <div className="grid min-h-[24rem] min-w-0 flex-1 grid-cols-[17rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-4">
       <AgentList intents={intents} selected={selected} onSelect={setSelected} liveOf={liveOf} planner={liveOf(null)} />
       <ChatPane
         key={nodeId ?? 'planner'}
