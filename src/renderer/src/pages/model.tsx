@@ -210,18 +210,30 @@ function Roles({
 }) {
   const { t } = useI18n()
   const NONE = 'none'
+  const [busy, setBusy] = useState(false)
   const save = (role: LlmRole, chain: number[]) => {
+    setBusy(true)
     server
       .call('llm.setRoles', { ...overview.roles, [role]: chain })
       .then(onChange)
       .catch(onError)
+      .finally(() => setBusy(false))
   }
   const pick = (role: LlmRole, position: number, value: string) => {
-    const chain = overview.roles[role].slice(0, position)
-    if (value !== NONE)
-      chain.push(Number(value), ...overview.roles[role].slice(position + 1).filter((id) => id !== Number(value)))
-    save(role, chain)
+    const current = overview.roles[role]
+    if (value === NONE) {
+      save(role, position === 0 ? [] : current.filter((__, i) => i !== position))
+      return
+    }
+    const id = Number(value)
+    const next = [...current]
+    next[position] = id
+    save(
+      role,
+      next.filter((other, i) => other !== id || i === position)
+    )
   }
+
   return (
     <FormSection title={t.model.roles} footer={<p className="text-xs text-muted-foreground">{t.model.rolesHint}</p>}>
       {LLM_ROLES.map((role) => {
@@ -247,7 +259,7 @@ function Roles({
                           .map((c) => ({ value: String(c.id), label: c.name }))
                       ]}
                       onChange={(v) => pick(role, position, v)}
-                      disabled={overview.connections.length === 0}
+                      disabled={busy || overview.connections.length === 0}
                       className="w-full"
                     />
                   </div>

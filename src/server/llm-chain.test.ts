@@ -61,3 +61,22 @@ describe('model fallback chain', () => {
     expect(result.errorMessage).toBe('rate limited')
   })
 })
+
+describe('model fallback chain errors', () => {
+  test('a connection that throws before answering also falls back', async () => {
+    const broken = { connection: 'Broken', model: { ...faux.getModel(), api: 'no-such-api' }, apiKey: 'x' }
+    const backup = { connection: 'Backup', model: faux.getModel(), apiKey: 'b' }
+    const c = llmChain({ ...broken, fallbacks: [backup] }, () => 0)
+    faux.setResponses([fauxAssistantMessage('ok')])
+    const result = await (await c.stream(broken.model, context, {})).result()
+    expect(result.stopReason).toBe('stop')
+    expect(c.connection()).toBe('Backup')
+  })
+
+  test('the only connection throwing ends the stream with an error', async () => {
+    const broken = { connection: 'Broken', model: { ...faux.getModel(), api: 'no-such-api' }, apiKey: 'x' }
+    const c = llmChain(broken, () => 0)
+    const result = await (await c.stream(broken.model, context, {})).result()
+    expect(result.stopReason).toBe('error')
+  })
+})

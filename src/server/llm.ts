@@ -336,14 +336,19 @@ export async function resolveScanModels(db: AegisDb, secrets: Secrets): Promise<
   const resolve = (id: number) => {
     let found = cache.get(id)
     if (!found) {
-      found = resolveRow(db, secrets, row(db, id))
+      found = Promise.resolve().then(() => resolveRow(db, secrets, row(db, id)))
       cache.set(id, found)
     }
     return found
   }
   const chainFor = async (role: LlmRole): Promise<ResolvedLlm> => {
-    const ids = [roles[role], ...ROLE_FALLBACK[role].map((r) => roles[r])].find((c) => c.length > 0) ?? [fallback]
-    const [first, ...rest] = await Promise.all(ids.map(resolve))
+    const [primary, ...others] = [roles[role], ...ROLE_FALLBACK[role].map((r) => roles[r])].find(
+      (c) => c.length > 0
+    ) ?? [fallback]
+    const first = await resolve(primary)
+    const rest = (await Promise.allSettled(others.map(resolve))).flatMap((r) =>
+      r.status === 'fulfilled' ? [r.value] : []
+    )
     return rest.length ? { ...first, fallbacks: rest } : first
   }
   return { planner: await chainFor('planner'), worker: await chainFor('worker'), retest: await chainFor('retest') }
