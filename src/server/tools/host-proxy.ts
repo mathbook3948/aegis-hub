@@ -8,6 +8,7 @@ import {
 } from 'node:http'
 import { connect, type AddressInfo, type Socket } from 'node:net'
 import { socketHost } from './nmap'
+import { inScope, portInScope, type Scope } from '@shared/scope'
 
 export interface HostProxy {
   port: number
@@ -17,8 +18,8 @@ export interface HostProxy {
 
 const MAX_REFUSED = 30
 
-export async function startHostProxy(host: string): Promise<HostProxy> {
-  const allowed = socketHost(host).toLowerCase()
+export async function startHostProxy(scope: Scope): Promise<HostProxy> {
+  const allowed = socketHost(scope.host)
   const refused: string[] = []
   const sockets = new Set<Socket>()
   const refuse = (what: string) => {
@@ -34,7 +35,7 @@ export async function startHostProxy(host: string): Promise<HostProxy> {
       res.writeHead(400).end()
       return
     }
-    if (url.protocol !== 'http:' || socketHost(url.hostname).toLowerCase() !== allowed) {
+    if (url.protocol !== 'http:' || !inScope(url, scope)) {
       refuse(`${req.method} ${url.href}`)
       res.writeHead(403).end()
       return
@@ -69,7 +70,7 @@ export async function startHostProxy(host: string): Promise<HostProxy> {
     client.on('close', () => sockets.delete(client))
     client.on('error', () => client.destroy())
     const target = parseAuthority(req.url ?? '')
-    if (!target || target.host.toLowerCase() !== allowed) {
+    if (!target || target.host !== allowed || !portInScope(scope, target.port)) {
       refuse(`CONNECT ${req.url}`)
       client.end('HTTP/1.1 403 Forbidden\r\n\r\n')
       return

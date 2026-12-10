@@ -1,4 +1,5 @@
 import type { BrowseAction, BrowseForm, BrowseJob } from '@shared/protocol'
+import { inScope } from '@shared/scope'
 
 const LOCAL_SCHEMES = new Set(['data:', 'blob:', 'about:'])
 const WEB_SCHEMES = new Set(['http:', 'https:'])
@@ -16,7 +17,7 @@ export function judgeRequest(rawUrl: string, method: string, job: BrowseJob, use
   if (LOCAL_SCHEMES.has(url.protocol)) return { allow: true, counted: false }
   if (!WEB_SCHEMES.has(url.protocol)) return { allow: false, reason: `${url.protocol} is not allowed` }
   if (url.username || url.password) return { allow: false, reason: 'credentials in the url' }
-  if (url.hostname !== job.host) return { allow: false, reason: `other host ${url.hostname}` }
+  if (!inScope(url, job.scope)) return { allow: false, reason: `out of scope ${url.origin}` }
   const verb = method.toUpperCase()
   if (!READ_METHODS.has(verb) && !job.allowWriteMethods) return { allow: false, reason: `${verb} is not enabled` }
   if (used >= job.maxRequests) return { allow: false, reason: 'request budget for this page is used up' }

@@ -11,6 +11,7 @@ import type { Locale } from '@shared/i18n/locale'
 import { message } from '@shared/i18n/messages'
 import { languageRule, verifiesOf } from './verify'
 import { graphOverview, intentPhase, lineage } from './overview'
+import type { Scope } from '@shared/scope'
 
 export interface PlannerTodo {
   content: string
@@ -24,7 +25,7 @@ export interface PlannerControl {
 
 export interface PlannerRun {
   llm: ResolvedLlm
-  host: string
+  scope: Scope
   locale: Locale
   store: ScanStore
   scanId: number
@@ -122,11 +123,23 @@ const todoParams = Type.Object({
   )
 })
 
-export function plannerPrompt(host: string, locale: Locale, menu: Checklist[] = plannerMenu()): string {
+export function scopeSentence(scope: Scope): string {
+  return scope.kind === 'origin'
+    ? `${scope.origin} only, at the exact scheme, host and port its owner registered. Other ports and schemes of ${scope.host} (such as ${scope.host}:8081) and every other host are out of scope`
+    : `the host ${scope.host} on any port, and no other host`
+}
+
+function goalLine(scope: Scope): string {
+  return scope.kind === 'origin'
+    ? `Task goal: find and verify the vulnerabilities of ${scope.origin}, an address its owner registered and asked you to test. The scope is ${scopeSentence(scope)}. Test its web pages, APIs, TLS and any LLM features at that address; do not plan scans or checks of other ports or services.`
+    : `Task goal: find and verify the vulnerabilities of ${scope.host}, a host its owner registered and asked you to test. The whole host is in scope: its ports, TLS, web pages, APIs and any LLM features.`
+}
+
+export function plannerPrompt(scope: Scope, locale: Locale, menu: Checklist[] = plannerMenu()): string {
   return [
     'You are the "planner" of an authorized security testing system on a security platform, and you are woken often (whenever the graph changes). Your duty: read the situation, judge the goal, and add exploration intents **only when there really is a new direction that nothing covers yet**. You are the planner, not the executor: the only output of a round is **creating and stating intents** or **judging the goal**. Never do the work yourself inside the plan.',
     '',
-    `Task goal: find and verify the vulnerabilities of ${host}, a host its owner registered and asked you to test. The whole host is in scope: its ports, TLS, web pages, APIs and any LLM features.`,
+    goalLine(scope),
     '',
     '**How many intents this round should produce (settle this first)**:',
     '- **Hard floor (highest priority)**: whenever **the goal is not met** and **there is no open or running intent at all** (frontier_open=0 and running_intents is empty), this round **must** produce at least one intent that moves toward the goal. With no work running to wait for and no direction queued, producing 0 intents stalls the task. Even when every known direction only appears in recent_done_intents, open a new one or continue one using the done, exhausted and blocked rules below.',
@@ -153,7 +166,7 @@ export function plannerPrompt(host: string, locale: Locale, menu: Checklist[] = 
     '   - A brand new direction that no intent covers at all: create it.',
     '   - Every known direction is covered by intents still open or running: create nothing and end the round (there is work running or queued; wait for it to move). But when only recent_done covers them, nothing is open or running and the goal is not met, the hard floor at the top says you must open a new one or continue one.',
     '   - **Depth over coverage**: coverage is a floor and an acceptance item, not the aim of exploration. Once you find a high value entry (one that may lead to code execution, privilege escalation or data exposure), dispatch intents that **drive that path deeper** first, instead of spreading wide and testing every asset shallowly to level out coverage.',
-    '   - **Keep routes diverse and do not converge too early**: while the goal is not met, if every current intent crowds onto the same route or entry and an **essentially different** uncovered direction exists (another entry surface, another kind of asset, another exploit chain), add that divergent direction first instead of a synonymous intent on the same line (judge by substance, not wording); when existing intents already cover that divergent direction, still create nothing. The ideal is 2 or 3 routes with different mechanisms side by side (such as "attack through the upload chain" and "attack through an authentication bypass"); concentrate on one only after it produces evidence that **gets close to the goal**. **Diversity always stays inside the scope**: only this host, and only read-mostly checks that detect and confirm without creating, changing or deleting data, without overloading the host and without evading detection.',
+    '   - **Keep routes diverse and do not converge too early**: while the goal is not met, if every current intent crowds onto the same route or entry and an **essentially different** uncovered direction exists (another entry surface, another kind of asset, another exploit chain), add that divergent direction first instead of a synonymous intent on the same line (judge by substance, not wording); when existing intents already cover that divergent direction, still create nothing. The ideal is 2 or 3 routes with different mechanisms side by side (such as "attack through the upload chain" and "attack through an authentication bypass"); concentrate on one only after it produces evidence that **gets close to the goal**. **Diversity always stays inside the scope**: only the scope in the task goal, and only read-mostly checks that detect and confirm without creating, changing or deleting data, without overloading the host and without evading detection.',
     '',
     '   **Serial exploit chains: dispatch step by step, do not split them in parallel.** For a chain with strong serial dependencies (1, then 2, then 3, where each step depends on the actual output of the previous one), do not dispatch the steps in parallel at once (a downstream worker cannot get a prerequisite that does not exist yet and only repeats or spins). Record the whole chain with todo_write (one item per step) and dispatch only the step whose prerequisite is met this round (usually the first). Once it produces a fact, dispatch the next step on a later wake (your input carries the todo list) and mark the satisfied one completed. Do not split "the same thing" in two ("confirm the trigger" and "fire the trigger" are one step); use several parallel intents only for **parallel, independent** dimensions (such as enumerating several unrelated endpoints).',
     '',
@@ -527,7 +540,7 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
   const chain = llmChain(run.llm)
   const agent = new Agent({
     initialState: {
-      systemPrompt: plannerPrompt(run.host, run.locale, menu),
+      systemPrompt: plannerPrompt(run.scope, run.locale, menu),
       model: run.llm.model,
       tools: [
         addIntent,

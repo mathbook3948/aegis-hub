@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'vitest'
 import { BudgetExhaustedError, Guard, GuardError, type Clock, type GuardPolicy } from './guard'
 
-const policy: GuardPolicy = { host: 'app.example.com', ratePerMin: 60, maxRequests: 3, allowWriteMethods: false }
+const policy: GuardPolicy = {
+  scope: { kind: 'host', host: 'app.example.com' },
+  ratePerMin: 60,
+  maxRequests: 3,
+  allowWriteMethods: false
+}
 
 function fakeClock(): Clock & { slept: number[] } {
   let now = 0
@@ -44,6 +49,31 @@ describe('Guard.check', () => {
 
   test('blocks methods outside the known set', () => {
     expect(() => guard.check('https://app.example.com/', 'TRACE')).toThrow(/not allowed/)
+  })
+})
+
+describe('Guard with an origin scope', () => {
+  const guard = new Guard({
+    ...policy,
+    scope: { kind: 'origin', host: 'app.example.com', origin: 'https://app.example.com', port: 443 }
+  })
+
+  test('allows any path at the registered origin', () => {
+    expect(guard.check('https://app.example.com/admin?q=1', 'GET').href).toBe('https://app.example.com/admin?q=1')
+    expect(guard.check('https://app.example.com:443/x', 'GET').href).toBe('https://app.example.com/x')
+  })
+
+  test.each(['https://app.example.com:8081/', 'http://app.example.com/', 'http://app.example.com:443/'])(
+    'blocks %s on the same host',
+    (url) => {
+      expect(() => guard.check(url, 'GET')).toThrow(/outside the registered/)
+    }
+  )
+
+  test('allows only the port of the origin', () => {
+    expect(() => guard.checkPort(443)).not.toThrow()
+    expect(() => guard.checkPort(8081)).toThrow(/outside the registered address https:\/\/app.example.com/)
+    expect(() => new Guard(policy).checkPort(8081)).not.toThrow()
   })
 })
 

@@ -420,7 +420,7 @@ export class ScanRunner {
             const result = await runPlanner({
               observe: this.activity.observe(scanId, key),
               llm: models.planner,
-              host: target.host,
+              scope: guard.policy.scope,
               locale,
               store: this.store,
               scanId,
@@ -559,7 +559,7 @@ export class ScanRunner {
           live.set(intent.id, send)
         },
         llm: verifies === null ? models.worker : models.retest,
-        host: target.host,
+        scope: guard.policy.scope,
         locale,
         intent,
         resume,

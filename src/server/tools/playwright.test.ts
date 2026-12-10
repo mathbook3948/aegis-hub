@@ -7,7 +7,10 @@ import { MAX_ACTIONS, playwright } from './playwright'
 const instant: Clock = { now: () => 0, sleep: async () => undefined }
 
 function guard(maxRequests = 50, ratePerMin = 600, clock: Clock = instant): Guard {
-  return new Guard({ host: 'app.example.com', ratePerMin, maxRequests, allowWriteMethods: false }, clock)
+  return new Guard(
+    { scope: { kind: 'host', host: 'app.example.com' }, ratePerMin, maxRequests, allowWriteMethods: false },
+    clock
+  )
 }
 
 function fakePage(requests: number, jobs: BrowseJob[] = []): Browse {
@@ -43,7 +46,10 @@ describe('playwright', () => {
     const result = await playwright({ url: 'https://app.example.com/login' }, g, fakePage(7, jobs))
     expect(result).toMatchObject({ title: 'Home', requests: 7, budgetExhausted: false })
     expect(g.requestsUsed).toBe(7)
-    expect(jobs[0]).toMatchObject({ host: 'app.example.com', url: 'https://app.example.com/login' })
+    expect(jobs[0]).toMatchObject({
+      scope: { kind: 'host', host: 'app.example.com' },
+      url: 'https://app.example.com/login'
+    })
     expect(jobs[0].proxyPort).toBeGreaterThan(0)
   })
 

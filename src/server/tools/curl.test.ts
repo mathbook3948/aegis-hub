@@ -11,6 +11,7 @@ let origin: string
 beforeAll(async () => {
   server = createServer((req, res) => {
     if (req.url === '/hop') return res.writeHead(302, { location: '/final' }).end()
+    if (req.url === '/port') return res.writeHead(302, { location: 'http://127.0.0.1:1/' }).end()
     if (req.url === '/away') return res.writeHead(302, { location: 'http://elsewhere.test/' }).end()
     if (req.url === '/post') return res.writeHead(303, { location: '/final' }).end()
     if (req.url === '/big') return res.end('x'.repeat(70 * 1024))
@@ -24,7 +25,10 @@ beforeAll(async () => {
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())))
 
 function guard(maxRequests = 10): Guard {
-  return new Guard({ host: '127.0.0.1', ratePerMin: 600, maxRequests, allowWriteMethods: false }, instant)
+  return new Guard(
+    { scope: { kind: 'host', host: '127.0.0.1' }, ratePerMin: 600, maxRequests, allowWriteMethods: false },
+    instant
+  )
 }
 
 describe('curl', () => {
@@ -42,6 +46,21 @@ describe('curl', () => {
   test('stops at a redirect to another host and reports it', async () => {
     const result = await curl({ url: `${origin}/away` }, guard())
     expect(result).toMatchObject({ status: 302, blockedRedirect: 'http://elsewhere.test/' })
+  })
+
+  test('stops at a redirect to another port of an origin target', async () => {
+    const port = Number(new URL(origin).port)
+    const scoped = new Guard(
+      {
+        scope: { kind: 'origin', host: '127.0.0.1', origin, port },
+        ratePerMin: 600,
+        allowWriteMethods: false
+      },
+      instant
+    )
+    const result = await curl({ url: `${origin}/port` }, scoped)
+    expect(result).toMatchObject({ status: 302, redirects: [], blockedRedirect: 'http://127.0.0.1:1/' })
+    await expect(curl({ url: 'http://127.0.0.1:1/' }, scoped)).rejects.toThrow(GuardError)
   })
 
   test('turns a POST into a GET after a 303', async () => {

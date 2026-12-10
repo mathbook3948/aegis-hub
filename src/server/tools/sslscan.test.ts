@@ -5,7 +5,7 @@ import { sslscan, type Handshake, type TlsProbe, type TlsProbeInput } from './ss
 const instant: Clock = { now: () => 0, sleep: async () => undefined }
 
 function guard(host = 'app.example.com', maxRequests = 10): Guard {
-  return new Guard({ host, ratePerMin: 600, maxRequests, allowWriteMethods: false }, instant)
+  return new Guard({ scope: { kind: 'host', host }, ratePerMin: 600, maxRequests, allowWriteMethods: false }, instant)
 }
 
 const handshake: Handshake = {
@@ -60,6 +60,21 @@ describe('sslscan', () => {
     const result = await sslscan({}, guard('app.example.com', 3), fakeProbe(['TLSv1.3']))
     expect(Object.keys(result.versions)).toEqual(['TLSv1', 'TLSv1.1'])
     expect(result).toMatchObject({ budgetExhausted: true, stoppedEarly: expect.stringMatching(/budget of 3/) })
+  })
+
+  test('an origin target checks only its own port', async () => {
+    const scoped = new Guard(
+      {
+        scope: { kind: 'origin', host: 'app.example.com', origin: 'https://app.example.com:8443', port: 8443 },
+        ratePerMin: 600,
+        allowWriteMethods: false
+      },
+      instant
+    )
+    const calls: TlsProbeInput[] = []
+    await sslscan({}, scoped, fakeProbe([], calls))
+    expect(calls[0]).toMatchObject({ port: 8443 })
+    await expect(sslscan({ port: 443 }, scoped, fakeProbe([]))).rejects.toBeInstanceOf(GuardError)
   })
 
   test('refuses an invalid port', async () => {
