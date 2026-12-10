@@ -10,7 +10,9 @@ import {
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { openDatabase, type AegisDb } from './db'
 import { csvCell, exportFindings } from './finding-export'
-import { getFinding, listFindings, updateFinding } from './findings'
+import { pageAssets } from './assets'
+import { getFinding, listFindings, pageFindings, updateFinding } from './findings'
+import { ScanStore } from './scan/store'
 import { ScanRunner } from './scan/runner'
 import { createTarget } from './targets'
 
@@ -114,6 +116,39 @@ async function scanWithFinding(r: ScanRunner, verify?: FauxResponseFactory) {
 }
 
 describe('findings', () => {
+  test('a finding links to the web paths it names on the target', async () => {
+    const r = runner()
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses(
+      route([
+        call('report_finding', {
+          ...finding,
+          urls: [
+            'https://app.example.com/admin?debug=1',
+            'https://app.example.com/admin',
+            'https://other.example.com/x'
+          ]
+        }),
+        call('finish', { summary: 'one issue' })
+      ])
+    )
+    const scan = await r.start(target)
+    await r.idle()
+    const store = new ScanStore(db)
+    for (const path of ['/admin', '/login']) {
+      const url = `https://app.example.com${path}`
+      store.recordAsset(scan.id, 'url', `GET ${url}`, { url, method: 'GET', status: 200, tool: 'curl' })
+    }
+    const urls = pageAssets(db, target.id, 'url').items
+    expect(urls.map((a) => (a.kind === 'url' ? [a.detail.url, a.findings] : []))).toEqual([
+      ['https://app.example.com/admin', 1],
+      ['https://app.example.com/login', 0]
+    ])
+    const linked = pageFindings(db, { targetId: target.id, url: 'https://app.example.com/admin' }).items
+    expect(linked.map((f) => f.title)).toEqual([finding.title])
+    expect(pageFindings(db, { targetId: target.id, url: 'https://app.example.com/login' }).items).toEqual([])
+  })
+
   test('lists findings by severity with their evidence', async () => {
     const r = runner()
     const { target } = await scanWithFinding(r)

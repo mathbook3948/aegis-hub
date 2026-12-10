@@ -1016,7 +1016,7 @@ describe('ScanRunner', () => {
     }
   })
 
-  test('a check run again while the planner works is still run before the scan ends', async () => {
+  test('a finished check messaged while the planner works is still run before the scan ends', async () => {
     const target = fastTarget()
     let r: ScanRunner | null = null
     let scanId = 0
@@ -1025,7 +1025,9 @@ describe('ScanRunner', () => {
       if (!asked && r) {
         asked = true
         const first = r.store.nodesOf(scanId, 'intent')[0]
-        expect(r.rerunIntent(scanId, first?.id ?? 0)).toBe(true)
+        expect(first?.state).toBe('done')
+        r.message(scanId, first?.id ?? 0, 'Look at /api/v2 as well.')
+        expect(r.store.intentOf(scanId, first?.id ?? 0)?.state).toBe('open')
       }
       return fauxAssistantMessage([fauxText('enough')])
     }
@@ -1079,7 +1081,7 @@ describe('ScanRunner', () => {
     expect(r.cancelIntent(scan.id, first?.id ?? 0)).toBe(false)
   })
 
-  test('a finished check can be run again while the scan is still going', async () => {
+  test('messaging a finished check runs it again while the scan is still going', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     faux.setResponses(respond())
     const r = runner()
@@ -1087,13 +1089,13 @@ describe('ScanRunner', () => {
     r.pause(scan.id)
     await until(() => intentStates(r, scan.id)[0] === 'done')
     const first = r.store.nodesOf(scan.id, 'intent')[0]
-    expect(r.rerunIntent(scan.id, first?.id ?? 0)).toBe(true)
+    r.message(scan.id, first?.id ?? 0, 'Look at /api/v2 as well.')
     expect(r.store.intentOf(scan.id, first?.id ?? 0)?.payload.outcome).toBeUndefined()
     r.resume(scan.id)
     await r.idle()
     expect(intentStates(r, scan.id).every((s) => s === 'done')).toBe(true)
     expect(r.store.messagesOf(scan.id, first?.id ?? 0).items).toHaveLength(2)
-    expect(r.rerunIntent(scan.id, first?.id ?? 0)).toBe(false)
+    expect(() => r.message(scan.id, first?.id ?? 0, 'too late')).toThrow(/only be sent while/)
   })
 
   test('nmap runs through the guard and is recorded as an attempt', async () => {

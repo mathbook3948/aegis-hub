@@ -68,12 +68,6 @@ export interface Asset<D> {
   detail: D
 }
 
-export interface TargetAssets {
-  ports: Asset<PortAsset>[]
-  urls: Asset<UrlAsset>[]
-  tls: Asset<TlsAsset>[]
-}
-
 export interface NewTarget {
   kind: TargetKind
   value: string
@@ -269,8 +263,18 @@ export interface ToolCallPage extends Page<ToolCallSummary> {
 
 export type AnyAsset =
   | ({ kind: 'port' } & Asset<PortAsset>)
-  | ({ kind: 'url' } & Asset<UrlAsset>)
+  | ({ kind: 'url'; findings: number } & Asset<UrlAsset>)
   | ({ kind: 'tls' } & Asset<TlsAsset>)
+
+export const HTTP_STATUS_CLASSES = ['2xx', '3xx', '4xx', '5xx', 'none'] as const
+export type HttpStatusClass = (typeof HTTP_STATUS_CLASSES)[number]
+
+export interface AssetQuery extends PageParams {
+  id: number
+  kind: AssetKind
+  query?: string
+  status?: HttpStatusClass | 'all'
+}
 
 export interface TargetRow {
   target: Target
@@ -284,6 +288,7 @@ export interface FindingQuery extends PageParams {
   query?: string
   severity?: Severity | 'all'
   status?: FindingFilter
+  url?: string
 }
 
 export interface TargetSummary {
@@ -420,7 +425,6 @@ export interface ScanDetail {
   nodes: ScanNode[]
   edges: ScanEdge[]
   usage: TokenUsage
-  messages: OwnerMessage[]
 }
 
 export const CUSTOM_PROVIDER = 'openai-compatible'
@@ -499,7 +503,8 @@ export interface ServerMethods {
   'target.create': { params: NewTarget; result: Target }
   'target.remove': { params: { id: number }; result: { removed: boolean } }
   'target.update': { params: TargetSettings; result: Target }
-  'target.assets': { params: PageParams & { id: number; kind: AssetKind }; result: Page<AnyAsset> }
+  'target.assets': { params: AssetQuery; result: Page<AnyAsset> }
+  'target.assetCounts': { params: { id: number }; result: Record<AssetKind, number> }
   'scan.start': { params: { targetId: number; locale?: Locale }; result: Scan }
   'scan.cancel': { params: { scanId: number }; result: { cancelled: boolean } }
   'scan.ofTarget': { params: { targetId: number }; result: ScanSummary | null }
@@ -512,7 +517,6 @@ export interface ServerMethods {
   'scan.pause': { params: { scanId: number }; result: { paused: boolean } }
   'scan.resume': { params: { scanId: number }; result: { resumed: boolean } }
   'scan.cancelIntent': { params: { scanId: number; nodeId: number }; result: { cancelled: boolean } }
-  'scan.rerunIntent': { params: { scanId: number; nodeId: number }; result: { queued: boolean } }
   'scan.message': { params: { scanId: number; nodeId: number | null; text: string }; result: OwnerMessage }
   'scan.chat': { params: PageParams & { scanId: number; nodeId: number | null }; result: Page<ChatEntry> }
   'scan.activity': { params: { scanId: number }; result: AgentActivity[] }
