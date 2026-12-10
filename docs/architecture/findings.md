@@ -27,8 +27,11 @@
 - 확인 worker도 guard 안에서 읽기 요청만 보내고, 익스플로잇 코드나 쓰기 요청은 만들지 않는다.
 - finding의 재현 상태는 가장 최근 확인 intent로 정하며, 열려 있거나 돌면 checking, verdict가 있으면 reproduced 또는 not_reproduced, 없으면 inconclusive다.
 - 사용자는 finding을 다시 확인할 수 있고, 작업이 멈춰 있으면 planner 없이 확인 intent만 돈다.
+- 사용자가 누른 다시 확인은 payload에 retest를 두고, 그 verdict로 상태를 바꾼다.
+- not_reproduced면 open, in_progress, accepted를 fixed로, reproduced면 fixed를 open으로 바꾸고, false_positive는 그대로 둔다.
+- finding이 기록된 직후 자동으로 도는 확인은 상태를 바꾸지 않는다.
+- 다시 확인이 상태를 바꾸면 그 확인 intent와 시각을 `finding_triage`의 retest_id, retest_at에 남기고, 사용자가 상태를 손으로 바꾸면 지운다.
 
 ## 미정
 
 - PDF나 HTML 같은 다른 내보내기 형식
-- 다시 확인에서 not_reproduced가 나왔을 때 상태를 자동으로 fixed로 바꿀지 여부

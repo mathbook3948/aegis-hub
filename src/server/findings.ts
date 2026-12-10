@@ -16,6 +16,7 @@ import { AppError } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
 
 const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low', 'info']
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
 
 interface FindingRow {
   id: number
@@ -30,6 +31,8 @@ interface FindingRow {
   severity_override: Severity | null
   note: string | null
   updated_at: string | null
+  retest_id: number | null
+  retest_at: string | null
   created_at: string
   evidence: string | null
   verify_id: number | null
@@ -39,7 +42,7 @@ interface FindingRow {
 
 const SELECT = `
   SELECT n.id, n.scan_id, s.target_id, t.value AS target, n.title, n.detail, n.state, n.payload_json, n.created_at,
-    ft.status, ft.severity AS severity_override, ft.note, ft.updated_at,
+    ft.status, ft.severity AS severity_override, ft.note, ft.updated_at, ft.retest_id, ft.retest_at,
     (SELECT f.detail FROM edge e JOIN node f ON f.id = e.src_id WHERE e.dst_id = n.id AND e.rel = 'proves' ORDER BY f.id DESC LIMIT 1) AS evidence,
     v.id AS verify_id, v.state AS verify_state, v.payload_json AS verify_payload
   FROM node n
@@ -158,12 +161,40 @@ function writeTriage(db: AegisDb, id: number, status: FindingStatus, severity: S
   db.prepare(
     `INSERT INTO finding_triage (node_id, status, severity, note) VALUES (?, ?, ?, ?)
      ON CONFLICT(node_id) DO UPDATE SET status = excluded.status, severity = excluded.severity, note = excluded.note,
-       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+       retest_id = CASE WHEN excluded.status = finding_triage.status THEN finding_triage.retest_id END,
+       retest_at = CASE WHEN excluded.status = finding_triage.status THEN finding_triage.retest_at END,
+       updated_at = ${NOW}`
   ).run(id, status, severity, note)
-  db.prepare("UPDATE node SET state = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(
+  db.prepare(`UPDATE node SET state = ?, updated_at = ${NOW} WHERE id = ?`).run(
     status === 'false_positive' ? 'dismissed' : 'confirmed',
     id
   )
+}
+
+const RETEST_MOVES: Record<'reproduced' | 'not_reproduced', Partial<Record<FindingStatus, FindingStatus>>> = {
+  not_reproduced: { open: 'fixed', in_progress: 'fixed', accepted: 'fixed' },
+  reproduced: { fixed: 'open' }
+}
+
+export function applyRetest(
+  db: AegisDb,
+  findingId: number,
+  retestId: number,
+  result: 'reproduced' | 'not_reproduced'
+): void {
+  const row = db
+    .prepare(
+      `SELECT COALESCE(ft.status, CASE n.state WHEN 'dismissed' THEN 'false_positive' ELSE 'open' END) AS status
+       FROM node n LEFT JOIN finding_triage ft ON ft.node_id = n.id WHERE n.id = ? AND n.kind = 'finding'`
+    )
+    .get(findingId) as { status: FindingStatus } | undefined
+  const next = row && RETEST_MOVES[result][row.status]
+  if (!next) return
+  db.prepare(
+    `INSERT INTO finding_triage (node_id, status, retest_id, retest_at) VALUES (?, ?, ?, ${NOW})
+     ON CONFLICT(node_id) DO UPDATE SET status = excluded.status, retest_id = excluded.retest_id,
+       retest_at = excluded.retest_at, updated_at = excluded.retest_at`
+  ).run(findingId, next, retestId)
 }
 
 const MAX_NOTE = 4000
@@ -183,6 +214,8 @@ function toFinding(row: FindingRow): Finding {
     status: row.status ?? (row.state === 'dismissed' ? 'false_positive' : 'open'),
     note: row.note ?? '',
     updatedAt: row.updated_at,
+    statusRetest:
+      row.retest_id === null || row.retest_at === null ? null : { nodeId: row.retest_id, at: row.retest_at },
     category: typeof payload.category === 'string' ? payload.category : '',
     detail: row.detail,
     evidence: row.evidence ?? '',

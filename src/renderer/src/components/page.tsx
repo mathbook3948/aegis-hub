@@ -28,7 +28,7 @@ export function PageHeader({
   actions
 }: {
   title: string
-  description: string
+  description?: string
   actions?: ReactNode
 }) {
   return (
@@ -37,7 +37,7 @@ export function PageHeader({
         <h2 className="truncate text-2xl font-semibold tracking-tight" title={title}>
           {title}
         </h2>
-        <p className="mt-1 truncate text-sm text-muted-foreground">{description}</p>
+        {description && <p className="mt-1 truncate text-sm text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>
@@ -302,11 +302,21 @@ export function SelectField<V extends string>({
   )
 }
 
-export function FormSection({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) {
+export function FormSection({
+  title,
+  className,
+  children,
+  footer
+}: {
+  title: string
+  className?: string
+  children: ReactNode
+  footer?: ReactNode
+}) {
   return (
-    <section className="overflow-hidden rounded-xl border bg-card">
+    <section className={cn('flex flex-col overflow-hidden rounded-xl border bg-card', className)}>
       <h3 className="border-b px-6 py-4 text-sm font-medium">{title}</h3>
-      <div className="divide-y">{children}</div>
+      <div className="min-h-0 flex-1 divide-y overflow-y-auto [scrollbar-width:thin]">{children}</div>
       {footer && <div className="flex items-center gap-3 border-t bg-muted/30 px-6 py-3">{footer}</div>}
     </section>
   )

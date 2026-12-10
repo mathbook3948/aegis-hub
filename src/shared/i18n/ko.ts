@@ -75,7 +75,6 @@ export const ko: Messages = {
     save: '저장'
   },
   dashboard: {
-    description: '대상, 실행, 취약점을 한눈에 봅니다',
     targets: '대상',
     targetsHint: '등록하고 소유를 확인한 대상',
     activeScans: '진행 중',
@@ -300,7 +299,6 @@ export const ko: Messages = {
     openNode: (title: string) => `${title} 열기`
   },
   findings: {
-    description: '대상에서 찾은 취약점',
     open: '미해결 취약점',
     search: '취약점 검색',
     status: '취약점 상태',
@@ -325,7 +323,8 @@ export const ko: Messages = {
     allFindings: '모든 취약점',
     triage: '분류',
     statusField: '상태',
-    statusHint: '오탐은 미해결 목록과 개수에서 빠집니다.',
+    statusHint: '다시 확인에서 재현되지 않으면 해결됨으로 바뀝니다.',
+    statusByRetest: (fixed, at) => (fixed ? `${at} 다시 확인에서 해결됨` : `${at} 다시 확인에서 재현되어 다시 열림`),
     severityField: '심각도',
     severityHint: (original: string) => `에이전트가 매긴 심각도는 ${original}입니다.`,
     noteField: '메모',
@@ -450,7 +449,6 @@ export const ko: Messages = {
     lastHeartbeat: (time) => `마지막 응답 ${time}`
   },
   settings: {
-    description: '이 앱의 환경 설정',
     general: '일반',
     language: '언어'
   }

@@ -30,6 +30,8 @@ import { AppError } from '@shared/i18n/errors'
 import { isLocale, type Locale } from '@shared/i18n/locale'
 import { isAppMessage, message } from '@shared/i18n/messages'
 import { addUsage } from '../usage'
+import { applyRetest } from '../findings'
+import { isRetest, verifiesOf } from './verify'
 import { decodeCursor, pageLimit, toPage } from '../paging'
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
@@ -379,11 +381,17 @@ export class ScanStore {
     intentId: number,
     verdict: { result: 'reproduced' | 'not_reproduced'; steps: string; evidence: string }
   ): void {
-    this.db
-      .prepare(
-        `UPDATE node SET payload_json = json_set(payload_json, '$.verdict', json(?)), updated_at = ${NOW} WHERE id = ? AND kind = 'intent'`
-      )
-      .run(JSON.stringify(verdict), intentId)
+    this.transaction(() => {
+      const row = this.db
+        .prepare(
+          `UPDATE node SET payload_json = json_set(payload_json, '$.verdict', json(?)), updated_at = ${NOW}
+           WHERE id = ? AND kind = 'intent' RETURNING payload_json`
+        )
+        .get(JSON.stringify(verdict), intentId) as { payload_json: string } | undefined
+      const payload = row ? (JSON.parse(row.payload_json) as Record<string, unknown>) : {}
+      const findingId = verifiesOf(payload)
+      if (findingId !== null && isRetest(payload)) applyRetest(this.db, findingId, intentId, verdict.result)
+    })
   }
 
   setNodeState(id: number, state: string, payload?: Record<string, unknown>): void {

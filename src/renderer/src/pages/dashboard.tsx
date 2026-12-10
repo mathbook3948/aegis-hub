@@ -65,7 +65,7 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
 
   return (
     <>
-      <PageHeader title={t.nav.dashboard} description={t.dashboard.description} />
+      <PageHeader title={t.nav.dashboard} />
       <div className="mb-6 grid grid-cols-5 gap-3">
         <StatCard label={t.dashboard.targets} value={work.data?.targets ?? 0} icon={Target}>
           {t.dashboard.targetsHint}

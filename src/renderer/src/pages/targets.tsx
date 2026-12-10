@@ -267,7 +267,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
       </Button>
       <PageHeader
         title={target?.value ?? (missing ? say(message('target.not_found', { id: targetId })) : t.scans.loading)}
-        description={t.targets.description}
         actions={
           target && (
             <>

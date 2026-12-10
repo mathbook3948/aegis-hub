@@ -121,7 +121,7 @@ export class ScanRunner {
       throw new AppError(message('scan.target_removed', { target: target.value }))
     const current = this.store.scanOf(target.id)
     if (finding && current && this.isLive(current.id)) {
-      addVerifyIntent(this.store, current.id, finding)
+      addVerifyIntent(this.store, current.id, finding, true)
       this.reopenGoal(current.id)
       this.wake(current.id)
       this.options.onUpdate(current.id, 'running')
@@ -155,7 +155,7 @@ export class ScanRunner {
           this.store.link(goal, 'spawns', intentId)
         }
       }
-      if (finding) addVerifyIntent(this.store, created.id, finding)
+      if (finding) addVerifyIntent(this.store, created.id, finding, true)
       return { scan: this.store.getScan(created.id), goalId: goal }
     })
     const controller = new AbortController()

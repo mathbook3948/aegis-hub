@@ -86,7 +86,6 @@ export const en = {
     save: 'Save'
   },
   dashboard: {
-    description: 'Targets, runs and findings at a glance',
     targets: 'Targets',
     targetsHint: 'Registered and owner confirmed',
     activeScans: 'Running',
@@ -314,7 +313,6 @@ export const en = {
     openNode: (title: string) => `Open ${title}`
   },
   findings: {
-    description: 'Vulnerabilities found on your targets',
     open: 'Open findings',
     search: 'Search findings',
     status: 'Finding status',
@@ -339,7 +337,9 @@ export const en = {
     allFindings: 'All findings',
     triage: 'Triage',
     statusField: 'Status',
-    statusHint: 'False positives drop out of the unresolved list and counts.',
+    statusHint: 'Verify again marks it fixed when the issue no longer reproduces.',
+    statusByRetest: (fixed: boolean, at: string) =>
+      fixed ? `Fixed by a re-check on ${at}` : `Reopened by a re-check on ${at}`,
     severityField: 'Severity',
     severityHint: (original: string) => `The agent rated this ${original}.`,
     noteField: 'Note',
@@ -464,7 +464,6 @@ export const en = {
     lastHeartbeat: (time: string) => `Last heartbeat ${time}`
   },
   settings: {
-    description: 'Preferences for this app',
     general: 'General',
     language: 'Language'
   }

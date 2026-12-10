@@ -7,7 +7,7 @@ export function Settings() {
   const { t, locale, setLocale } = useI18n()
   return (
     <div className="max-w-4xl">
-      <PageHeader title={t.nav.settings} description={t.settings.description} />
+      <PageHeader title={t.nav.settings} />
       <div className="grid gap-6">
         <FormSection title={t.settings.general}>
           <FormRow id="app-language" label={t.settings.language}>
