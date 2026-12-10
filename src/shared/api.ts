@@ -512,7 +512,6 @@ export interface ServerMethods {
   'scan.pause': { params: { scanId: number }; result: { paused: boolean } }
   'scan.resume': { params: { scanId: number }; result: { resumed: boolean } }
   'scan.cancelIntent': { params: { scanId: number; nodeId: number }; result: { cancelled: boolean } }
-  'scan.rerunIntent': { params: { scanId: number; nodeId: number }; result: { queued: boolean } }
   'scan.message': { params: { scanId: number; nodeId: number | null; text: string }; result: OwnerMessage }
   'scan.chat': { params: PageParams & { scanId: number; nodeId: number | null }; result: Page<ChatEntry> }
   'scan.activity': { params: { scanId: number }; result: AgentActivity[] }

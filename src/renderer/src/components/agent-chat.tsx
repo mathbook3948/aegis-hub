@@ -9,6 +9,7 @@ import {
   CircleX,
   LoaderCircle,
   SendHorizontal,
+  Square,
   User,
   Workflow,
   Wrench
@@ -220,6 +221,11 @@ function ChatPane({
   const list = useCursorList<ChatEntry>(load, 'scan.updated')
   usePolling(list.reload, active, POLL_MS)
   const working = live !== undefined && live.phase !== 'idle'
+  const [cancelError, setCancelError] = useState<unknown>(null)
+  const cancel = (id: number) => {
+    setCancelError(null)
+    server.call('scan.cancelIntent', { scanId, nodeId: id }).catch(setCancelError)
+  }
   return (
     <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
       <div className="flex min-w-0 items-center gap-2 border-b px-4 py-3">
@@ -233,7 +239,18 @@ function ChatPane({
             {t.scans.agentPhase[live.phase]}
           </span>
         )}
+        {active && node && (node.state === 'open' || node.state === 'running') && (
+          <Button variant="outline" size="sm" onClick={() => cancel(node.id)}>
+            <Square />
+            {t.scans.cancelIntent}
+          </Button>
+        )}
       </div>
+      {cancelError !== null && (
+        <div className="px-4 pt-2">
+          <ErrorText error={cancelError} />
+        </div>
+      )}
       <ChatLog list={list} live={working ? live : undefined} />
       <Composer scanId={scanId} nodeId={nodeId} name={name} active={active} onSent={list.reload} />
     </section>

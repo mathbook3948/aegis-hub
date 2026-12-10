@@ -288,22 +288,6 @@ export class ScanRunner {
     return [...idle, ...planner, ...workers]
   }
 
-  rerunIntent(scanId: number, nodeId: number): boolean {
-    const intent = this.store.intentOf(scanId, nodeId)
-    const controller = this.running.get(scanId)
-    if (
-      !controller ||
-      controller.signal.aborted ||
-      this.closing.has(scanId) ||
-      (intent?.state !== 'done' && intent?.state !== 'blocked')
-    )
-      return false
-    this.reopen(scanId, nodeId)
-    this.wake(scanId)
-    this.options.onUpdate(scanId, 'running')
-    return true
-  }
-
   private nextWake(scanId: number): Promise<void> {
     let waker = this.wakers.get(scanId)
     if (!waker) {

@@ -444,7 +444,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               nodeId={selected}
               onSelect={setSelected}
               onClose={() => setSelected(null)}
-              onChanged={() => void detail.reload()}
             />
           )}
         </>
