@@ -5,6 +5,10 @@ import { curl } from '../tools/curl'
 import { COMMON_PORTS, MAX_PORTS, nmap, type PortProbe } from '../tools/nmap'
 import { sslscan, type SslscanResult, type TlsProbe } from '../tools/sslscan'
 import { MAX_ACTIONS, playwright } from '../tools/playwright'
+import { DNS_TYPES, dig, type DnsLookup } from '../tools/dig'
+import { whois, whoisText } from '../tools/whois'
+import { MAX_SEND_CHARS, nc, ncText, type NcProbe } from '../tools/nc'
+import { jq, MAX_FILTER } from '../tools/jq'
 import type { Browse } from '../browser'
 import { BudgetExhaustedError, type Guard } from '../guard/guard'
 import type { ScanStore } from './store'
@@ -19,6 +23,7 @@ import {
   GREP_MATCHES,
   grepOutput,
   MAX_CONTEXT,
+  MODEL_OUTPUT_CHARS,
   playwrightText,
   READ_LINES,
   readOutput
@@ -35,6 +40,8 @@ export interface WorkerContext {
   portProbe?: PortProbe
   tlsProbe?: TlsProbe
   browse?: Browse
+  dnsLookup?: DnsLookup
+  ncProbe?: NcProbe
   onBudgetExhausted(): void
 }
 
@@ -156,6 +163,41 @@ const playwrightParams = Type.Object({
   )
 })
 
+const digParams = Type.Object({
+  types: Type.Optional(
+    Type.Array(Type.Union(DNS_TYPES.map((type) => Type.Literal(type))), {
+      description:
+        'Record types to look up. Defaults to A, AAAA, CNAME, MX, TXT, NS, SOA and CAA for a host name, or PTR for an IP address.'
+    })
+  )
+})
+
+const ncParams = Type.Object({
+  port: Type.Optional(
+    Type.Integer({
+      minimum: 1,
+      maximum: 65_535,
+      description: 'TCP port inside the scope. Defaults to the port of a URL target; required for a host target.'
+    })
+  ),
+  data: Type.Optional(
+    Type.String({
+      maxLength: MAX_SEND_CHARS,
+      description:
+        'Bytes to send right after the connection opens, as UTF-8 text. Write line ends yourself, such as \r\n for HTTP. Leave it out to only read the banner.'
+    })
+  ),
+  tls: Type.Optional(
+    Type.Boolean({
+      description:
+        'Wrap the connection in TLS without checking the certificate, like ncat --ssl. Defaults to true on the https port of a URL target, false otherwise.'
+    })
+  ),
+  timeout_ms: Type.Optional(
+    Type.Integer({ minimum: 100, maximum: 30_000, description: 'Total time to wait for the reply. Defaults to 5000.' })
+  )
+})
+
 const callIdField = Type.Integer({
   description: 'The call id named in the note at the end of a cut tool result.'
 })
@@ -183,6 +225,15 @@ const grepOutputParams = Type.Object({
   offset: Type.Optional(
     Type.Integer({ minimum: 0, description: 'Skip the first N matches before head_limit (paging). Defaults to 0.' })
   )
+})
+
+const jqParams = Type.Object({
+  call_id: Type.Integer({ description: 'The id of an earlier request tool call whose saved output holds JSON.' }),
+  filter: Type.String({
+    maxLength: MAX_FILTER,
+    description: 'A jq filter, such as .paths | keys or .[] | select(.open).'
+  }),
+  raw: Type.Optional(Type.Boolean({ description: 'Print strings without quotes, like jq -r.' }))
 })
 
 const finishParams = Type.Object({
@@ -317,11 +368,75 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     }
   }
 
+  const digTool: AgentTool<typeof digParams> = {
+    name: 'dig',
+    label: 'dig',
+    description:
+      'Look up the DNS records of the registered target host, like dig. It takes no host argument and asks the system resolver, not the target. One call counts as one request against the rate limit.',
+    parameters: digParams,
+    executionMode: 'sequential',
+    execute: async (_id, params, signal) => {
+      const { text } = await recorded(
+        'dig',
+        params,
+        signal,
+        () => dig(params, ctx.guard, ctx.dnsLookup, signal),
+        pretty
+      )
+      return { content: [{ type: 'text', text }], details: {} }
+    }
+  }
+
+  const whoisTool: AgentTool = {
+    name: 'whois',
+    label: 'whois',
+    description:
+      'Look up who registered the domain or IP address of the target host, like whois. It queries the public RDAP service, not the target, and returns the registrar, dates, status and name servers followed by the full RDAP JSON. One call counts as one request against the rate limit.',
+    parameters: Type.Object({}),
+    executionMode: 'sequential',
+    execute: async (_id, _params, signal) => {
+      const { text } = await recorded('whois', {}, signal, () => whois(ctx.guard, ctx.fetchImpl, signal), whoisText)
+      return { content: [{ type: 'text', text }], details: {} }
+    }
+  }
+
+  const ncTool: AgentTool<typeof ncParams> = {
+    name: 'nc',
+    label: 'nc',
+    description:
+      'Open one raw TCP connection to the registered target host on a port inside the scope, like nc (netcat) or telnet: optionally send data, then return what the service answers until it closes, goes quiet or the timeout ends. Use it for banners, hand-written HTTP requests that curl cannot send, and other text protocols. One call counts as one request against the rate limit.',
+    parameters: ncParams,
+    executionMode: 'sequential',
+    execute: async (_id, params, signal) => {
+      const { text } = await recorded(
+        'nc',
+        params,
+        signal,
+        () => nc({ ...params, timeoutMs: params.timeout_ms }, ctx.guard, ctx.ncProbe, signal),
+        ncText
+      )
+      return { content: [{ type: 'text', text }], details: {} }
+    }
+  }
+
+  const jqTool: AgentTool<typeof jqParams> = {
+    name: 'jq',
+    label: 'jq',
+    description:
+      'Run a jq filter over the saved output of an earlier request tool call, like jq. It reads the JSON in that output: the whole output for nmap, sslscan and dig, the body for curl, the RDAP JSON for whois. It sends no request to the target.',
+    parameters: jqParams,
+    execute: async (_id, params, signal) => {
+      const output = ctx.store.toolOutput(ctx.scanId, params.call_id)
+      const result = await jq(output, params.filter, params.raw ?? false, signal)
+      return { content: [{ type: 'text', text: cut(result) }], details: {} }
+    }
+  }
+
   const readOutputTool: AgentTool<typeof readOutputParams> = {
     name: 'read_output',
     label: 'Read output',
     description:
-      'Read the full saved output of an earlier curl, nmap, sslscan or playwright call by line range, with line numbers. Use it when a result was cut. It sends no request to the target.',
+      'Read the full saved output of an earlier request tool call by line range, with line numbers. Use it when a result was cut. It sends no request to the target.',
     parameters: readOutputParams,
     execute: async (_id, params) => {
       const output = ctx.store.toolOutput(ctx.scanId, params.call_id)
@@ -336,7 +451,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     name: 'grep_output',
     label: 'Search output',
     description:
-      'Search the full saved output of an earlier curl, nmap, sslscan or playwright call with a regular expression, like grep -n. Returns the matching lines with their line numbers; read around them with read_output. It sends no request to the target.',
+      'Search the full saved output of an earlier request tool call with a regular expression, like grep -n. Returns the matching lines with their line numbers; read around them with read_output. It sends no request to the target.',
     parameters: grepOutputParams,
     execute: async (_id, params) => {
       const output = ctx.store.toolOutput(ctx.scanId, params.call_id)
@@ -456,8 +571,12 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     nmapTool,
     sslscanTool,
     playwrightTool,
+    digTool,
+    whoisTool,
+    ncTool,
     readOutputTool,
     grepOutputTool,
+    jqTool,
     factTool,
     record,
     finishTool
@@ -466,6 +585,11 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
 
 function pretty(result: object): string {
   return JSON.stringify(result, null, 2)
+}
+
+function cut(text: string): string {
+  if (text.length <= MODEL_OUTPUT_CHARS) return text
+  return `${text.slice(0, MODEL_OUTPUT_CHARS)}\n[jq output cut at ${MODEL_OUTPUT_CHARS} of ${text.length} characters. Narrow the filter.]`
 }
 
 function describeError(error: unknown): string {

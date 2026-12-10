@@ -14,7 +14,8 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve('src/main/index.ts'),
-          server: resolve('src/server/index.ts')
+          server: resolve('src/server/index.ts'),
+          'jq-worker': resolve('src/server/tools/jq-worker.ts')
         },
         output: { format: 'es' }
       }

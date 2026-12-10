@@ -34,6 +34,7 @@
     "@xyflow/react": "^13.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "jq-wasm": "3.0.0-jq-1.8.2",
     "lucide-react": "^1.89.0",
     "radix-ui": "^1.8.4",
     "react": "^19.3.1",

@@ -40,7 +40,7 @@ const POLL_MS = 1500
 const NEAR_TOP = 4
 const STICK_PX = 48
 const CHAT_EVENTS = ['scan.updated', 'scan.message'] as const
-const ATTEMPT_TOOLS = new Set(['curl', 'nmap', 'sslscan', 'playwright'])
+const ATTEMPT_TOOLS = new Set(['curl', 'nmap', 'sslscan', 'playwright', 'nc', 'dig', 'whois'])
 
 type Selected = { kind: 'planner' } | { kind: 'worker'; nodeId: number }
 
