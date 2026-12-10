@@ -2,7 +2,7 @@ import { Agent, type AgentEvent } from '@mariozechner/pi-agent-core'
 import type { ScanNode } from '@shared/api'
 import type { ResolvedLlm } from '../llm'
 import { llmChain } from '../llm-chain'
-import { hintSection } from './planner'
+import { ownerSection } from './planner'
 import { recordTranscript } from './transcript'
 import { workerTools, type WorkerContext, type WorkerOutcome } from './worker-tools'
 import type { AppMessage, IntentOutcome } from '@shared/api'
@@ -17,6 +17,7 @@ export interface WorkerRun {
   maxTurns: number
   signal: AbortSignal
   observe?: (event: AgentEvent) => void
+  onReady?: (deliver: (message: { id: number; text: string }) => void) => void
 }
 
 export type WorkerResult = IntentOutcome
@@ -69,9 +70,32 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
   if (run.signal.aborted) return { kind: 'stopped', reason: toAppMessage(run.signal.reason) }
   run.signal.addEventListener('abort', onAbort, { once: true })
   try {
-    const hints = run.context.store.hintsOf(run.context.scanId).map((h) => h.text)
+    const { store, scanId, intentId } = run.context
+    const earlier = store.ownerMessages(scanId, intentId)
+    store.markDelivered(earlier.map((m) => m.id))
+    const queued: number[] = []
+    const injected: number[] = []
+    let prompts = 0
+    agent.subscribe((event) => {
+      if (event.type !== 'message_end' || !('role' in event.message)) return
+      const msg = event.message
+      if (msg.role === 'user') {
+        prompts += 1
+        const id = prompts > 1 ? queued.shift() : undefined
+        if (id !== undefined) injected.push(id)
+      } else if (msg.role === 'assistant' && msg.stopReason !== 'error' && msg.stopReason !== 'aborted') {
+        store.markDelivered(injected.splice(0))
+      }
+    })
+    run.onReady?.((owner) => {
+      queued.push(owner.id)
+      agent.steer({ role: 'user', content: ownerSection([owner.text]), timestamp: Date.now() })
+    })
     await agent.prompt(
-      [`${run.intent.title}\n\n${run.intent.detail}`, ...(hints.length ? [hintSection(hints)] : [])].join('\n\n')
+      [
+        `${run.intent.title}\n\n${run.intent.detail}`,
+        ...(earlier.length ? [ownerSection(earlier.map((m) => m.text))] : [])
+      ].join('\n\n')
     )
   } finally {
     run.signal.removeEventListener('abort', onAbort)

@@ -17,7 +17,10 @@ const PHASE_TONE: Record<AgentPhase, Tone> = {
 }
 
 export function useAgents(scanId: number, active: boolean) {
-  const load = useCallback(() => server.call('scan.activity', { scanId }), [scanId])
+  const load = useCallback(
+    () => (active ? server.call('scan.activity', { scanId }) : Promise.resolve([])),
+    [scanId, active]
+  )
   const query = useQuery(load, 'scan.updated')
   usePolling(query.reload, active, POLL_MS)
   return active ? (query.data ?? []) : []

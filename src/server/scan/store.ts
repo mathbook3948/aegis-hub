@@ -1,5 +1,5 @@
 import type {
-  ScanHint,
+  OwnerMessage,
   AgentMessage,
   AgentName,
   AgentToolCall,
@@ -368,28 +368,43 @@ export class ScanStore {
     }
   }
 
-  addHint(scanId: number, text: string): ScanHint {
+  addOwnerMessage(scanId: number, nodeId: number, text: string): OwnerMessage {
     const id = Number(
-      this.db.prepare('INSERT INTO scan_hint (scan_id, text) VALUES (?, ?)').run(scanId, text).lastInsertRowid
+      this.db.prepare('INSERT INTO owner_message (scan_id, node_id, text) VALUES (?, ?, ?)').run(scanId, nodeId, text)
+        .lastInsertRowid
     )
-    const hint = this.hintsOf(scanId).find((h) => h.id === id)
-    if (!hint) throw new Error('hint was not saved')
-    return hint
+    const saved = this.ownerMessages(scanId).find((m) => m.id === id)
+    if (!saved) throw new Error('message was not saved')
+    return saved
   }
 
-  hintsOf(scanId: number): ScanHint[] {
-    const rows = this.db
-      .prepare('SELECT id, scan_id, text, created_at, read_at FROM scan_hint WHERE scan_id = ? ORDER BY id')
-      .all(scanId) as { id: number; scan_id: number; text: string; created_at: string; read_at: string | null }[]
-    return rows.map((r) => ({ id: r.id, scanId: r.scan_id, text: r.text, createdAt: r.created_at, readAt: r.read_at }))
+  ownerMessages(scanId: number, nodeId?: number): OwnerMessage[] {
+    const rows = (
+      nodeId === undefined
+        ? this.db.prepare(`SELECT * FROM owner_message WHERE scan_id = ? ORDER BY id`).all(scanId)
+        : this.db
+            .prepare(`SELECT * FROM owner_message WHERE scan_id = ? AND node_id = ? ORDER BY id`)
+            .all(scanId, nodeId)
+    ) as {
+      id: number
+      scan_id: number
+      node_id: number
+      text: string
+      created_at: string
+      delivered_at: string | null
+    }[]
+    return rows.map((r) => ({
+      id: r.id,
+      scanId: r.scan_id,
+      nodeId: r.node_id,
+      text: r.text,
+      createdAt: r.created_at,
+      deliveredAt: r.delivered_at
+    }))
   }
 
-  unreadHints(scanId: number): ScanHint[] {
-    return this.hintsOf(scanId).filter((h) => h.readAt === null)
-  }
-
-  markHintsRead(ids: number[]): void {
-    const mark = this.db.prepare(`UPDATE scan_hint SET read_at = ${NOW} WHERE id = ? AND read_at IS NULL`)
+  markDelivered(ids: number[]): void {
+    const mark = this.db.prepare(`UPDATE owner_message SET delivered_at = ${NOW} WHERE id = ? AND delivered_at IS NULL`)
     for (const id of ids) mark.run(id)
   }
 
@@ -431,7 +446,8 @@ export class ScanStore {
       created_at: string
     }[]
     for (const n of nodes) events.push({ kind: 'node', at: n.created_at, nodeId: n.id })
-    for (const h of this.hintsOf(scanId)) events.push({ kind: 'hint', at: h.createdAt, id: h.id, text: h.text })
+    for (const m of this.ownerMessages(scanId))
+      events.push({ kind: 'owner', at: m.createdAt, id: m.id, nodeId: m.nodeId, text: m.text })
     if (scan.finishedAt) events.push({ kind: 'scan', at: scan.finishedAt, phase: 'finished' })
     return events
       .map((event, order) => ({ event, order }))
@@ -479,7 +495,7 @@ export class ScanStore {
         const r = row as { src_id: number; dst_id: number; rel: EdgeRel }
         return { srcId: r.src_id, dstId: r.dst_id, rel: r.rel } satisfies ScanEdge
       })
-    return { scan, nodes, edges, usage: this.usageOf(scanId), hints: this.hintsOf(scanId) }
+    return { scan, nodes, edges, usage: this.usageOf(scanId), messages: this.ownerMessages(scanId) }
   }
 }
 

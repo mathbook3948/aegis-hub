@@ -147,16 +147,18 @@ export function IconAction({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button
-          variant={variant}
-          size="icon-sm"
-          className={cn(destructive && 'text-destructive hover:text-destructive')}
-          aria-label={label}
-          disabled={disabled}
-          onClick={onClick}
-        >
-          <Icon />
-        </Button>
+        <span className="inline-flex">
+          <Button
+            variant={variant}
+            size="icon-sm"
+            className={cn(destructive && 'text-destructive hover:text-destructive')}
+            aria-label={label}
+            disabled={disabled}
+            onClick={onClick}
+          >
+            <Icon />
+          </Button>
+        </span>
       </TooltipTrigger>
       <TooltipContent>{tip}</TooltipContent>
     </Tooltip>

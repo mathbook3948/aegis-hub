@@ -72,9 +72,9 @@ describe('openDatabase', () => {
       'llm_role_chain',
       'llm_usage',
       'node',
+      'owner_message',
       'project',
       'scan',
-      'scan_hint',
       'setting',
       'target'
     ])

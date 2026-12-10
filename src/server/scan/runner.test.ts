@@ -440,54 +440,124 @@ describe('ScanRunner', () => {
     expect(intentStates(r, scan.id)).toEqual(checklists.map(() => 'done'))
   })
 
-  test('a hint sent during the scan reaches the planner and the workers', async () => {
+  test('a message to a running check reaches its worker on the next turn', async () => {
     const target = fastTarget()
-    const workerPrompts: string[] = []
-    let hintedPlan = false
-    const text = (context: Context) => {
-      const last = context.messages.at(-1)
-      return last?.role === 'user'
-        ? typeof last.content === 'string'
-          ? last.content
-          : JSON.stringify(last.content)
-        : ''
+    const seen: string[] = []
+    let release = () => undefined as void
+    let started = false
+    const workerTurn: FauxResponseFactory = (context) => {
+      seen.push(JSON.stringify(context.messages))
+      const turns = context.messages.filter((m) => m.role === 'assistant').length
+      if (turns === 0)
+        return fauxAssistantMessage([fauxToolCall('curl', { url: 'https://app.example.com/' })], {
+          stopReason: 'toolUse'
+        })
+      return finishMessage()
     }
-    const planner: FauxResponseFactory = (context) => {
-      if (lastRole(context) === 'user' && text(context).includes('check /api/v2') && !hintedPlan) {
-        hintedPlan = true
-        return fauxAssistantMessage(
-          [fauxToolCall('add_intent', { title: 'Check /api/v2', detail: 'The owner asked for it.' })],
-          { stopReason: 'toolUse' }
-        )
-      }
-      return fauxAssistantMessage([fauxToolCall('done', { reason: 'enough' })], { stopReason: 'toolUse' })
-    }
-    const step = scripted(planner)
     faux.setResponses(
       Array.from(
-        { length: 60 },
+        { length: 30 },
         () =>
-          ((context, options, state, model) => {
-            if (!context.systemPrompt?.startsWith('You plan') && lastRole(context) === 'user')
-              workerPrompts.push(text(context))
-            return step(context, options, state, model)
+          ((context, ...rest) =>
+            context.systemPrompt?.startsWith('You plan')
+              ? fauxAssistantMessage([fauxToolCall('done', { reason: 'enough' })], { stopReason: 'toolUse' })
+              : workerTurn(context, ...rest)) as FauxResponseFactory
+      )
+    )
+    const r = new ScanRunner(db, {
+      concurrency: 1,
+      plannerDelayMs: 0,
+      resolveLlm: async () => fauxModels(),
+      onUpdate: () => undefined,
+      fetchImpl: async () => {
+        started = true
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return new Response('ok')
+      }
+    })
+    const scan = await r.start(target)
+    await until(() => started)
+    const recon = r.store.nodesOf(scan.id, 'intent')[0]
+    expect(() => r.message(scan.id, recon?.id ?? 0, '  ')).toThrow(/1 to 1000/)
+    expect(() => r.message(scan.id, 9999, 'hi')).toThrow(/not part of this scan/)
+    const sent = r.message(scan.id, recon?.id ?? 0, 'Please look at /api/v2 too.')
+    expect(sent).toMatchObject({ nodeId: recon?.id, deliveredAt: null })
+    release()
+    await r.idle()
+    expect(seen.at(-1)).toContain('Please look at /api/v2 too.')
+    expect(r.store.ownerMessages(scan.id)[0]?.deliveredAt).not.toBeNull()
+    expect(r.store.messagesOf(scan.id, recon?.id ?? 0)).toHaveLength(2)
+    expect(r.store.timeline(scan.id).some((e) => e.kind === 'owner' && e.nodeId === recon?.id)).toBe(true)
+    expect(() => r.message(scan.id, recon?.id ?? 0, 'too late')).toThrow(/only be sent while/)
+  })
+
+  test('a message to a finished check runs it again with the message', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    const prompts: string[] = []
+    const plan = planMenu()
+    faux.setResponses(
+      Array.from(
+        { length: 80 },
+        () =>
+          ((context, ...rest) => {
+            if (context.systemPrompt?.startsWith('You plan')) return plan(context, ...rest)
+            if (lastRole(context) === 'user') prompts.push(userText(context))
+            return finishMessage()
           }) as FauxResponseFactory
       )
     )
-    const r = runner(10, 1)
+    const r = runner()
     const scan = await r.start(target)
-    expect(r.pause(scan.id)).toBe(true)
-    expect(() => r.hint(scan.id, '   ')).toThrow(/1 to 1000/)
-    const hint = r.hint(scan.id, 'Please check /api/v2 too.')
-    expect(hint).toMatchObject({ text: 'Please check /api/v2 too.', readAt: null })
-    expect(r.resume(scan.id)).toBe(true)
+    r.pause(scan.id)
+    await until(() => intentStates(r, scan.id)[0] === 'done')
+    const recon = r.store.nodesOf(scan.id, 'intent')[0]
+    r.message(scan.id, recon?.id ?? 0, 'The login form is at /account/signin.')
+    expect(r.store.intentOf(scan.id, recon?.id ?? 0)?.state).toBe('open')
+    r.resume(scan.id)
     await r.idle()
-    expect(hintedPlan).toBe(true)
-    expect(r.store.nodesOf(scan.id, 'intent').map((n) => n.title)).toContain('Check /api/v2')
-    expect(r.store.hintsOf(scan.id)[0]?.readAt).not.toBeNull()
-    expect(workerPrompts.some((p) => p.includes('Please check /api/v2 too.'))).toBe(true)
-    expect(r.store.timeline(scan.id).some((e) => e.kind === 'hint')).toBe(true)
-    expect(() => r.hint(scan.id, 'too late')).toThrow(/only be sent while/)
+    expect(prompts.filter((p) => p.includes('The login form is at /account/signin.'))).toHaveLength(1)
+    expect(r.store.messagesOf(scan.id, recon?.id ?? 0)).toHaveLength(2)
+    expect(intentStates(r, scan.id)).toEqual(checklists.map(() => 'done'))
+  })
+
+  test('the planner also wakes on a heartbeat while a check runs', async () => {
+    const target = fastTarget()
+    let plannerCalls = 0
+    let release = () => undefined as void
+    faux.setResponses(
+      Array.from(
+        { length: 40 },
+        () =>
+          ((context, ...rest) => {
+            if (context.systemPrompt?.startsWith('You plan')) {
+              plannerCalls += 1
+              return fauxAssistantMessage([fauxToolCall('done', { reason: 'wait' })], { stopReason: 'toolUse' })
+            }
+            return scripted()(context, ...rest)
+          }) as FauxResponseFactory
+      )
+    )
+    const r = new ScanRunner(db, {
+      concurrency: 1,
+      plannerDelayMs: 0,
+      plannerHeartbeatMs: 40,
+      resolveLlm: async () => fauxModels(),
+      onUpdate: () => undefined,
+      fetchImpl: async () => {
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return new Response('ok')
+      }
+    })
+    const scan = await r.start(target)
+    await until(() => plannerCalls > 0)
+    expect(intentStates(r, scan.id)).toEqual(['running'])
+    release()
+    await r.idle()
+    expect(r.store.getScan(scan.id).status).toBe('done')
   })
 
   test('a paused scan starts no new checks until it is resumed', async () => {

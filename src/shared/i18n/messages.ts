@@ -19,11 +19,6 @@ export interface MessageParams {
   'scan.intent_cancelled': Record<string, never>
   'scan.budget_used': Record<string, never>
   'scan.interrupted': Record<string, never>
-  'scan.bad_hint': { max: number }
-  'scan.hint_not_running': Record<string, never>
-  'scan.too_many_hints': { max: number }
-  'scan.hint_retest': Record<string, never>
-  'scan.hint_no_room': { max: number }
   'scan.nothing_finished': { reason: AppMessage }
   'scan.nothing_ran': Record<string, never>
   'scan.goal': { host: string }
@@ -61,6 +56,10 @@ export interface MessageParams {
   'guard.bad_selector': Record<string, never>
   'guard.value_too_long': Record<string, never>
   'tool.browser_unavailable': Record<string, never>
+  'scan.bad_message': { max: number }
+  'scan.message_not_running': Record<string, never>
+  'scan.message_no_check': Record<string, never>
+  'scan.too_many_messages': { max: number }
   'planner.too_many_checks': { max: number }
   'planner.unknown_checklist': { id: string }
   'planner.checklist_used': { id: string }

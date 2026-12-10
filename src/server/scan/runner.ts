@@ -1,9 +1,9 @@
 import {
   type AgentActivity,
-  MAX_HINT_LENGTH,
-  MAX_HINTS_PER_SCAN,
+  MAX_MESSAGE_LENGTH,
+  MAX_MESSAGES_PER_CHECK,
+  type OwnerMessage,
   type Scan,
-  type ScanHint,
   type ScanNode,
   type ScanStatus,
   type Target
@@ -37,6 +37,7 @@ export interface ScanRunnerOptions {
   maxTurns?: number
   timeLimitMs?: number
   plannerDelayMs?: number
+  plannerHeartbeatMs?: number
 }
 
 const DEFAULT_MAX_TURNS = 40
@@ -45,6 +46,7 @@ const DEFAULT_MAX_INTENTS = 20
 const MAX_PLANNER_ROUNDS = 20
 const MAX_PLANNER_FAILURES = 3
 const DEFAULT_PLANNER_DELAY_MS = 1500
+const DEFAULT_PLANNER_HEARTBEAT_MS = 10 * 60 * 1000
 const PLANNED_PER_ROUND = 5
 const DEFAULT_TIME_LIMIT_MS = 60 * 60 * 1000
 
@@ -54,7 +56,8 @@ export class ScanRunner {
   private readonly running = new Map<number, AbortController>()
   private readonly intentRuns = new Map<number, Map<number, AbortController>>()
   private readonly closing = new Set<number>()
-  private readonly plannerless = new Set<number>()
+  private readonly deliver = new Map<number, Map<number, (message: OwnerMessage) => void>>()
+  private readonly plannerReady = new Set<number>()
   private readonly wakers = new Map<number, { promise: Promise<void>; resolve: () => void }>()
 
   constructor(
@@ -115,7 +118,6 @@ export class ScanRunner {
     })
     const controller = new AbortController()
     this.running.set(scan.id, controller)
-    if (!plan.planner) this.plannerless.add(scan.id)
     void this.run(scan.id, goalId, target, llm, controller, plan.planner)
     return scan
   }
@@ -154,27 +156,27 @@ export class ScanRunner {
     return true
   }
 
-  hint(scanId: number, raw: unknown): ScanHint {
+  message(scanId: number, nodeId: number, raw: unknown): OwnerMessage {
     const text = typeof raw === 'string' ? raw.trim() : ''
-    if (text.length === 0 || text.length > MAX_HINT_LENGTH) {
-      throw new AppError(message('scan.bad_hint', { max: MAX_HINT_LENGTH }))
+    if (text.length === 0 || text.length > MAX_MESSAGE_LENGTH) {
+      throw new AppError(message('scan.bad_message', { max: MAX_MESSAGE_LENGTH }))
     }
     const controller = this.running.get(scanId)
     if (!controller || controller.signal.aborted || this.closing.has(scanId)) {
-      throw new AppError(message('scan.hint_not_running'))
+      throw new AppError(message('scan.message_not_running'))
     }
-    if (this.plannerless.has(scanId)) throw new AppError(message('scan.hint_retest'))
-    const maxIntents = this.options.maxIntents ?? DEFAULT_MAX_INTENTS
-    if (this.store.nodesOf(scanId, 'intent').length >= maxIntents) {
-      throw new AppError(message('scan.hint_no_room', { max: maxIntents }))
+    const intent = this.store.intentOf(scanId, nodeId)
+    if (!intent) throw new AppError(message('scan.message_no_check'))
+    if (this.store.ownerMessages(scanId, nodeId).length >= MAX_MESSAGES_PER_CHECK) {
+      throw new AppError(message('scan.too_many_messages', { max: MAX_MESSAGES_PER_CHECK }))
     }
-    if (this.store.hintsOf(scanId).length >= MAX_HINTS_PER_SCAN) {
-      throw new AppError(message('scan.too_many_hints', { max: MAX_HINTS_PER_SCAN }))
-    }
-    const hint = this.store.addHint(scanId, text)
+    const saved = this.store.addOwnerMessage(scanId, nodeId, text)
+    const live = this.deliver.get(scanId)?.get(nodeId)
+    if (live) live(saved)
+    else if (intent.state === 'done' || intent.state === 'blocked') this.store.reopenIntent(nodeId)
     this.wake(scanId)
     this.options.onUpdate(scanId, 'running')
-    return hint
+    return saved
   }
 
   agents(scanId: number): AgentActivity[] {
@@ -182,7 +184,7 @@ export class ScanRunner {
     const running = this.running.has(scanId) && !this.closing.has(scanId)
     const planner = live.filter((a) => a.agent === 'planner')
     const idle: AgentActivity[] =
-      running && !this.plannerless.has(scanId) && planner.length === 0
+      running && this.plannerReady.has(scanId) && planner.length === 0
         ? [
             {
               key: 'planner',
@@ -271,6 +273,9 @@ export class ScanRunner {
       let plannedAt = 0
       let seen = snapshot(this.store, scanId)
       let failures = 0
+      const heartbeatMs = this.options.plannerHeartbeatMs ?? DEFAULT_PLANNER_HEARTBEAT_MS
+      let lastRoundAt = Date.now()
+      let beat = null as { at: number; stop: AbortController; promise: Promise<void> } | null
       for (;;) {
         while (!controller.signal.aborted && !this.store.isPaused(scanId) && active.size < concurrency) {
           const intent = this.store.openIntents(scanId)[0]
@@ -282,18 +287,19 @@ export class ScanRunner {
           )
           active.add(job)
         }
-        const hinted = planner && this.store.unreadHints(scanId).length > 0
         const room = maxIntents - this.store.nodesOf(scanId, 'intent').length
-        if (
+        const ready =
           planner &&
-          planning === null &&
           failures < MAX_PLANNER_FAILURES &&
           !controller.signal.aborted &&
           !this.store.isPaused(scanId) &&
           room > 0 &&
-          (tally.settled > plannedAt || hinted) &&
-          (plannerRounds < MAX_PLANNER_ROUNDS || hinted)
-        ) {
+          plannerRounds < MAX_PLANNER_ROUNDS
+        if (ready) this.plannerReady.add(scanId)
+        else this.plannerReady.delete(scanId)
+        const heartbeat = active.size > 0 && Date.now() - lastRoundAt >= heartbeatMs
+        if (ready && planning === null && (tally.settled > plannedAt || heartbeat)) {
+          lastRoundAt = Date.now()
           plannerRounds += 1
           const before = plannedAt
           plannedAt = tally.settled
@@ -328,18 +334,30 @@ export class ScanRunner {
               console.error(`[server] planner round failed: ${String(error)}`)
               failures += 1
               plannedAt = before
-              if (failures >= MAX_PLANNER_FAILURES)
-                this.store.markHintsRead(this.store.unreadHints(scanId).map((h) => h.id))
             })
             .finally(() => {
               this.activity.end(scanId, 'planner')
+              lastRoundAt = Date.now()
               planning = null
             })
           planning = round
         }
         const wake = this.nextWake(scanId)
         if (active.size > 0 || planning !== null) {
-          await Promise.race([...active, ...(planning ? [planning] : []), wake])
+          if (beat?.at !== lastRoundAt) {
+            beat?.stop.abort()
+            const stop = new AbortController()
+            beat = {
+              at: lastRoundAt,
+              stop,
+              promise: pause(
+                Math.max(0, lastRoundAt + heartbeatMs - Date.now()),
+                AbortSignal.any([controller.signal, stop.signal])
+              )
+            }
+          }
+          const beating = ready && planning === null ? [beat.promise] : []
+          await Promise.race([...active, ...(planning ? [planning] : []), ...beating, wake])
           continue
         }
         if (controller.signal.aborted) break
@@ -350,6 +368,7 @@ export class ScanRunner {
         if (this.store.openIntents(scanId).length > 0) continue
         break
       }
+      beat?.stop.abort()
     } catch (error) {
       fatal = error
       controller.abort(toAppMessage(error))
@@ -376,7 +395,8 @@ export class ScanRunner {
       this.running.delete(scanId)
       this.intentRuns.delete(scanId)
       this.closing.delete(scanId)
-      this.plannerless.delete(scanId)
+      this.plannerReady.delete(scanId)
+      this.deliver.delete(scanId)
       this.activity.clear(scanId)
       this.wakers.delete(scanId)
     }
@@ -403,6 +423,14 @@ export class ScanRunner {
     try {
       result = await runWorker({
         observe: this.activity.observe(scanId, key),
+        onReady: (send) => {
+          let live = this.deliver.get(scanId)
+          if (!live) {
+            live = new Map()
+            this.deliver.set(scanId, live)
+          }
+          live.set(intent.id, send)
+        },
         llm: llm.worker,
         host: target.host,
         intent,
@@ -424,6 +452,7 @@ export class ScanRunner {
       result = { kind: 'stopped', reason: toAppMessage(error) }
     } finally {
       runs.delete(intent.id)
+      this.deliver.get(scanId)?.delete(intent.id)
       this.activity.end(scanId, key)
     }
     if (result.kind === 'finished') {
@@ -434,6 +463,9 @@ export class ScanRunner {
       this.store.setNodeState(intent.id, 'blocked', { outcome: result })
     }
     tally.settled += 1
+    const missed = this.store.ownerMessages(scanId, intent.id).some((m) => m.deliveredAt === null)
+    if (missed && !own.signal.aborted && !controller.signal.aborted && !this.closing.has(scanId))
+      this.store.reopenIntent(intent.id)
     this.options.onUpdate(scanId, 'running')
   }
 }
