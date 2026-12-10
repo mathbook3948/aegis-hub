@@ -1,6 +1,8 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 
+export const isDevServer = () => Boolean(process.env['ELECTRON_RENDERER_URL'])
+
 const sidebarColor = () => (nativeTheme.shouldUseDarkColors ? '#18181b' : '#fafafa')
 
 export function createMainWindow(): BrowserWindow {
@@ -17,7 +19,8 @@ export function createMainWindow(): BrowserWindow {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       sandbox: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      devTools: isDevServer()
     }
   })
 

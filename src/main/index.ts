@@ -1,7 +1,8 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { IpcChannel } from '@shared/ipc'
 import { ServerHost } from './server-host'
-import { createMainWindow } from './window'
+import { installReleaseMenu } from './menu'
+import { createMainWindow, isDevServer } from './window'
 
 const server = new ServerHost()
 
@@ -19,6 +20,7 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(() => {
+    if (!isDevServer()) installReleaseMenu()
     server.start()
     createMainWindow()
 
