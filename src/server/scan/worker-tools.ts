@@ -89,6 +89,12 @@ const findingParams = Type.Object({
     description: 'Evidence and PoC: the requests and the parts of the responses or tool output that prove it, verbatim.'
   }),
   detail: Type.String({ description: 'Impact and how to fix it.' }),
+  urls: Type.Optional(
+    Type.Array(Type.String(), {
+      description:
+        'Full URLs of the affected endpoints on the target, such as https://app.example.com/api/chat. The query string is ignored.'
+    })
+  ),
   basedOn: Type.Optional(
     Type.Array(Type.Integer(), {
       description:
@@ -333,7 +339,11 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
         state: 'confirmed',
         title: params.title,
         detail: params.detail,
-        payload: { severity: params.severity, category: params.category }
+        payload: {
+          severity: params.severity,
+          category: params.category,
+          urls: [...new Set((params.urls ?? []).flatMap((raw) => endpointOf(ctx, raw) ?? []))]
+        }
       })
       ctx.store.link(factId, 'proves', findingId)
       for (const fact of support) ctx.store.link(fact.id, 'proves', findingId)
@@ -383,6 +393,17 @@ function describeError(error: unknown): string {
   return isAppMessage(error) ? englishText(error) : String(error)
 }
 
+function endpointOf(ctx: WorkerContext, raw: string): string | null {
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return null
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.hostname !== ctx.guard.policy.host) return null
+  return `${url.origin}${url.pathname}`
+}
+
 function recordUrl(
   ctx: WorkerContext,
   raw: string,
@@ -390,14 +411,8 @@ function recordUrl(
   status: number | null,
   tool: UrlAsset['tool']
 ): void {
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    return
-  }
-  if (!['http:', 'https:'].includes(url.protocol) || url.hostname !== ctx.guard.policy.host) return
-  const clean = `${url.origin}${url.pathname}`
+  const clean = endpointOf(ctx, raw)
+  if (clean === null) return
   const detail: UrlAsset = { url: clean, method, status, tool }
   ctx.store.recordAsset(ctx.scanId, 'url', `${method} ${clean}`, detail)
 }
