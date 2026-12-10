@@ -24,6 +24,7 @@ export const codesEn: MessageCatalog = {
   'scan.budget_used': () => 'The request budget is used up.',
   'scan.interrupted': () => 'Interrupted by an app restart.',
   'scan.nothing_finished': ({ reason }, render) => `No check finished: ${render(reason)}`,
+  'scan.planner_failed': () => 'The planner could not be reached.',
   'scan.nothing_ran': () => 'Nothing ran.',
   'scan.goal': ({ host }) => `Find vulnerabilities on ${host}`,
   'scan.verify_intent': ({ title }) => `Verify: ${title}`,

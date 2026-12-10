@@ -20,6 +20,7 @@ export interface MessageParams {
   'scan.budget_used': Record<string, never>
   'scan.interrupted': Record<string, never>
   'scan.nothing_finished': { reason: AppMessage }
+  'scan.planner_failed': Record<string, never>
   'scan.nothing_ran': Record<string, never>
   'scan.goal': { host: string }
   'scan.verify_intent': { title: string }

@@ -106,7 +106,7 @@ export class ScanRunner {
           title: englishText(message('scan.goal', { host: target.host })),
           payload: { label: message('scan.goal', { host: target.host }) }
         })
-      this.reopenGoal(created.id)
+      if (!finding) this.reopenGoal(created.id)
       if (this.store.nodesOf(created.id, 'intent').length === 0) {
         for (const c of checklists.slice(0, 1)) {
           const intentId = this.store.addNode(created.id, {
@@ -124,7 +124,7 @@ export class ScanRunner {
     })
     const controller = new AbortController()
     this.running.set(scan.id, controller)
-    void this.run(scan.id, goalId, target, models, locale, controller)
+    void this.run(scan.id, goalId, target, models, locale, controller, finding === null)
     return scan
   }
 
@@ -272,7 +272,8 @@ export class ScanRunner {
     target: Target,
     models: ScanModels,
     locale: Locale,
-    controller: AbortController
+    controller: AbortController,
+    planned: boolean
   ): Promise<void> {
     const timer = setTimeout(
       () => controller.abort(message('scan.time_limit')),
@@ -283,6 +284,7 @@ export class ScanRunner {
     const active = new Set<Promise<void>>()
     let planning: Promise<void> | null = null
     let fatal: unknown = null
+    let plannerError: AppMessage | null = null
     try {
       const guard = new Guard(guardPolicy(target))
       this.options.onUpdate(scanId, 'running')
@@ -299,7 +301,7 @@ export class ScanRunner {
       let lastRoundAt = Date.now()
       let beat = null as { at: number; stop: AbortController; promise: Promise<void> } | null
       for (;;) {
-        const met = this.store.goalOf(scanId)?.state === 'met'
+        const met = planned && this.store.goalOf(scanId)?.state === 'met'
         while (!controller.signal.aborted && !this.store.isPaused(scanId) && active.size < concurrency) {
           const intent = met ? undefined : this.store.openIntents(scanId)[0]
           if (!intent) break
@@ -319,6 +321,7 @@ export class ScanRunner {
         }
         const room = maxIntents - (this.plannedCount(scanId) - plannedAtStart)
         const ready =
+          planned &&
           failures < MAX_PLANNER_FAILURES &&
           !controller.signal.aborted &&
           !this.store.isPaused(scanId) &&
@@ -360,6 +363,7 @@ export class ScanRunner {
             })
             if (result.failed) throw new Error('planner round failed')
             failures = 0
+            plannerError = null
             seen = result.seen
             if (result.added.length > 0) idleRounds = 0
             else if (wasIdle) idleRounds += 1
@@ -368,6 +372,7 @@ export class ScanRunner {
             .catch((error: unknown) => {
               console.error(`[server] planner round failed: ${String(error)}`)
               failures += 1
+              plannerError = message('scan.planner_failed')
               plannedAt = before
             })
             .finally(() => {
@@ -420,7 +425,7 @@ export class ScanRunner {
       }
       const [status, reason] =
         fatal === null
-          ? outcomeOf(controller.signal, tally.finished, tally.lastStop)
+          ? outcomeOf(controller.signal, tally.finished, tally.lastStop ?? plannerError)
           : (['failed', toAppMessage(fatal)] as const)
       this.store.finish(scanId, status, reason)
       this.options.onUpdate(scanId, status)

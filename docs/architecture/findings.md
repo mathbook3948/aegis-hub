@@ -23,7 +23,7 @@
 - 확인 intent는 지시를 먼저 두고, 원래 근거는 recorded-data 구획 안에 데이터로만 넣는다.
 - 확인 worker도 guard 안에서 읽기 요청만 보내고, 익스플로잇 코드나 쓰기 요청은 만들지 않는다.
 - finding의 재현 상태는 가장 최근 확인 intent로 정하며, 열려 있거나 돌면 checking, verdict가 있으면 reproduced 또는 not_reproduced, 없으면 inconclusive다.
-- 사용자는 finding을 다시 확인할 수 있고, 그러면 확인 intent를 하나 더 만들고 대상 작업을 이어서 돌린다.
+- 사용자는 finding을 다시 확인할 수 있고, 작업이 멈춰 있으면 planner 없이 확인 intent만 돈다.
 - 보고서는 대상 하나의 그래프 전체를 Markdown으로 만들고, renderer가 파일로 내려받게 한다.
 - 보고서에는 대상, 목표 상태와 요약, 실행 횟수, 심각도별 개수, finding과 근거, 재현 단계, 체크 결과, 관찰한 fact를 넣는다.
 - 보고서의 심각도별 개수와 Findings 절은 confirmed finding만 다루고, dismissed finding은 따로 Dismissed findings 절에 둔다.

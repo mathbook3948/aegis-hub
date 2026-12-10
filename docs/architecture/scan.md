@@ -47,7 +47,7 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - 키는 renderer로 돌려주지 않고, 키가 어디서 왔는지만 알려 준다.
 - OS 키체인이 없어 safeStorage가 약한 암호화만 쓰는 Linux에서는 화면에 그 사실을 경고한다.
 - pi 패키지가 ESM 전용이라 main과 server 번들은 ESM(.mjs)으로 낸다.
-- 앱이 다시 켜질 때 running 상태로 남은 스캔은 failed로 닫는다.
+- 앱이 다시 켜질 때 running 상태로 남은 실행은 failed로, 돌던 intent는 blocked로 닫는다.
 - intent가 돌았는데 끝난 것이 하나도 없는 실행은 failed로 닫는다.
 - 스캔을 취소하면 대기 중이거나 진행 중인 요청도 바로 중단한다.
 - 스캔이 돌고 있는 target은 지울 수 없다.

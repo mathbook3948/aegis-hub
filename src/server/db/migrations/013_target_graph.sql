@@ -18,6 +18,18 @@ SELECT k.new_id, CASE s.status WHEN 'queued' THEN 'failed' ELSE s.status END, s.
 FROM scan s JOIN scan_keep k ON k.old_id = s.id
 ORDER BY COALESCE(s.started_at, s.created_at), s.id;
 
+UPDATE node SET state = 'blocked' WHERE kind = 'intent' AND state = 'running';
+
+UPDATE node SET payload_json = json_set(payload_json, '$.verdict', json_object(
+  'result', CASE WHEN EXISTS (SELECT 1 FROM node f WHERE f.scan_id = node.scan_id AND f.kind = 'finding') THEN 'reproduced' ELSE 'not_reproduced' END,
+  'steps', '', 'evidence', ''))
+WHERE kind = 'intent' AND state = 'done'
+  AND scan_id IN (SELECT id FROM scan WHERE retest_of IS NOT NULL)
+  AND (EXISTS (SELECT 1 FROM node f WHERE f.scan_id = node.scan_id AND f.kind = 'finding')
+    OR EXISTS (SELECT 1 FROM attempt a WHERE a.scan_id = node.scan_id AND a.error IS NULL));
+
+DELETE FROM node WHERE kind = 'finding' AND scan_id IN (SELECT id FROM scan WHERE retest_of IS NOT NULL);
+
 UPDATE node SET scan_id = (SELECT new_id FROM scan_keep WHERE old_id = node.scan_id);
 UPDATE attempt SET scan_id = (SELECT new_id FROM scan_keep WHERE old_id = attempt.scan_id);
 UPDATE agent_message SET scan_id = (SELECT new_id FROM scan_keep WHERE old_id = agent_message.scan_id);

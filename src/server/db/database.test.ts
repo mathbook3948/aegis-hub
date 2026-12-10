@@ -163,6 +163,9 @@ describe('openDatabase', () => {
       INSERT INTO node (id, scan_id, kind, state, title) VALUES (4, 2, 'goal', 'abandoned', 'g2');
       INSERT INTO node (id, scan_id, kind, state, title, payload_json) VALUES (5, 2, 'intent', 'blocked', 'retest', '{"retestOf":3}');
       INSERT INTO edge (src_id, rel, dst_id) VALUES (4, 'spawns', 5);
+      UPDATE node SET state = 'done' WHERE id = 5;
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (6, 2, 'finding', 'confirmed', 'xss again');
+      INSERT INTO node (id, scan_id, kind, state, title) VALUES (7, 1, 'intent', 'running', 'cut off');
     `)
     raw.close()
     const db = open(path)
@@ -175,16 +178,21 @@ describe('openDatabase', () => {
       { id: 1, kind: 'goal', state: 'open' },
       { id: 2, kind: 'intent', state: 'done' },
       { id: 3, kind: 'finding', state: 'confirmed' },
-      { id: 5, kind: 'intent', state: 'blocked' }
+      { id: 5, kind: 'intent', state: 'done' },
+      { id: 7, kind: 'intent', state: 'blocked' }
     ])
     expect(db.prepare('SELECT DISTINCT scan_id FROM node').all()).toEqual([{ scan_id: 2 }])
     expect(db.prepare('SELECT src_id, dst_id FROM edge ORDER BY dst_id').all()).toEqual([
       { src_id: 1, dst_id: 2 },
       { src_id: 1, dst_id: 5 }
     ])
-    expect(db.prepare("SELECT json_extract(payload_json, '$.verifies') AS v FROM node WHERE id = 5").get()).toEqual({
-      v: 3
-    })
+    expect(
+      db
+        .prepare(
+          "SELECT json_extract(payload_json, '$.verifies') AS v, json_extract(payload_json, '$.verdict.result') AS r FROM node WHERE id = 5"
+        )
+        .get()
+    ).toEqual({ v: 3, r: 'reproduced' })
     expect(db.prepare('SELECT scan_id FROM attempt').all()).toEqual([{ scan_id: 2 }])
     expect(() => db.prepare('INSERT INTO scan (target_id) VALUES (1)').run()).toThrow()
   })

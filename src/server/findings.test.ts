@@ -235,7 +235,14 @@ describe('findings', () => {
     const r = runner()
     const { target, scan } = await scanWithFinding(r)
     const [admin] = listFindings(db)
-    faux.setResponses(route([], verifyWith(verdictFor)))
+    let planned = 0
+    const routes = route([], verifyWith(verdictFor))
+    faux.setResponses(
+      routes.map((next) => (context, options, state, model) => {
+        if (context.systemPrompt?.startsWith('You plan')) planned += 1
+        return next(context, options, state, model)
+      })
+    )
     const again = await r.verify(target, admin)
     expect(again.id).toBe(scan.id)
     expect(getFinding(db, admin.id).verification?.state).toBe('checking')
@@ -243,6 +250,7 @@ describe('findings', () => {
     expect(getFinding(db, admin.id).verification?.state).toBe('reproduced')
     expect(r.store.runsOf(scan.id)).toHaveLength(2)
     expect(r.store.nodesOf(scan.id, 'goal')).toHaveLength(1)
+    expect(planned).toBe(0)
   })
 
   test('the report lists findings, checks and observations as markdown', async () => {

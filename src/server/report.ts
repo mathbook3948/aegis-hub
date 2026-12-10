@@ -39,7 +39,7 @@ export function buildReport(db: AegisDb, store: ScanStore, scanId: number, local
     `## ${r.summary}`,
     ''
   ]
-  if (summary) lines.push(summary, '')
+  if (summary) lines.push(inline(summary), '')
   const active = findings.filter((f) => f.state === 'confirmed')
   lines.push(
     active.length === 0

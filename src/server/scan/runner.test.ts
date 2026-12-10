@@ -808,8 +808,14 @@ describe('ScanRunner', () => {
     const store = runner().store
     const id = store.ensureScan(target.id).id
     store.markRunning(id)
+    const stuck = store.addNode(id, { kind: 'intent', state: 'running', title: 'cut off' })
     runner()
     expect(store.getScan(id)).toMatchObject({ status: 'failed', error: { code: 'scan.interrupted', params: {} } })
+    expect(store.intentOf(id, stuck)).toMatchObject({
+      state: 'blocked',
+      payload: { outcome: { kind: 'stopped', reason: { code: 'scan.interrupted' } } }
+    })
+    expect(store.runsOf(id)).toMatchObject([{ status: 'failed' }])
   })
 
   test('does not start without a usable model', async () => {

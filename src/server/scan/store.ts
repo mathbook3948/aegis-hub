@@ -282,6 +282,12 @@ export class ScanStore {
   failInterrupted(): number {
     const reason = JSON.stringify(message('scan.interrupted'))
     this.db
+      .prepare(
+        `UPDATE node SET state = 'blocked', payload_json = json_set(payload_json, '$.outcome', json(?)), updated_at = ${NOW}
+         WHERE kind = 'intent' AND state = 'running'`
+      )
+      .run(JSON.stringify({ kind: 'stopped', reason: message('scan.interrupted') }))
+    this.db
       .prepare(`UPDATE scan_run SET status = 'failed', error = ?, finished_at = ${NOW} WHERE status = 'running'`)
       .run(reason)
     const result = this.db
