@@ -22,6 +22,7 @@ export const codesKo: MessageCatalog = {
   'scan.already_running': ({ target }) => `${target}의 스캔이 이미 실행 중입니다.`,
   'scan.cancelled_by_user': () => '사용자가 취소했습니다.',
   'scan.intent_cancelled': () => '사용자가 이 점검을 취소했습니다.',
+  'scan.paused_by_user': () => '사용자가 스캔을 일시정지했습니다.',
   'scan.budget_used': () => '요청 한도를 다 썼습니다.',
   'scan.interrupted': () => '앱이 다시 시작되어 중단되었습니다.',
   'scan.restart_loop': ({ times }) => `진행 없이 ${times}번 연속 다시 시작되어 멈췄습니다.`,

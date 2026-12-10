@@ -76,7 +76,9 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - planner와 worker의 assistant 메시지는 본문, 생각, 도구 호출, 토큰 수와 함께 `agent_message` 테이블에 남긴다.
 - 스캔 상세는 스캔 전체의 입력과 출력 토큰 합계를 보여 준다.
 - planner는 intent에 high, normal, low 우선순위를 줄 수 있고, 열린 intent는 우선순위가 높은 것부터 실행한다.
-- 스캔을 일시정지하면 진행 중인 worker는 끝까지 돌고, 재개하기 전까지 새 intent와 planner는 시작하지 않는다.
+- 스캔을 일시정지하면 진행 중인 worker와 planner 라운드를 바로 멈추고, 재개하기 전까지 새 intent와 planner는 시작하지 않는다.
+- 일시정지로 멈춘 intent는 open으로 되돌리고, 재개하면 그 worker는 이미 보낸 요청과 기록한 fact를 프롬프트로 받아 멈춘 곳부터 계속한다.
+- 일시정지로 멈춘 planner 라운드는 재개한 뒤 다시 돈다.
 - 진행 중인 스캔에서는 에이전트 탭에서 intent 하나를 취소할 수 있다.
 - 끝난 intent의 worker에게 메시지를 보내면 그 intent를 다시 연다.
 - 취소한 intent는 blocked로 닫히고 나머지 intent는 계속 돈다.

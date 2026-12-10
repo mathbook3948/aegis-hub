@@ -18,6 +18,7 @@ export interface MessageParams {
   'scan.already_running': { target: string }
   'scan.cancelled_by_user': Record<string, never>
   'scan.intent_cancelled': Record<string, never>
+  'scan.paused_by_user': Record<string, never>
   'scan.budget_used': Record<string, never>
   'scan.interrupted': Record<string, never>
   'scan.restart_loop': { times: number }
