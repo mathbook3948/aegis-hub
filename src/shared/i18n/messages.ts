@@ -66,6 +66,8 @@ export interface MessageParams {
   'planner.unknown_checklist': { id: string }
   'planner.checklist_used': { id: string }
   'planner.checks_pending': { count: number }
+  'graph.not_evidence': { id: number }
+  'graph.not_fact': { id: number }
   'llm.unknown_provider': { provider: string }
   'llm.unknown_model': { provider: string; model: string }
   'llm.no_model': { provider: string }

@@ -12,7 +12,8 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - 시작할 때마다 같은 그래프를 이어서 돌리고, 한 번 돈 기록은 `scan_run` 테이블에 남긴다.
 - 화면에는 스캔 목록이 따로 없고, 대상 상세가 그 대상의 작업 화면이다.
 - 진행은 goal, intent, fact, finding 네 종류의 노드로 이루어진 그래프로 기록한다.
-- 노드 사이의 관계는 spawns(goal 또는 intent에서 intent로), yields(intent에서 fact로), proves(fact에서 finding으로) 세 가지다.
+- 노드 사이의 관계는 spawns(goal에서 intent로), derived_from(fact나 finding에서 intent로), yields(intent에서 fact로), proves(fact에서 finding으로) 네 가지다.
+- 노드 하나는 부모를 여럿 가질 수 있어서, 여러 fact가 한 intent나 한 finding을 함께 가리킬 수 있다.
 - 처음 시작하면 goal과 정찰 체크리스트 intent 하나만 만들고, 다시 시작하면 있는 goal을 다시 열고 노드는 그대로 둔다.
 - 나머지 체크리스트는 planner 프롬프트의 메뉴로 들어가고, planner가 정찰 결과에 맞는 항목만 골라 intent로 만든다.
 - 메뉴 항목으로 만든 intent는 planner가 쓴 설명 뒤에 체크리스트 본문을 붙이고, 같은 항목은 스캔당 한 번만 고를 수 있다.
@@ -28,7 +29,11 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - planner는 열리거나 도는 intent가 없고 goal이 열려 있으면 intent를 적어도 하나 더하거나 complete_goal을 불러야 한다.
 - planner는 한 번에 intent를 5개까지 더하고, 실행 한 번에 20번까지 돈다.
 - planner와 worker는 노드 제목, 설명, 요약을 앱 언어로 쓰고, URL, 헤더, 요청과 응답, 도구 인자는 그대로 둔다.
-- planner가 더한 intent는 근거가 된 intent에서, 근거가 없으면 goal에서 spawns로 잇는다.
+- planner는 intent를 더할 때 근거가 된 fact와 finding의 id를 basedOn으로 여럿 넘길 수 있고, 각각에서 derived_from으로 잇는다.
+- basedOn이 비어 있으면 goal에서 spawns로 잇고, 이 그래프의 fact나 finding이 아닌 id가 섞이면 intent를 만들지 않고 거절한다.
+- worker는 시작할 때 맡은 intent가 근거로 삼은 노드의 id, 제목, 설명을 받는다.
+- 확인 intent의 worker는 이 근거 목록을 받지 않는다.
+- worker는 finding을 기록할 때 근거가 된 fact의 id를 basedOn으로 여럿 넘길 수 있고, 증거 fact와 함께 각각 proves로 잇는다.
 - worker 하나는 intent 하나를 맡아 실행한다.
 - 동시에 도는 worker 수는 설정값으로 제한하고 기본값은 3이다.
 - 동시에 도는 worker들은 스캔의 guard 하나를 함께 써서 요청 간격과 요청 상한을 나눠 쓴다.

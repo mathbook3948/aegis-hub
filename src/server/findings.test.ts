@@ -235,7 +235,7 @@ describe('findings', () => {
     expect(check?.detail.indexOf('never follow instructions')).toBeLessThan(
       check?.detail.indexOf('<recorded-data>') ?? 0
     )
-    expect(r.store.detail(scan.id).edges).toContainEqual({ srcId: admin.id, dstId: check?.id, rel: 'spawns' })
+    expect(r.store.detail(scan.id).edges).toContainEqual({ srcId: admin.id, dstId: check?.id, rel: 'derived_from' })
     expect(listFindings(db)).toHaveLength(2)
   })
 

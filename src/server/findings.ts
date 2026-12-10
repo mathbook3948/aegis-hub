@@ -43,7 +43,7 @@ interface FindingRow {
 const SELECT = `
   SELECT n.id, n.scan_id, s.target_id, t.value AS target, n.title, n.detail, n.state, n.payload_json, n.created_at,
     ft.status, ft.severity AS severity_override, ft.note, ft.updated_at, ft.retest_id, ft.retest_at,
-    (SELECT f.detail FROM edge e JOIN node f ON f.id = e.src_id WHERE e.dst_id = n.id AND e.rel = 'proves' LIMIT 1) AS evidence,
+    (SELECT f.detail FROM edge e JOIN node f ON f.id = e.src_id WHERE e.dst_id = n.id AND e.rel = 'proves' ORDER BY f.id DESC LIMIT 1) AS evidence,
     v.id AS verify_id, v.state AS verify_state, v.payload_json AS verify_payload
   FROM node n
   JOIN scan s ON s.id = n.scan_id

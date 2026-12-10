@@ -213,7 +213,10 @@ export const en = {
     listView: 'List',
     viewMode: 'View',
     legend: 'Legend',
-    rel: { spawns: 'Spawns', yields: 'Yields', proves: 'Proves' } satisfies Record<EdgeRel, string>,
+    rel: { spawns: 'Spawns', derived_from: 'Derived from', yields: 'Yields', proves: 'Proves' } satisfies Record<
+      EdgeRel,
+      string
+    >,
     nodeLabel: (kind: string, title: string) => `${kind}: ${title}`,
     nodeDetail: 'Node details',
     nodeId: (id: number) => `#${id}`,
