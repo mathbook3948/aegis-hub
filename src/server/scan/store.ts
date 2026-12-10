@@ -78,7 +78,14 @@ export interface NewAttempt {
 }
 
 export class ScanStore {
+  private lastStamp = 0
+
   constructor(private readonly db: AegisDb) {}
+
+  private stamp(): string {
+    this.lastStamp = Math.max(Date.now(), this.lastStamp + 1)
+    return new Date(this.lastStamp).toISOString()
+  }
 
   transaction<T>(work: () => T): T {
     this.db.exec('BEGIN')
@@ -226,8 +233,8 @@ export class ScanStore {
   recordMessage(scanId: number, nodeId: number | null, agent: AgentName, entry: NewAgentMessage): void {
     this.db
       .prepare(
-        `INSERT INTO agent_message (scan_id, node_id, agent, model, text, tool_calls_json, stop_reason, input_tokens, output_tokens, cache_read_tokens)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        `INSERT INTO agent_message (scan_id, node_id, agent, model, text, tool_calls_json, stop_reason, input_tokens, output_tokens, cache_read_tokens, created_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE (SELECT COUNT(*) FROM agent_message WHERE scan_id = ? AND created_at >= (SELECT started_at FROM scan WHERE id = ?)) < ?`
       )
       .run(
@@ -245,6 +252,7 @@ export class ScanStore {
         tokens(entry.inputTokens),
         tokens(entry.outputTokens),
         tokens(entry.cacheReadTokens),
+        this.stamp(),
         scanId,
         scanId,
         MAX_MESSAGES_PER_RUN
@@ -372,7 +380,7 @@ export class ScanStore {
   addAttempt(attempt: NewAttempt): void {
     this.db
       .prepare(
-        'INSERT INTO attempt (scan_id, node_id, tool, request_json, response_excerpt, error, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO attempt (scan_id, node_id, tool, request_json, response_excerpt, error, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
       )
       .run(
         attempt.scanId,
@@ -381,7 +389,8 @@ export class ScanStore {
         JSON.stringify(attempt.request),
         attempt.responseExcerpt,
         attempt.error,
-        attempt.durationMs
+        attempt.durationMs,
+        this.stamp()
       )
   }
 
@@ -440,8 +449,9 @@ export class ScanStore {
 
   addOwnerMessage(scanId: number, nodeId: number, text: string): OwnerMessage {
     const id = Number(
-      this.db.prepare('INSERT INTO owner_message (scan_id, node_id, text) VALUES (?, ?, ?)').run(scanId, nodeId, text)
-        .lastInsertRowid
+      this.db
+        .prepare('INSERT INTO owner_message (scan_id, node_id, text, created_at) VALUES (?, ?, ?, ?)')
+        .run(scanId, nodeId, text, this.stamp()).lastInsertRowid
     )
     const saved = this.ownerMessages(scanId).find((m) => m.id === id)
     if (!saved) throw new Error('message was not saved')
