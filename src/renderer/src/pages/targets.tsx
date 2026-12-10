@@ -45,7 +45,7 @@ import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
 import { type RowMeasure, VirtualTable } from '@renderer/components/virtual-list'
 import { useI18n } from '@renderer/i18n'
 import { isNotFound } from '@renderer/lib/data'
-import { downloadFindings, EXPORT_OPTIONS } from '@renderer/lib/export'
+import { downloadFindings } from '@renderer/lib/export'
 import { useCursorList, usePolling, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
@@ -103,6 +103,11 @@ function TargetList({ navigate }: { navigate: Navigate }) {
   const actions = useTargetActions(rows.reload)
   const running = rows.items.some((row) => row.scan !== null && isActive(row.scan.status))
   usePolling(rows.reload, running, POLL_MS)
+  const control = (work: () => Promise<unknown>) =>
+    actions.run(async () => {
+      await work()
+      await rows.reload()
+    })
 
   return (
     <>
@@ -130,7 +135,6 @@ function TargetList({ navigate }: { navigate: Navigate }) {
           colSpan={4}
           empty={needle ? t.targets.noMatch : t.targets.empty}
           getKey={(row) => row.target.id}
-          fixed
           head={
             <TableRow>
               <TableHead className="pl-4">{t.targets.target}</TableHead>
@@ -152,6 +156,8 @@ function TargetList({ navigate }: { navigate: Navigate }) {
                   navigate({ page: 'targets', targetId: target.id })
                 })
               }
+              pause={(scanId) => control(() => server.call('scan.pause', { scanId }))}
+              resume={(scanId) => control(() => server.call('scan.resume', { scanId }))}
               remove={() => actions.remove(target.id)}
             />
           )}
@@ -167,6 +173,8 @@ function TargetRow({
   measure,
   open,
   start,
+  pause,
+  resume,
   remove
 }: {
   measure: RowMeasure
@@ -174,6 +182,8 @@ function TargetRow({
   scan: ScanSummary | null
   open: () => void
   start: () => void
+  pause: (scanId: number) => void
+  resume: (scanId: number) => void
   remove: () => void
 }) {
   const { t } = useI18n()
@@ -187,13 +197,7 @@ function TargetRow({
         {scan ? <SeverityCounts findings={scan.stats.findings} /> : <span className="text-muted-foreground">-</span>}
       </TableCell>
       <RowActions>
-        <IconAction
-          icon={Play}
-          tip={t.targets.scan}
-          label={t.targets.scanLabel(target.value)}
-          disabled={scan !== null && isActive(scan.status)}
-          onClick={start}
-        />
+        <ScanControl target={target} scan={scan} start={start} pause={pause} resume={resume} />
         <IconAction
           icon={Trash2}
           destructive
@@ -203,6 +207,44 @@ function TargetRow({
         />
       </RowActions>
     </LinkRow>
+  )
+}
+
+function ScanControl({
+  target,
+  scan,
+  start,
+  pause,
+  resume
+}: {
+  target: Target
+  scan: ScanSummary | null
+  start: () => void
+  pause: (scanId: number) => void
+  resume: (scanId: number) => void
+}) {
+  const { t } = useI18n()
+  if (scan === null || !isActive(scan.status)) {
+    return <IconAction icon={Play} tip={t.targets.scan} label={t.targets.scanLabel(target.value)} onClick={start} />
+  }
+  if (scan.status === 'running' && scan.pausedAt !== null) {
+    return (
+      <IconAction
+        icon={Play}
+        tip={t.scans.resume}
+        label={t.targets.resumeLabel(target.value)}
+        onClick={() => resume(scan.id)}
+      />
+    )
+  }
+  return (
+    <IconAction
+      icon={Pause}
+      tip={t.scans.pause}
+      label={t.targets.pauseLabel(target.value)}
+      disabled={scan.status !== 'running'}
+      onClick={() => pause(scan.id)}
+    />
   )
 }
 
@@ -357,7 +399,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                   <Field label={t.targets.writeMethods}>
                     {target.allowWriteMethods ? t.targets.writeAllowed : t.targets.readOnly}
                   </Field>
-                  <Field label={t.targets.ownerConfirmed}>{time(target.ownerConfirmedAt)}</Field>
                   <Field label={t.targets.added}>{time(target.createdAt)}</Field>
                 </dl>
               </Panel>
@@ -378,7 +419,11 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
             </TabsContent>
             <TabsContent value="calls" className="mt-2 flex min-h-0 flex-col">
               <Panel fill title={t.scans.attempts}>
-                {work ? <ToolCalls detail={work} active={active} onSelect={setSelected} /> : notStarted}
+                {work ? (
+                  <ToolCalls key={work.scan.id} detail={work} active={active} onSelect={setSelected} />
+                ) : (
+                  notStarted
+                )}
               </Panel>
             </TabsContent>
             <TabsContent value="findings" className="mt-2 flex min-h-0 flex-col">
@@ -386,20 +431,14 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                 fill
                 title={t.scans.tabFindings}
                 actions={
-                  <div className="flex gap-2">
-                    {EXPORT_OPTIONS.map(({ format, label }) => (
-                      <Button
-                        key={format}
-                        variant="outline"
-                        size="sm"
-                        onClick={() => downloadFindings(format, target.id, locale).catch(setError)}
-                        aria-label={t.findings.exportAs(label)}
-                      >
-                        <Download />
-                        {label}
-                      </Button>
-                    ))}
-                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => downloadFindings(target.id, locale).catch(setError)}
+                  >
+                    <Download />
+                    {t.findings.exportCsv}
+                  </Button>
                 }
               >
                 {work ? <ScanFindings targetId={work.scan.targetId} onSelect={setSelected} /> : notStarted}
@@ -477,7 +516,7 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
 
   return (
     <form
-      className="grid max-w-4xl gap-4"
+      className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault()
         void save()
@@ -501,21 +540,7 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
           />
         </FormRow>
       </FormSection>
-      <FormSection
-        title={t.targets.otherSection}
-        footer={
-          <>
-            <Button type="submit" disabled={!dirty || saving}>
-              {t.common.save}
-            </Button>
-            <Button type="button" variant="ghost" disabled={!dirty || saving} onClick={() => setDraft(toDraft(target))}>
-              {t.targets.reset}
-            </Button>
-            {saved && !dirty && <span className="text-xs text-success">{t.targets.saved}</span>}
-            <ErrorText error={error} />
-          </>
-        }
-      >
+      <FormSection title={t.targets.otherSection}>
         <FormRow id="target-note" label={t.targets.note} hint={t.targets.noteHint}>
           <Textarea
             id="target-note"
@@ -526,6 +551,13 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
           />
         </FormRow>
       </FormSection>
+      <div className="flex items-center justify-end gap-3">
+        <ErrorText error={error} />
+        {saved && !dirty && <span className="text-xs text-success">{t.targets.saved}</span>}
+        <Button type="submit" disabled={!dirty || saving}>
+          {t.common.save}
+        </Button>
+      </div>
     </form>
   )
 }

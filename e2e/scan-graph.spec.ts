@@ -10,11 +10,8 @@ function seed(file: string) {
     (db.prepare('SELECT id FROM project ORDER BY id LIMIT 1').get() as { id: number } | undefined)?.id ??
     Number(db.prepare("INSERT INTO project (name) VALUES ('default')").run().lastInsertRowid)
   const target = Number(
-    db
-      .prepare(
-        "INSERT INTO target (project_id, kind, value, owner_confirmed_at) VALUES (?, 'host', 'app.example.com', '2026-01-01T00:00:00.000Z')"
-      )
-      .run(project).lastInsertRowid
+    db.prepare("INSERT INTO target (project_id, kind, value) VALUES (?, 'host', 'app.example.com')").run(project)
+      .lastInsertRowid
   )
   const scan = Number(
     db
@@ -107,7 +104,13 @@ test('a target shows its graph and a node opens its details and tool calls', asy
       await expect(page.getByText('Also look at /api/v2.')).toBeVisible()
       await expect(page.getByText('Fetching the home page first.')).toBeVisible()
       await page.getByRole('tab', { name: 'Tool calls' }).click()
-      await page.getByRole('row', { name: 'Open GET https://app.example.com/' }).click()
+      const callRow = page.getByRole('row', { name: 'Open GET https://app.example.com/' })
+      await expect(callRow.getByText('OK', { exact: true })).toBeVisible()
+      await callRow.click()
+      const call = page.getByRole('dialog')
+      await expect(call.getByRole('heading', { name: 'GET https://app.example.com/' })).toBeVisible()
+      await expect(call.getByText('HTTP 200')).toBeVisible()
+      await call.getByRole('button', { name: /Recon/ }).click()
       await expect(page.getByRole('dialog').getByRole('heading', { name: 'Recon' })).toBeVisible()
       await page.keyboard.press('Escape')
       await page.getByRole('tab', { name: 'Findings' }).click()

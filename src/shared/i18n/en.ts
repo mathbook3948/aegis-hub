@@ -60,22 +60,6 @@ export const en = {
     '05_llm': 'LLM features',
     '06_network': 'Network services and TLS'
   } as Record<string, string>,
-  findingExport: {
-    target: 'Target',
-    findings: 'Findings',
-    none: 'None.',
-    category: 'Category',
-    finding: 'Finding',
-    verification: 'Verification',
-    details: 'Details',
-    evidence: 'Evidence',
-    exportTitle: (scope: string) => `Aegis Hub findings: ${scope}`,
-    allTargets: 'all targets',
-    exported: 'Exported',
-    note: 'Note',
-    statusLabel: 'Status',
-    originalSeverity: (severity: string) => `Originally ${severity}`
-  },
   common: {
     actions: 'Actions',
     allStatuses: 'All statuses',
@@ -130,6 +114,8 @@ export const en = {
     continue: 'Continue',
     notStarted: 'Not started',
     scanLabel: (v: string) => `Start testing ${v}`,
+    pauseLabel: (v: string) => `Pause testing ${v}`,
+    resumeLabel: (v: string) => `Resume testing ${v}`,
     statusColumn: 'Status',
     findingsColumn: 'Findings',
     remove: 'Remove',
@@ -141,7 +127,6 @@ export const en = {
     writeMethods: 'Write methods',
     writeAllowed: 'POST, PUT, PATCH and DELETE allowed',
     readOnly: 'Read only (GET, HEAD, OPTIONS)',
-    ownerConfirmed: 'Owner confirmed',
     runs: 'Runs',
     run: 'Run',
     started: 'Started',
@@ -207,8 +192,7 @@ export const en = {
     allowWriteHint: 'Allows POST, PUT, DELETE and more. Off for production.',
     otherSection: 'Other',
     noteHint: 'Owner, test window and so on.',
-    saved: 'Saved',
-    reset: 'Reset'
+    saved: 'Saved'
   },
   scans: {
     checksSummary: (running: number, open: number, done: number) => `${running} running, ${open} waiting, ${done} done`,
@@ -262,7 +246,6 @@ export const en = {
         : seconds < 3600
           ? `${Math.floor(seconds / 60)}m ${seconds % 60}s`
           : `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`,
-    noFindings: 'None',
     sortBy: (column: string) => `Sort by ${column}`,
     pause: 'Pause',
     resume: 'Resume',
@@ -327,7 +310,8 @@ export const en = {
     noAgents: 'No agent is running.',
     plannerIdle: 'Plans the next checks when a check finishes, and checks in every 10 minutes.',
     openAgent: (title: string) => `Open ${title}`,
-    openNode: (title: string) => `Open ${title}`
+    callOk: 'OK',
+    openCall: (summary: string) => `Open ${summary}`
   },
   findings: {
     open: 'Open findings',
@@ -350,7 +334,7 @@ export const en = {
     unresolved: 'Unresolved',
     allTargets: 'All targets',
     targetFilter: 'Target',
-    exportAs: (format: string) => `Export ${format}`,
+    exportCsv: 'Export CSV',
     allFindings: 'All findings',
     triage: 'Triage',
     statusField: 'Status',
@@ -361,8 +345,6 @@ export const en = {
     severityHint: (original: string) => `The agent rated this ${original}.`,
     noteField: 'Note',
     noteHint: 'Fix owner, ticket or why the risk is accepted.',
-    saved: 'Saved',
-    reset: 'Reset',
     description2: 'Description',
     evidence: 'Evidence',
     info: 'Details',
@@ -408,7 +390,6 @@ export const en = {
     name: 'Name',
     provider: 'Provider',
     model: 'Model',
-    key: 'API key',
     lastTest: 'Last test',
     usedBy: 'Used by',
     noConnections: 'No connections yet.',
@@ -417,13 +398,6 @@ export const en = {
     testLabel: (name: string) => `Test ${name}`,
     remove: 'Remove',
     removeLabel: (name: string) => `Remove ${name}`,
-    notTested: 'Not tested',
-    keyState: {
-      stored: (hint: string | null) => (hint ? `Saved, ends in ${hint}` : 'Saved'),
-      env: 'Environment variable',
-      none: 'None',
-      notNeeded: 'Not needed'
-    },
     defaultModel: 'Recommended model',
     newConnection: 'New connection',
     editConnection: 'Edit connection',
@@ -470,6 +444,8 @@ export const en = {
     probe: { reply: 'Answers', tools: 'Calls tools' },
     probeOk: (ms: number) => `${ms} ms`,
     probeSkipped: 'Not run',
+    testPassed: 'Passed',
+    testFailed: 'Failed',
     save: 'Save',
     cancel: 'Cancel',
     saved: 'Saved.'

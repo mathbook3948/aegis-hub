@@ -152,7 +152,7 @@ describe('openDatabase', () => {
     raw.exec('PRAGMA user_version = 12')
     raw.exec(`
       INSERT INTO project (id, name) VALUES (1, 'demo');
-      INSERT INTO target (id, project_id, kind, value) VALUES (1, 1, 'url', 'https://a.test');
+      INSERT INTO target (id, project_id, kind, value, owner_confirmed_at) VALUES (1, 1, 'url', 'https://a.test', '2026-01-01T00:00:00.000Z');
       INSERT INTO scan (id, target_id, status, started_at) VALUES (1, 1, 'done', '2026-01-01T00:00:00.000Z');
       INSERT INTO node (id, scan_id, kind, state, title) VALUES (1, 1, 'goal', 'met', 'g1');
       INSERT INTO node (id, scan_id, kind, state, title) VALUES (2, 1, 'intent', 'done', 'recon');
@@ -205,7 +205,7 @@ describe('openDatabase', () => {
     raw.exec('PRAGMA user_version = 17')
     raw.exec(`
       INSERT INTO project (id, name) VALUES (1, 'demo');
-      INSERT INTO target (id, project_id, kind, value) VALUES (1, 1, 'url', 'https://a.test');
+      INSERT INTO target (id, project_id, kind, value, owner_confirmed_at) VALUES (1, 1, 'url', 'https://a.test', '2026-01-01T00:00:00.000Z');
       INSERT INTO scan (id, target_id) VALUES (1, 1);
       INSERT INTO node (id, scan_id, kind, state, title) VALUES (1, 1, 'goal', 'open', 'g');
       INSERT INTO node (id, scan_id, kind, state, title) VALUES (2, 1, 'intent', 'done', 'recon');
@@ -251,6 +251,26 @@ describe('openDatabase', () => {
       (db.prepare('SELECT name FROM pragma_table_info(?)').all(table) as { name: string }[]).map((c) => c.name)
     expect(columns('finding_triage')).toContain('retest_id')
     expect(columns('target')).not.toContain('max_requests_per_scan')
+  })
+
+  test('drops the ownership timestamp and the targets that never had one', () => {
+    const path = dbPath()
+    const raw = new DatabaseSync(path)
+    for (const migration of migrations.filter((m) => m.version < 20)) raw.exec(migration.sql)
+    raw.exec("INSERT INTO project (name) VALUES ('demo')")
+    raw.exec(
+      `INSERT INTO target (project_id, kind, value, owner_confirmed_at) VALUES
+         (1, 'host', 'kept.example.com', '2026-01-01T00:00:00.000Z'),
+         (1, 'host', 'never.example.com', NULL)`
+    )
+    raw.exec('PRAGMA user_version = 19')
+    raw.close()
+    const db = open(path)
+    const columns = (db.prepare("SELECT name FROM pragma_table_info('target')").all() as { name: string }[]).map(
+      (c) => c.name
+    )
+    expect(columns).not.toContain('owner_confirmed_at')
+    expect(db.prepare('SELECT value FROM target').all()).toEqual([{ value: 'kept.example.com' }])
   })
 
   test('refuses a database written by a newer app version', () => {

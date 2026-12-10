@@ -471,6 +471,12 @@ export class ScanStore {
     return toPage(rows, limit, toAttempt, (r) => [r.id])
   }
 
+  toolCall(scanId: number, callId: number): ScanAttempt {
+    const row = this.db.prepare('SELECT * FROM attempt WHERE scan_id = ? AND id = ?').get(scanId, callId)
+    if (!row) throw new ScanNotFoundError(message('scan.call_not_found', { id: callId }))
+    return toAttempt(row as unknown as AttemptRow)
+  }
+
   toolCallsOf(scanId: number, params: PageParams & { tool?: string } = {}): ToolCallPage {
     this.getScan(scanId)
     const limit = pageLimit(params)

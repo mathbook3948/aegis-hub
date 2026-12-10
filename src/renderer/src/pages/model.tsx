@@ -22,8 +22,7 @@ import {
   Panel,
   IconAction,
   RowActions,
-  SelectField,
-  ToneBadge
+  SelectField
 } from '@renderer/components/page'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
@@ -38,7 +37,7 @@ import {
 import { Input } from '@renderer/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@renderer/components/ui/sheet'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
-import { type Messages, useI18n } from '@renderer/i18n'
+import { useI18n } from '@renderer/i18n'
 import { useQuery } from '@renderer/lib/hooks'
 import { providerLabel, sortProviders } from '@renderer/lib/providers'
 import { server } from '@renderer/lib/server'
@@ -121,14 +120,13 @@ export function ModelSettings() {
                 <TableHead className="w-full pl-4">{t.model.name}</TableHead>
                 <TableHead className="hidden lg:table-cell">{t.model.provider}</TableHead>
                 <TableHead>{t.model.usedBy}</TableHead>
-                <TableHead className="hidden xl:table-cell">{t.model.key}</TableHead>
                 <TableHead>{t.model.lastTest}</TableHead>
                 <TableHead className="pr-4" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {data.connections.length === 0 ? (
-                <EmptyRow colSpan={6} text={t.model.noConnections} />
+                <EmptyRow colSpan={5} text={t.model.noConnections} />
               ) : (
                 data.connections.map((c) => (
                   <LinkRow key={c.id} open={() => setEditing({ connection: c })} label={t.model.openLabel(c.name)}>
@@ -149,7 +147,6 @@ export function ModelSettings() {
                         ))}
                       </div>
                     </TableCell>
-                    <TableCell className="hidden text-muted-foreground xl:table-cell">{keyText(c, t)}</TableCell>
                     <TableCell>
                       <TestSummary state={tests[c.id]} />
                     </TableCell>
@@ -325,14 +322,16 @@ function placeInChain(chain: number[], position: number, id: number | null): num
 
 function TestSummary({ state }: { state: TestState | undefined }) {
   const { t } = useI18n()
-  if (!state) return <span className="text-muted-foreground text-xs">{t.model.notTested}</span>
+  if (!state) return <span className="text-muted-foreground">-</span>
   if (state.kind === 'running') return <Loader2 className="size-4 animate-spin text-muted-foreground" />
   const { reply, tools } = state.result
+  const passed = reply.ok && tools?.ok !== false
+  const Icon = passed ? CheckCircle2 : XCircle
   return (
-    <div className="flex flex-wrap gap-1">
-      <ToneBadge tone={reply.ok ? 'success' : 'danger'}>{t.model.probe.reply}</ToneBadge>
-      {tools && <ToneBadge tone={tools.ok ? 'success' : 'danger'}>{t.model.probe.tools}</ToneBadge>}
-    </div>
+    <span className={cn('flex items-center gap-1.5 text-xs', passed ? 'text-success' : 'text-destructive')}>
+      <Icon className="size-3.5 shrink-0" />
+      {passed ? t.model.testPassed : t.model.testFailed}
+    </span>
   )
 }
 
@@ -796,12 +795,6 @@ function ProbeLine({ label, probe }: { label: string; probe: LlmProbe | null }) 
       <span className="min-w-0 break-words">{text}</span>
     </li>
   )
-}
-
-function keyText(c: LlmConnection, t: Messages): string {
-  if (c.keySource === 'stored') return t.model.keyState.stored(c.keyHint)
-  if (c.keySource === 'env') return t.model.keyState.env
-  return c.provider === CUSTOM_PROVIDER ? t.model.keyState.notNeeded : t.model.keyState.none
 }
 
 function formatTokens(n: number): string {

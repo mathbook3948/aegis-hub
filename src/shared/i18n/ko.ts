@@ -49,22 +49,6 @@ export const ko: Messages = {
     '05_llm': 'LLM 기능',
     '06_network': '네트워크 서비스와 TLS'
   },
-  findingExport: {
-    target: '대상',
-    findings: '취약점',
-    none: '없음.',
-    category: '분류',
-    finding: '취약점',
-    verification: '재현 확인',
-    details: '설명',
-    evidence: '근거',
-    exportTitle: (scope) => `Aegis Hub 취약점: ${scope}`,
-    allTargets: '전체 대상',
-    exported: '내보낸 시각',
-    note: '메모',
-    statusLabel: '상태',
-    originalSeverity: (severity) => `원래 심각도 ${severity}`
-  },
   common: {
     actions: '작업',
     allStatuses: '모든 상태',
@@ -119,6 +103,8 @@ export const ko: Messages = {
     continue: '이어서 진행',
     notStarted: '시작 전',
     scanLabel: (v) => `${v} 점검 시작`,
+    pauseLabel: (v) => `${v} 점검 일시정지`,
+    resumeLabel: (v) => `${v} 점검 재개`,
     statusColumn: '상태',
     findingsColumn: '취약점',
     remove: '삭제',
@@ -130,7 +116,6 @@ export const ko: Messages = {
     writeMethods: '쓰기 메서드',
     writeAllowed: 'POST, PUT, PATCH, DELETE 허용',
     readOnly: '읽기만 (GET, HEAD, OPTIONS)',
-    ownerConfirmed: '소유 확인',
     runs: '실행 기록',
     run: '실행',
     started: '시작',
@@ -196,8 +181,7 @@ export const ko: Messages = {
     allowWriteHint: 'POST, PUT, DELETE 등을 허용합니다. 운영 호스트는 끄세요.',
     otherSection: '기타',
     noteHint: '담당자, 점검 가능 시간 등',
-    saved: '저장됨',
-    reset: '되돌리기'
+    saved: '저장됨'
   },
   scans: {
     checksSummary: (running, open, done) => `진행 ${running}, 대기 ${open}, 완료 ${done}`,
@@ -248,7 +232,6 @@ export const ko: Messages = {
         : seconds < 3600
           ? `${Math.floor(seconds / 60)}분 ${seconds % 60}초`
           : `${Math.floor(seconds / 3600)}시간 ${Math.floor((seconds % 3600) / 60)}분`,
-    noFindings: '없음',
     sortBy: (column: string) => `${column} 기준 정렬`,
     pause: '일시정지',
     resume: '재개',
@@ -313,7 +296,8 @@ export const ko: Messages = {
     noAgents: '돌고 있는 에이전트가 없습니다.',
     plannerIdle: '점검이 끝날 때와 10분마다 다음 점검을 계획합니다.',
     openAgent: (title) => `${title} 열기`,
-    openNode: (title: string) => `${title} 열기`
+    callOk: '성공',
+    openCall: (summary: string) => `${summary} 열기`
   },
   findings: {
     open: '미해결 취약점',
@@ -336,7 +320,7 @@ export const ko: Messages = {
     unresolved: '미해결',
     allTargets: '모든 대상',
     targetFilter: '대상',
-    exportAs: (format: string) => `${format}로 내보내기`,
+    exportCsv: 'CSV로 내보내기',
     allFindings: '모든 취약점',
     triage: '분류',
     statusField: '상태',
@@ -346,8 +330,6 @@ export const ko: Messages = {
     severityHint: (original: string) => `에이전트가 매긴 심각도는 ${original}입니다.`,
     noteField: '메모',
     noteHint: '조치 담당자, 티켓, 위험 수용 이유',
-    saved: '저장됨',
-    reset: '되돌리기',
     description2: '설명',
     evidence: '근거',
     info: '정보',
@@ -393,7 +375,6 @@ export const ko: Messages = {
     name: '이름',
     provider: '공급자',
     model: '모델',
-    key: 'API 키',
     lastTest: '마지막 테스트',
     usedBy: '역할',
     noConnections: '연결이 없습니다.',
@@ -402,13 +383,6 @@ export const ko: Messages = {
     testLabel: (name) => `${name} 테스트`,
     remove: '삭제',
     removeLabel: (name) => `${name} 삭제`,
-    notTested: '테스트 안 함',
-    keyState: {
-      stored: (hint) => (hint ? `저장됨, 끝자리 ${hint}` : '저장됨'),
-      env: '환경 변수',
-      none: '없음',
-      notNeeded: '필요 없음'
-    },
     defaultModel: '추천 모델',
     newConnection: '새 연결',
     editConnection: '연결 편집',
@@ -455,6 +429,8 @@ export const ko: Messages = {
     probe: { reply: '응답', tools: '도구 호출' },
     probeOk: (ms) => `${ms} ms`,
     probeSkipped: '실행 안 함',
+    testPassed: '통과',
+    testFailed: '실패',
     save: '저장',
     cancel: '취소',
     saved: '저장했습니다.'

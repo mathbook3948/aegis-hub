@@ -10,17 +10,16 @@ interface TargetRow {
   id: number
   kind: TargetKind
   value: string
-  owner_confirmed_at: string
   rate_per_min: number
   allow_write_methods: number
   note: string
   created_at: string
 }
 
-const COLUMNS = 'id, kind, value, owner_confirmed_at, rate_per_min, allow_write_methods, note, created_at'
+const COLUMNS = 'id, kind, value, rate_per_min, allow_write_methods, note, created_at'
 const MAX_NOTE_LENGTH = 2000
 const LIMITS = { rate_per_min: { min: 1, max: 600 } } as const
-const SCANNABLE = "kind IN ('url', 'host') AND owner_confirmed_at IS NOT NULL"
+const SCANNABLE = "kind IN ('url', 'host')"
 
 export class TargetNotFoundError extends AppError {}
 
@@ -53,7 +52,7 @@ export function countTargets(db: AegisDb): TargetCounts {
       `SELECT COUNT(*) AS targets, COUNT(s.started_at) AS tested,
          COALESCE(SUM(CASE WHEN s.status IN ('queued', 'running') THEN 1 ELSE 0 END), 0) AS active
        FROM target t LEFT JOIN scan s ON s.target_id = t.id
-       WHERE t.kind IN ('url', 'host') AND t.owner_confirmed_at IS NOT NULL`
+       WHERE t.kind IN ('url', 'host')`
     )
     .get() as unknown as TargetCounts
 }
@@ -113,9 +112,7 @@ export function createTarget(db: AegisDb, input: NewTarget): Target {
   const { value } = normalizeTarget(input.kind, input.value)
   const projectId = defaultProjectId(db)
   const result = db
-    .prepare(
-      "INSERT INTO target (project_id, kind, value, owner_confirmed_at) VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
-    )
+    .prepare('INSERT INTO target (project_id, kind, value) VALUES (?, ?, ?)')
     .run(projectId, input.kind, value)
   return getTarget(db, Number(result.lastInsertRowid))
 }
@@ -167,7 +164,6 @@ function toTarget(row: TargetRow): Target {
     kind: row.kind,
     value: row.value,
     host: normalizeTarget(row.kind, row.value).host,
-    ownerConfirmedAt: row.owner_confirmed_at,
     ratePerMin: row.rate_per_min,
     allowWriteMethods: row.allow_write_methods === 1,
     note: row.note,

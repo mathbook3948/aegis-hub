@@ -13,6 +13,7 @@ export interface MessageParams {
   'target.scan_running': Record<string, never>
   'target.settings_locked': Record<string, never>
   'scan.not_found': { id: number }
+  'scan.call_not_found': { id: number }
   'scan.target_removed': { target: string }
   'scan.already_running': { target: string }
   'scan.cancelled_by_user': Record<string, never>
@@ -39,7 +40,6 @@ export interface MessageParams {
   'finding.bad_severity': Record<string, never>
   'finding.note_too_long': { max: number }
   'finding.bad_note': Record<string, never>
-  'finding.bad_format': Record<string, never>
   'usage.bad_range': Record<string, never>
   'usage.bad_model': Record<string, never>
   'guard.bad_url': { url: string }

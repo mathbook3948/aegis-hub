@@ -29,7 +29,7 @@ import { useI18n } from '@renderer/i18n'
 import { loadTargets } from '@renderer/lib/data'
 import { useCursorList, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
-import { downloadFindings, EXPORT_OPTIONS } from '@renderer/lib/export'
+import { downloadFindings } from '@renderer/lib/export'
 import { server } from '@renderer/lib/server'
 
 const loadSummary = () => server.call('finding.summary', {})
@@ -82,17 +82,12 @@ function FindingList({ navigate }: { navigate: Navigate }) {
     <>
       <PageHeader
         title={t.nav.findings}
-        actions={EXPORT_OPTIONS.map(({ format, label }) => (
-          <Button
-            key={format}
-            variant="outline"
-            onClick={() => downloadFindings(format, scope, locale).catch(setError)}
-            aria-label={t.findings.exportAs(label)}
-          >
+        actions={
+          <Button variant="outline" onClick={() => downloadFindings(scope, locale).catch(setError)}>
             <Download />
-            {label}
+            {t.findings.exportCsv}
           </Button>
-        ))}
+        }
       />
       <div className="mb-6 grid grid-cols-5 gap-3">
         <StatCard label={t.findings.open} value={openCount} icon={Bug} />
@@ -160,12 +155,12 @@ function FindingList({ navigate }: { navigate: Navigate }) {
           estimate={57}
           head={
             <TableRow>
-              <TableHead className="pl-4">{t.findings.severity}</TableHead>
-              <TableHead className="w-full">{t.findings.finding}</TableHead>
-              <TableHead className="hidden lg:table-cell">{t.findings.target}</TableHead>
-              <TableHead>{t.findings.statusColumn}</TableHead>
-              <TableHead className="hidden xl:table-cell">{t.findings.found}</TableHead>
-              <TableHead className="pr-4 text-right">{t.common.actions}</TableHead>
+              <TableHead className="w-28 pl-4">{t.findings.severity}</TableHead>
+              <TableHead>{t.findings.finding}</TableHead>
+              <TableHead className="hidden w-44 lg:table-cell">{t.findings.target}</TableHead>
+              <TableHead className="w-36">{t.findings.statusColumn}</TableHead>
+              <TableHead className="hidden w-36 xl:table-cell">{t.findings.found}</TableHead>
+              <TableHead className="w-20 pr-4 text-right">{t.common.actions}</TableHead>
             </TableRow>
           }
           renderRow={(f, measure) => (
@@ -187,7 +182,7 @@ function FindingList({ navigate }: { navigate: Navigate }) {
                   {f.detail}
                 </div>
               </TableCell>
-              <TableCell className="hidden lg:table-cell">
+              <TableCell className="hidden truncate lg:table-cell" title={f.target}>
                 <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">{f.target}</span>
               </TableCell>
               <TableCell>
@@ -357,22 +352,10 @@ function TriageForm({ finding, onSaved }: { finding: Finding; onSaved: () => Pro
         title={t.findings.triage}
         footer={
           <>
-            <Button type="submit" disabled={!dirty || saving}>
+            <ErrorText error={error} />
+            <Button type="submit" className="ml-auto" disabled={!dirty || saving}>
               {t.common.save}
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={!dirty || saving}
-              onClick={() => {
-                setStatus(finding.status)
-                setSeverity(finding.severity)
-                setNote(finding.note)
-              }}
-            >
-              {t.findings.reset}
-            </Button>
-            <ErrorText error={error} />
           </>
         }
       >

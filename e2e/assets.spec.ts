@@ -12,11 +12,8 @@ function seed(file: string) {
     (db.prepare('SELECT id FROM project ORDER BY id LIMIT 1').get() as { id: number } | undefined)?.id ??
     Number(db.prepare("INSERT INTO project (name) VALUES ('default')").run().lastInsertRowid)
   const target = Number(
-    db
-      .prepare(
-        "INSERT INTO target (project_id, kind, value, owner_confirmed_at) VALUES (?, 'host', 'app.example.com', '2026-01-01T00:00:00.000Z')"
-      )
-      .run(project).lastInsertRowid
+    db.prepare("INSERT INTO target (project_id, kind, value) VALUES (?, 'host', 'app.example.com')").run(project)
+      .lastInsertRowid
   )
   const scan = Number(
     db

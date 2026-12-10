@@ -130,7 +130,6 @@ function UrlTable({
     <VirtualTable
       list={urls}
       colSpan={6}
-      fixed
       empty={filtered ? t.targets.noMatchingUrls : t.targets.noUrls}
       getKey={(asset) => asset.id}
       head={
@@ -187,7 +186,6 @@ function PortTable({ targetId, onOpen }: { targetId: number; onOpen: (asset: Any
     <VirtualTable
       list={ports}
       colSpan={3}
-      fixed
       empty={t.targets.noPorts}
       getKey={(asset) => asset.id}
       head={
@@ -226,7 +224,6 @@ function TlsTable({ targetId, onOpen }: { targetId: number; onOpen: (asset: AnyA
     <VirtualTable
       list={tls}
       colSpan={4}
-      fixed
       empty={t.targets.noTls}
       getKey={(asset) => asset.id}
       head={
@@ -234,7 +231,7 @@ function TlsTable({ targetId, onOpen }: { targetId: number; onOpen: (asset: AnyA
           <TableHead className="w-24 pl-4">{t.targets.port}</TableHead>
           <TableHead className="w-32">{t.targets.protocol}</TableHead>
           <TableHead>{t.targets.certificate}</TableHead>
-          <TableHead className="w-36 pr-4">{t.targets.expires}</TableHead>
+          <TableHead className="w-40 pr-4">{t.targets.expires}</TableHead>
         </TableRow>
       }
       renderRow={(asset, measure) =>
@@ -423,7 +420,6 @@ function PathFindings({
         <VirtualTable
           list={findings}
           colSpan={3}
-          fixed
           maxHeight="22rem"
           empty={t.targets.noFindingsOnPath}
           getKey={(f) => f.id}

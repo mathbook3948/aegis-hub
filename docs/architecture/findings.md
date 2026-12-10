@@ -15,10 +15,10 @@
 - false_positive로 바꾸면 그래프의 finding 노드를 dismissed로, 다른 상태로 바꾸면 confirmed로 맞춘다.
 - 사용자가 심각도를 바꾸면 덮어쓴 값만 저장하고, 에이전트가 매긴 원래 심각도는 노드에 그대로 둔다.
 - finding마다 메모를 4000자까지 남길 수 있다.
-- finding 목록은 Markdown, CSV, JSON으로 내보낼 수 있고, 대상 하나로 좁힐 수 있다.
+- finding 목록은 CSV로만 내보내고, 대상 하나로 좁힐 수 있다.
+- Markdown과 JSON 내보내기는 쓰임이 적어 두지 않는다.
 - 내보내기 버튼은 Findings 화면과 대상 상세의 취약점 탭에 있고, 취약점 탭에서는 그 대상의 finding만 내보낸다.
 - 스캔 전체를 정리한 보고서는 두지 않으며, 결과 공유는 finding 내보내기로 한다.
-- Markdown 내보내기의 한 줄 필드는 공백을 합치고 Markdown 기호를 escape하며, finding의 설명과 근거는 코드 블록에 넣는다.
 - CSV는 Excel이 UTF-8로 읽도록 BOM을 붙이고, `=`, `+`, `-`, `@`, 탭, CR로 시작하는 칸은 앞에 작은따옴표를 붙여 수식으로 실행되지 않게 한다.
 - finding이 기록되면 같은 그래프에 그 finding을 재현하는 확인 intent를 바로 만들고, finding에서 derived_from으로 잇는다.
 - 확인 intent는 payload의 verifies에 finding id를 두고, 재현 확인 역할의 모델로 돈다.
