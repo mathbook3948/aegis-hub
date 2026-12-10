@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import type { AnyAsset, AssetKind } from '@shared/api'
-import { pageAssets } from '../assets'
+import { countAssets, pageAssets } from '../assets'
 import { type AegisDb, openDatabase } from '../db'
 import { createTarget } from '../targets'
 import { ScanStore } from './store'
@@ -54,6 +54,40 @@ test('ports page in numeric order across cursors', () => {
   const ports = allAssets(db, target.id, 'port', 1).map((a) => (a.kind === 'port' ? a.detail.port : 0))
   expect(ports).toEqual([22, 80, 443, 8080])
   expect(() => pageAssets(db, target.id, 'port', { cursor: 'nope' })).toThrow()
+})
+
+test('web paths filter by text and status class and sort by URL', () => {
+  const db = openDatabase(':memory:')
+  dbs.push(db)
+  const store = new ScanStore(db)
+  const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+  const scan = store.ensureScan(target.id).id
+  const paths: [string, string, number | null][] = [
+    ['POST', '/api/chat', 200],
+    ['GET', '/admin', 403],
+    ['GET', '/api/chat', 500],
+    ['GET', '/old', null]
+  ]
+  for (const [method, path, status] of paths) {
+    const url = `https://app.example.com${path}`
+    store.recordAsset(scan, 'url', `${method} ${url}`, { url, method, status, tool: 'curl' })
+  }
+  const list = (params: Parameters<typeof pageAssets>[3]) =>
+    pageAssets(db, target.id, 'url', params).items.map((a) =>
+      a.kind === 'url' ? `${a.detail.method} ${new URL(a.detail.url).pathname}` : ''
+    )
+  expect(list({ limit: 1 })).toEqual(['GET /admin'])
+  expect(allAssets(db, target.id, 'url', 1).map((a) => (a.kind === 'url' ? a.detail.url : ''))).toEqual([
+    'https://app.example.com/admin',
+    'https://app.example.com/api/chat',
+    'https://app.example.com/api/chat',
+    'https://app.example.com/old'
+  ])
+  expect(list({ query: 'API/' })).toEqual(['POST /api/chat', 'GET /api/chat'])
+  expect(list({ status: '5xx' })).toEqual(['GET /api/chat'])
+  expect(list({ status: '4xx' })).toEqual(['GET /admin'])
+  expect(list({ status: 'none' })).toEqual(['GET /old'])
+  expect(countAssets(db, target.id)).toEqual({ port: 0, url: 4, tls: 0 })
 })
 
 test('a chat keeps the order entries were written in when they share a millisecond', () => {

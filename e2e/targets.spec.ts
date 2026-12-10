@@ -61,6 +61,8 @@ test('target settings save limits and the note, and reject a bad value', async (
   await expect(page.getByText('30/min')).toBeVisible()
   await expect(page.getByText('staging only')).toBeVisible()
   await page.getByRole('tab', { name: 'Discovered assets' }).click()
+  await expect(page.getByText('No web paths found yet.')).toBeVisible()
+  await page.getByRole('radio', { name: /Open ports/ }).click()
   await expect(page.getByText('No open ports found yet.')).toBeVisible()
 })
 
