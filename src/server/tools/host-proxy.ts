@@ -70,7 +70,8 @@ export async function startHostProxy(scope: Scope): Promise<HostProxy> {
     client.on('close', () => sockets.delete(client))
     client.on('error', () => client.destroy())
     const target = parseAuthority(req.url ?? '')
-    if (!target || target.host !== allowed || !portInScope(scope, target.port)) {
+    const tunnels = scope.kind === 'host' || scope.origin.startsWith('https:')
+    if (!target || !tunnels || target.host !== allowed || !portInScope(scope, target.port)) {
       refuse(`CONNECT ${req.url}`)
       client.end('HTTP/1.1 403 Forbidden\r\n\r\n')
       return

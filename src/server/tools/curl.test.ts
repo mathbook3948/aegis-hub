@@ -11,6 +11,7 @@ let origin: string
 beforeAll(async () => {
   server = createServer((req, res) => {
     if (req.url === '/hop') return res.writeHead(302, { location: '/final' }).end()
+    if (req.url === '/tls') return res.writeHead(302, { location: `https://${req.headers.host}/` }).end()
     if (req.url === '/port') return res.writeHead(302, { location: 'http://127.0.0.1:1/' }).end()
     if (req.url === '/away') return res.writeHead(302, { location: 'http://elsewhere.test/' }).end()
     if (req.url === '/post') return res.writeHead(303, { location: '/final' }).end()
@@ -60,6 +61,12 @@ describe('curl', () => {
     )
     const result = await curl({ url: `${origin}/port` }, scoped)
     expect(result).toMatchObject({ status: 302, redirects: [], blockedRedirect: 'http://127.0.0.1:1/' })
+    const upgrade = await curl({ url: `${origin}/tls` }, scoped)
+    expect(upgrade).toMatchObject({
+      status: 302,
+      redirects: [],
+      blockedRedirect: `${origin.replace('http:', 'https:')}/`
+    })
     await expect(curl({ url: 'http://127.0.0.1:1/' }, scoped)).rejects.toThrow(GuardError)
   })
 

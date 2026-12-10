@@ -69,10 +69,21 @@ describe('host proxy', () => {
     try {
       expect((await viaProxy(proxy.port, `${origin}/a`)).status).toBe(200)
       expect((await viaProxy(proxy.port, 'http://127.0.0.1:1/')).status).toBe(403)
-      expect(await tunnel(proxy.port, `127.0.0.1:${sitePort}`)).toBe('HTTP/1.1 200 Connection Established')
-      expect(await tunnel(proxy.port, '127.0.0.1:1')).toBe('HTTP/1.1 403 Forbidden')
+      expect(await tunnel(proxy.port, `127.0.0.1:${sitePort}`)).toBe('HTTP/1.1 403 Forbidden')
     } finally {
       await proxy.close()
+    }
+    const secure = await startHostProxy({
+      kind: 'origin',
+      host: '127.0.0.1',
+      origin: `https://127.0.0.1:${sitePort}`,
+      port: sitePort
+    })
+    try {
+      expect(await tunnel(secure.port, `127.0.0.1:${sitePort}`)).toBe('HTTP/1.1 200 Connection Established')
+      expect(await tunnel(secure.port, '127.0.0.1:1')).toBe('HTTP/1.1 403 Forbidden')
+    } finally {
+      await secure.close()
     }
   })
 
