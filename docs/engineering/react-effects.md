@@ -10,7 +10,8 @@ React 밖의 시스템과 맞출 때만 필요하다.
 ## 내용
 
 - `src/renderer/` 아래에서 `useEffect`, `useLayoutEffect`, `useInsertionEffect`, `useEffectEvent`는 `guards/react-effects.txt`에 적힌 곳에서만 부른다.
-- 허용 목록의 한 줄은 파일, 함수, hook, 기준, 이유 순서이고, 함수 하나에 effect는 하나만 둔다.
+- 허용 목록의 한 줄은 파일, 최상위 함수, hook, 기준, 이유 순서이고, 함수 하나에 effect hook은 한 번만 부른다.
+- effect hook은 다른 이름으로 가져오지 않는다.
 - 기준은 `load`, `subscription`, `timer`, `layout`, `vendored` 다섯 가지이고, `scripts/guards/react-effects.ts`가 기준마다 쓸 수 있는 hook과 파일을 확인한다.
 - `load`는 화면이 뜨거나 입력이 바뀔 때 서버에서 데이터를 받는 일이고, `lib/hooks.ts`의 `useLoad` 한 곳에 모은다.
 - `subscription`은 읽을 수 있는 현재 값이 없는 외부 이벤트 구독이다.

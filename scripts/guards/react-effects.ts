@@ -4,21 +4,22 @@ import { projectFiles, readList } from './lib.ts'
 
 const ALLOWED = 'guards/react-effects.txt'
 const SCOPE = /^src\/renderer\/.*\.tsx?$/
+const SHARED_HOOKS = /^src\/renderer\/src\/lib\/hooks\.ts$/
 const HOOKS = ['useEffect', 'useLayoutEffect', 'useInsertionEffect', 'useEffectEvent'] as const
 
 type Hook = (typeof HOOKS)[number]
 
 const CRITERIA: Record<string, { hooks: readonly Hook[]; path?: RegExp }> = {
-  load: { hooks: ['useEffect'] },
+  load: { hooks: ['useEffect'], path: SHARED_HOOKS },
   subscription: { hooks: ['useEffect'] },
-  timer: { hooks: ['useEffect'] },
+  timer: { hooks: ['useEffect'], path: SHARED_HOOKS },
   layout: { hooks: ['useLayoutEffect'] },
   vendored: { hooks: HOOKS, path: /^src\/renderer\/src\/(components\/ui|hooks)\// }
 }
 
 const CALL = new RegExp(`\\b(${HOOKS.join('|')})\\s*\\(`, 'g')
 const ALIAS = new RegExp(`\\b(${HOOKS.join('|')})\\s+as\\b`, 'g')
-const DECLARATION = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s*\*?\s*(\w+)|(?:const|let)\s+(\w+)\s*=)/
+const DECLARATION = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s*\*?\s*(\w+)|(?:const|let)\s+(\w+)\s*[:=])/
 
 export interface EffectUse {
   file: string
@@ -35,7 +36,7 @@ export interface Allowance {
   reason: string
 }
 
-const key = (u: { file: string; owner: string; hook: string }) => `${u.file} ${u.owner} ${u.hook}`
+const key = (u: { file: string; owner: string }) => `${u.file} ${u.owner}`
 
 export function effectUsesIn(file: string, text: string): { uses: EffectUse[]; aliases: number[] } {
   const lines = text.split('\n')
@@ -63,24 +64,24 @@ export function parseAllowance(line: string): Allowance | string {
 
 export function effectViolations(uses: EffectUse[], lines: string[]): string[] {
   const violations: string[] = []
-  const allowed = new Set<string>()
+  const allowed = new Map<string, string>()
   for (const line of lines) {
     const parsed = parseAllowance(line)
     if (typeof parsed === 'string') violations.push(`${ALLOWED}: ${parsed}`)
     else if (allowed.has(key(parsed))) violations.push(`${ALLOWED}: ${key(parsed)} is listed twice`)
-    else allowed.add(key(parsed))
+    else allowed.set(key(parsed), parsed.hook)
   }
   const seen = new Set<string>()
   for (const use of uses) {
     const where = `${use.file}:${use.line}`
-    if (!allowed.has(key(use)))
+    if (allowed.get(key(use)) !== use.hook)
       violations.push(
         `${where}: ${use.hook} in ${use.owner} is not allowed. Derive the value, act in the event handler, or add it to ${ALLOWED} if it meets a criterion`
       )
-    else if (seen.has(key(use))) violations.push(`${where}: ${use.owner} may call ${use.hook} only once`)
+    else if (seen.has(key(use))) violations.push(`${where}: ${use.owner} may call one effect hook once`)
     seen.add(key(use))
   }
-  for (const k of allowed) if (!seen.has(k)) violations.push(`${ALLOWED}: ${k} no longer exists`)
+  for (const k of allowed.keys()) if (!seen.has(k)) violations.push(`${ALLOWED}: ${k} no longer exists`)
   return violations
 }
 

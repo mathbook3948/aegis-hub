@@ -88,7 +88,7 @@ test('react-effects: names the top-level function that calls each effect hook', 
     '  useEffect(() => {})',
     '  React.useLayoutEffect(() => {})',
     '}',
-    'const B = () => {',
+    'const B: Hook = () => {',
     '  useInsertionEffect(() => {})',
     '}'
   ].join('\n')
@@ -103,16 +103,15 @@ test('react-effects: names the top-level function that calls each effect hook', 
 
 test('react-effects: allows one listed effect per function and rejects the rest', () => {
   const use = (owner: string, line: number) => ({ file: 'src/renderer/a.ts', owner, hook: 'useEffect' as const, line })
-  const listed = ['src/renderer/a.ts useA useEffect load reads from the server']
+  const listed = ['src/renderer/a.ts useA useEffect subscription reads server events']
   expect(effectViolations([use('useA', 3)], listed)).toEqual([])
   expect(effectViolations([use('useA', 3), use('useA', 4)], listed)).toEqual([
-    'src/renderer/a.ts:4: useA may call useEffect only once'
+    'src/renderer/a.ts:4: useA may call one effect hook once'
   ])
   expect(effectViolations([use('useB', 3)], listed).length).toBe(2)
-  expect(effectViolations([], ['src/renderer/a.ts useA useEffect load']).length).toBe(1)
-  expect(effectViolations([], listed)).toEqual([
-    'guards/react-effects.txt: src/renderer/a.ts useA useEffect no longer exists'
-  ])
+  expect(effectViolations([], ['src/renderer/a.ts useA useEffect subscription']).length).toBe(1)
+  expect(effectViolations([], ['src/renderer/a.ts useA useEffect load reads']).length).toBe(1)
+  expect(effectViolations([], listed)).toEqual(['guards/react-effects.txt: src/renderer/a.ts useA no longer exists'])
   expect(effectViolations([], ['src/renderer/a.ts useA useEffect guess because']).length).toBe(1)
   expect(effectViolations([], ['src/renderer/a.ts useA useEffect layout scroll']).length).toBe(1)
   expect(effectViolations([], ['src/renderer/a.ts useA useEffect vendored shadcn']).length).toBe(1)

@@ -103,8 +103,8 @@ export function VirtualTable<T>({
                   return item === undefined ? null : renderRow(item, measure(virtual.index))
                 })}
                 {bottom > 0 && <tr aria-hidden style={{ height: bottom }} />}
-                {list.hasMore && (
-                  <TableRow key={list.items.length} ref={nearEnd} className="hover:bg-transparent">
+                {list.hasMore && list.error === null && (
+                  <TableRow key={`${list.items.length}:${list.loading}`} ref={nearEnd} className="hover:bg-transparent">
                     <TableCell colSpan={colSpan} className="h-10 text-center text-muted-foreground text-xs">
                       <LoadingMore label={t.common.loadingMore} />
                     </TableCell>
@@ -158,8 +158,13 @@ export function VirtualList<T>({
               return value === undefined ? null : renderItem(value, measure(virtual.index))
             })}
           </ol>
-          {list.hasMore && (
-            <LoadingMore key={list.items.length} ref={nearEnd} label={t.common.loadingMore} className="py-2" />
+          {list.hasMore && list.error === null && (
+            <LoadingMore
+              key={`${list.items.length}:${list.loading}`}
+              ref={nearEnd}
+              label={t.common.loadingMore}
+              className="py-2"
+            />
           )}
         </ScrollArea>
       )}
