@@ -66,6 +66,8 @@ export interface MessageParams {
   'planner.unknown_checklist': { id: string }
   'planner.checklist_used': { id: string }
   'planner.checks_pending': { count: number }
+  'planner.no_intents': Record<string, never>
+  'planner.goal_met': Record<string, never>
   'planner.unknown_node': { id: number }
   'planner.bad_parent': { id: number }
   'planner.check_not_running': { id: number }

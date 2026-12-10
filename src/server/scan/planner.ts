@@ -9,7 +9,7 @@ import type { ScanStore } from './store'
 import { AppError, englishText } from '@shared/i18n/errors'
 import type { Locale } from '@shared/i18n/locale'
 import { message } from '@shared/i18n/messages'
-import { languageRule } from './verify'
+import { languageRule, verifiesOf } from './verify'
 import { graphOverview, intentPhase, lineage } from './overview'
 
 export interface PlannerTodo {
@@ -135,7 +135,7 @@ export function plannerPrompt(host: string, locale: Locale, menu: Checklist[] = 
     '',
     '**Decision flow for every wake**:',
     '',
-    '1. **The full situation is attached to your input** (the same data a graph overview call returns, so you need not ask for it): goal and its state, owner_hints, open, running and recent_done intents, frontier_open, done_intents_total, findings_total and finding_list, facts (the number of exploration facts, a different thing from findings) and recent_facts ({id, summary, confidence?, from_intent}).',
+    '1. **The full situation is attached to your input** as a prefetched graph overview (there is no separate overview tool): goal and its state, owner_hints, open, running and recent_done intents, frontier_open, done_intents_total, findings_total and finding_list, facts (the number of exploration facts, a different thing from findings) and recent_facts ({id, summary, confidence?, from_intent}).',
     '   - **Lineage**: every intent carries parents (upstream: which facts or findings it came from) and yields (downstream: which facts and findings it produced), and every recent fact carries from_intent. Use them to understand which facts came from which direction and whether they combine into a new direction.',
     '   - **Negative or doubtful observations** (such as "port closed" or "not injectable" in recent_facts) are a worker\'s observation, not a verdict. Before you accept one, read its evidence with node_detail(id). Treat the direction as closed for now only when the evidence is solid, confidence=observed and the means were exhausted. When the evidence is missing, it only "looks like" something or was probed once, or confidence=inferred, treat it as **not yet known**: when it is in scope and no other intent covers it, dispatch one re-check intent by default to confirm or overturn it (**re-check the same negative direction at most once**; when it is still negative with reasonable evidence after the re-check, respect that conclusion and do not dispatch it again).',
     '   - **Call for deeper detail only when needed**: list_facts (paged, newest first, default 20, filter with q, page with before, returns total and has_more), list_findings (every finding), node_detail(id) (full evidence and detail; the lists and recent_facts carry summaries only), get_worker_output(intent_id), get_worker_trace(intent_id).',
@@ -280,20 +280,17 @@ export function plannerInput(
   const active = store.nodesOf(scanId, 'intent').some((n) => n.state === 'open' || n.state === 'running')
   const lead = triggers
     ? 'Something concrete just changed (see the section on what changed below). Plan the next step from it:'
-    : active
+    : active || maxNewIntents === 0
       ? 'This round is a **scheduled check (heartbeat)** wake with no concrete change signal, so the graph may not have changed. Also review the running intents: correct one that made no progress for a long time or drifted with steer_work, and stop one whose whole direction is wrong with kill_work. Then judge the goal and decide whether to add directions:'
       : 'This round is a **scheduled check (heartbeat)** wake, and there is **no open or running intent at all**: no worker runs and no direction is queued, so exploration has stalled. You **must** produce one or more new intents this round that move toward the goal and **do not repeat** existing intents in the graph (0 intents is not allowed). First judge from the situation below whether the goal is met; when it is not, add directions now:'
   return [
     lead,
     ...(triggers ? [triggers] : []),
-    '## Situation this round (graph overview, prefetched; it equals what a graph overview call returns, call node_detail or list_facts for more detail)',
+    '## Situation this round (graph overview, prefetched; call node_detail or list_facts for more detail)',
     JSON.stringify(graphOverview(store, scanId)),
-    'Judge the goal from the situation above. When the goal is **truly met**, call complete_goal. **Hard floor: whenever the goal is not met and there is no open or running intent (frontier_open=0 and running_intents is empty), this round must produce at least one intent that moves toward the goal: with no running work to wait for and no queued direction, 0 intents stalls the task. Only when open or running intents are moving, or the goal is met, may this round produce no new intent.**',
-    ...(maxNewIntents === 0
-      ? [
-          'The intent budget of this run is used up, so add_intent is refused this round. Judge the goal and steer running work only.'
-        ]
-      : []),
+    maxNewIntents === 0
+      ? 'The intent budget of this run is used up, so add_intent is refused this round and the hard floor does not apply. Judge the goal and steer running work only.'
+      : 'Judge the goal from the situation above. When the goal is **truly met**, call complete_goal. **Hard floor: whenever the goal is not met and there is no open or running intent (frontier_open=0 and running_intents is empty), this round must produce at least one intent that moves toward the goal: with no running work to wait for and no queued direction, 0 intents stalls the task. Only when open or running intents are moving, or the goal is met, may this round produce no new intent.**',
     ...(todos.length ? [todoSection(todos)] : [])
   ].join('\n\n')
 }
@@ -315,6 +312,7 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
     return node
   }
   const addOne = (item: Static<typeof addIntentItem>): number => {
+    if (run.store.goalOf(run.scanId)?.state === 'met') throw new AppError(message('planner.goal_met'))
     if (added.length >= run.maxNewIntents)
       throw new AppError(message('planner.too_many_checks', { max: run.maxNewIntents }))
     const ref = item.reference === undefined ? null : menu.find((c) => c.id === item.reference)
@@ -353,11 +351,11 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
     parameters: addIntentParams,
     execute: async (_id, params) => {
       const { intents, ...single } = params
-      const items = intents?.length
-        ? intents
-        : single.summary === undefined
-          ? []
-          : [{ ...single, summary: single.summary }]
+      const items = [
+        ...(single.summary === undefined ? [] : [{ ...single, summary: single.summary }]),
+        ...(intents ?? [])
+      ]
+      if (items.length === 0) throw new AppError(message('planner.no_intents'))
       const ids: number[] = []
       const errors: string[] = []
       for (const item of items) {
@@ -441,7 +439,7 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
       const intents = run.store.nodesOf(run.scanId, 'intent')
       return json(
         run.store.nodesOf(run.scanId, 'finding').map((n) => {
-          const check = intents.find((i) => i.payload.verifies === n.id)
+          const check = intents.findLast((i) => verifiesOf(i.payload) === n.id)
           const verdict = check?.payload.verdict as { result?: unknown } | undefined
           return {
             id: n.id,
@@ -553,13 +551,19 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
     toolExecution: 'sequential'
   })
   let turns = 0
+  let outOfTurns = false
   agent.subscribe(recordTranscript(run.store, run.scanId, null, 'planner', chain.connection))
   if (run.observe) agent.subscribe(run.observe)
   agent.subscribe((event) => {
     if (event.type !== 'turn_end') return
     turns += 1
-    if (turns === MAX_TURNS) agent.steer({ role: 'user', content: plannerWrapUp(), timestamp: Date.now() })
-    if (turns >= MAX_TURNS + WRAP_UP_TURNS) agent.abort()
+    const goalMet = run.store.goalOf(run.scanId)?.state === 'met'
+    if (turns === MAX_TURNS && event.toolResults.length > 0 && !goalMet)
+      agent.steer({ role: 'user', content: plannerWrapUp(), timestamp: Date.now() })
+    if (turns >= MAX_TURNS + WRAP_UP_TURNS) {
+      outOfTurns = true
+      agent.abort()
+    }
   })
   const seen = snapshot(run.store, run.scanId)
   if (run.signal.aborted) return { added, seen, failed: false }
@@ -568,13 +572,13 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
   try {
     const asked = run.store.ownerMessages(run.scanId, run.goalId).filter((m) => m.deliveredAt === null)
     await agent.prompt(plannerInput(run.store, run.scanId, run.seen, todos, run.maxNewIntents))
-    if (!agent.state.errorMessage && !run.signal.aborted) run.store.markDelivered(asked.map((m) => m.id))
+    if ((outOfTurns || !agent.state.errorMessage) && !run.signal.aborted)
+      run.store.markDelivered(asked.map((m) => m.id))
   } finally {
     run.signal.removeEventListener('abort', onAbort)
   }
-  const failed = Boolean(agent.state.errorMessage) && !run.signal.aborted && added.length === 0
+  const failed = Boolean(agent.state.errorMessage) && !outOfTurns && !run.signal.aborted && added.length === 0
   if (failed) console.error(`[server] planner stopped: ${agent.state.errorMessage}`)
-  for (const node of run.store.nodesOf(run.scanId, 'intent')) if (added.includes(node.id)) seen.add(nodeKey(node))
   return { added, seen, failed }
 }
 

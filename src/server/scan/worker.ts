@@ -84,11 +84,13 @@ export function retestPrompt(host: string, locale: Locale): string {
   ].join('\n')
 }
 
-export function wrapUpPrompt(): string {
+export function wrapUpPrompt(verifying: boolean): string {
   return [
     '## Wrap up',
     'This run is about to end because its turn budget is used up. Do not send any more requests; the request tools now refuse them. Handle these in order:',
-    '(1) Record, one by one, what you already identified above but have not recorded yet: exploration conclusions and facts with record_fact, confirmed vulnerabilities with report_finding.',
+    verifying
+      ? '(1) Call record_verification once with the verdict the evidence supports so far (inconclusive when it is not enough) and the steps you took.'
+      : '(1) Record, one by one, what you already identified above but have not recorded yet: exploration conclusions and facts with record_fact, confirmed vulnerabilities with report_finding.',
     '(2) **At the very end, call finish with one plain sentence** on what you did and the key conclusion you reached. That sentence is shown to the user as the result of this run, so you must give it.'
   ].join('\n')
 }
@@ -140,12 +142,14 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
   if (run.observe) agent.subscribe(run.observe)
   let turns = 0
   let stopReason: AppMessage | null = null
+  const queued: (number | null)[] = []
   agent.subscribe((event) => {
-    if (event.type !== 'turn_end' || outcome.summary !== null) return
+    if (event.type !== 'turn_end') return
     turns += 1
-    if (turns === run.maxTurns) {
+    if (turns === run.maxTurns && outcome.summary === null) {
       outcome.wrappingUp = true
-      agent.steer({ role: 'user', content: wrapUpPrompt(), timestamp: Date.now() })
+      queued.push(null)
+      agent.steer({ role: 'user', content: wrapUpPrompt(verifying), timestamp: Date.now() })
     }
     if (turns >= run.maxTurns + WRAP_UP_TURNS) {
       stopReason = message('scan.max_turns', { turns: run.maxTurns })
@@ -162,7 +166,6 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
     const { store, scanId, intentId } = run.context
     const earlier = store.ownerMessages(scanId, intentId)
     store.markDelivered(earlier.map((m) => m.id))
-    const queued: (number | null)[] = []
     const injected: number[] = []
     let prompts = 0
     agent.subscribe((event) => {

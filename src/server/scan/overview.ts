@@ -73,7 +73,7 @@ export function graphOverview(store: ScanStore, scanId: number): Record<string, 
   const open = store.openIntents(scanId)
   const finished = intents.filter((n) => n.state === 'done' || n.state === 'blocked').reverse()
   const verdictOf = (finding: ScanNode) => {
-    const check = intents.find((n) => verifiesOf(n.payload) === finding.id)
+    const check = intents.findLast((n) => verifiesOf(n.payload) === finding.id)
     const verdict = check?.payload.verdict as { result?: unknown } | undefined
     if (!check) return undefined
     return typeof verdict?.result === 'string' ? verdict.result : check.state === 'blocked' ? 'stopped' : 'checking'
