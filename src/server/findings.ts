@@ -7,7 +7,8 @@ import type {
   FindingUpdate,
   Page,
   Severity,
-  Verification
+  Verification,
+  VerdictResult
 } from '@shared/api'
 import { FINDING_STATUSES } from '@shared/api'
 import type { AegisDb } from './db'
@@ -171,17 +172,13 @@ function writeTriage(db: AegisDb, id: number, status: FindingStatus, severity: S
   )
 }
 
-const RETEST_MOVES: Record<'reproduced' | 'not_reproduced', Partial<Record<FindingStatus, FindingStatus>>> = {
+const RETEST_MOVES: Record<VerdictResult, Partial<Record<FindingStatus, FindingStatus>>> = {
   not_reproduced: { open: 'fixed', in_progress: 'fixed', accepted: 'fixed' },
-  reproduced: { fixed: 'open' }
+  reproduced: { fixed: 'open' },
+  inconclusive: {}
 }
 
-export function applyRetest(
-  db: AegisDb,
-  findingId: number,
-  retestId: number,
-  result: 'reproduced' | 'not_reproduced'
-): void {
+export function applyRetest(db: AegisDb, findingId: number, retestId: number, result: VerdictResult): void {
   const row = db
     .prepare(
       `SELECT COALESCE(ft.status, CASE n.state WHEN 'dismissed' THEN 'false_positive' ELSE 'open' END) AS status

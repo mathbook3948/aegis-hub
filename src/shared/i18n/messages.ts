@@ -66,6 +66,12 @@ export interface MessageParams {
   'planner.unknown_checklist': { id: string }
   'planner.checklist_used': { id: string }
   'planner.checks_pending': { count: number }
+  'planner.unknown_node': { id: number }
+  'planner.bad_parent': { id: number }
+  'planner.check_not_running': { id: number }
+  'scan.stopped_by_planner': Record<string, never>
+  'scan.wrapping_up': Record<string, never>
+  'scan.fact_empty': Record<string, never>
   'llm.unknown_provider': { provider: string }
   'llm.unknown_model': { provider: string; model: string }
   'llm.no_model': { provider: string }

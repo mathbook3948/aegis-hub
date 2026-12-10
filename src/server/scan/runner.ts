@@ -18,10 +18,10 @@ import type { PortProbe } from '../tools/nmap'
 import type { TlsProbe } from '../tools/sslscan'
 import type { Browse } from '../browser'
 import { ActivityBoard } from './activity'
-import { runPlanner, snapshot } from './planner'
+import { type PlannerTodo, runPlanner, snapshot } from './planner'
 import { type InterruptedRun, ScanStore } from './store'
 import { addVerifyIntent, type FindingToVerify, verifiesOf } from './verify'
-import { resumeSection, runWorker, type WorkerResult } from './worker'
+import { resumeSection, runWorker, type WorkerNote, type WorkerResult } from './worker'
 import type { AppMessage } from '@shared/api'
 import { AppError, englishText, toAppMessage } from '@shared/i18n/errors'
 import type { Locale } from '@shared/i18n/locale'
@@ -50,7 +50,7 @@ const MAX_PLANNER_ROUNDS = 20
 const MAX_PLANNER_FAILURES = 3
 const DEFAULT_PLANNER_DELAY_MS = 1500
 const DEFAULT_PLANNER_HEARTBEAT_MS = 10 * 60 * 1000
-const PLANNED_PER_ROUND = 5
+const PLANNED_PER_ROUND = 4
 const MAX_IDLE_ROUNDS = 2
 const DEFAULT_TIME_LIMIT_MS = 60 * 60 * 1000
 const MAX_RESUMES = 3
@@ -61,7 +61,8 @@ export class ScanRunner {
   private readonly running = new Map<number, AbortController>()
   private readonly intentRuns = new Map<number, Map<number, AbortController>>()
   private readonly closing = new Set<number>()
-  private readonly deliver = new Map<number, Map<number, (message: OwnerMessage) => void>>()
+  private readonly deliver = new Map<number, Map<number, (note: WorkerNote) => void>>()
+  private readonly todos = new Map<number, PlannerTodo[]>()
   private readonly plannerReady = new Set<number>()
   private readonly planned = new Set<number>()
   private readonly wakers = new Map<number, { promise: Promise<void>; resolve: () => void }>()
@@ -200,13 +201,24 @@ export class ScanRunner {
     return true
   }
 
-  cancelIntent(scanId: number, nodeId: number): boolean {
-    const own = this.intentRuns.get(scanId)?.get(nodeId)
-    if (own) {
-      if (own.signal.aborted) return false
-      own.abort(INTENT_CANCELLED)
-      return true
+  private todosOf(scanId: number): PlannerTodo[] {
+    let list = this.todos.get(scanId)
+    if (!list) {
+      list = []
+      this.todos.set(scanId, list)
     }
+    return list
+  }
+
+  private stopRunning(scanId: number, nodeId: number, reason: AppMessage): boolean {
+    const own = this.intentRuns.get(scanId)?.get(nodeId)
+    if (!own || own.signal.aborted) return false
+    own.abort(reason)
+    return true
+  }
+
+  cancelIntent(scanId: number, nodeId: number): boolean {
+    if (this.intentRuns.get(scanId)?.has(nodeId)) return this.stopRunning(scanId, nodeId, INTENT_CANCELLED)
     const intent = this.store.intentOf(scanId, nodeId)
     if (!this.running.has(scanId) || intent?.state !== 'open') return false
     this.store.setNodeState(nodeId, 'blocked', { outcome: { kind: 'stopped', reason: INTENT_CANCELLED } })
@@ -231,7 +243,7 @@ export class ScanRunner {
     }
     const saved = this.store.addOwnerMessage(scanId, nodeId, text)
     const live = this.deliver.get(scanId)?.get(nodeId)
-    if (live) live(saved)
+    if (live) live({ from: 'owner', id: saved.id, text: saved.text })
     else if (intent.state === 'done' || intent.state === 'blocked') this.reopen(scanId, nodeId)
     this.wake(scanId)
     this.options.onUpdate(scanId, 'running')
@@ -416,6 +428,15 @@ export class ScanRunner {
               maxNewIntents: Math.max(0, Math.min(room, PLANNED_PER_ROUND)),
               signal: controller.signal,
               seen,
+              todos: this.todosOf(scanId),
+              control: {
+                steer: (intentId, text) => {
+                  const live = this.deliver.get(scanId)?.get(intentId)
+                  live?.({ from: 'planner', text })
+                  return live !== undefined
+                },
+                kill: (intentId) => this.stopRunning(scanId, intentId, STOPPED_BY_PLANNER)
+              },
               onAdd: () => this.wake(scanId)
             })
             if (result.failed) throw new Error('planner round failed')
@@ -495,6 +516,7 @@ export class ScanRunner {
       this.plannerReady.delete(scanId)
       this.planned.delete(scanId)
       this.deliver.delete(scanId)
+      this.todos.delete(scanId)
       this.activity.clear(scanId)
       this.wakers.delete(scanId)
     }
@@ -595,6 +617,7 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 
 const CANCELLED = message('scan.cancelled_by_user')
 const INTENT_CANCELLED = message('scan.intent_cancelled')
+const STOPPED_BY_PLANNER = message('scan.stopped_by_planner')
 
 function outcomeOf(
   signal: AbortSignal,

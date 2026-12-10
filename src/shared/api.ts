@@ -122,7 +122,9 @@ export interface ScanRun {
   finishedAt: string | null
 }
 
-export type IntentOutcome = { kind: 'finished'; summary: string } | { kind: 'stopped'; reason: AppMessage }
+export type IntentOutcome =
+  | { kind: 'finished'; summary: string; exhausted?: true }
+  | { kind: 'stopped'; reason: AppMessage }
 
 export type FindingState = 'confirmed' | 'dismissed'
 
@@ -147,6 +149,7 @@ export interface FindingExport {
 }
 
 export type VerifyState = 'checking' | 'reproduced' | 'not_reproduced' | 'inconclusive'
+export type VerdictResult = Exclude<VerifyState, 'checking'>
 
 export interface Verification {
   nodeId: number

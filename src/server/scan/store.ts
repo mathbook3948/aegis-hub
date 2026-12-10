@@ -23,7 +23,8 @@ import type {
   Severity,
   TimelineEvent,
   TokenUsage,
-  ToolCallPage
+  ToolCallPage,
+  VerdictResult
 } from '@shared/api'
 import type { AegisDb } from '../db'
 import { AppError } from '@shared/i18n/errors'
@@ -377,10 +378,7 @@ export class ScanStore {
     return Number(result.lastInsertRowid)
   }
 
-  setVerdict(
-    intentId: number,
-    verdict: { result: 'reproduced' | 'not_reproduced'; steps: string; evidence: string }
-  ): void {
+  setVerdict(intentId: number, verdict: { result: VerdictResult; steps: string; evidence: string }): void {
     this.transaction(() => {
       const row = this.db
         .prepare(
@@ -640,7 +638,17 @@ export class ScanStore {
       .prepare('SELECT * FROM node WHERE scan_id = ? ORDER BY id')
       .all(scanId)
       .map((row) => toNode(row as unknown as NodeRow))
-    const edges = this.db
+    return {
+      scan,
+      nodes,
+      edges: this.edgesOf(scanId),
+      usage: this.usageOf(scanId),
+      messages: this.ownerMessages(scanId)
+    }
+  }
+
+  edgesOf(scanId: number): ScanEdge[] {
+    return this.db
       .prepare(
         'SELECT e.src_id, e.dst_id, e.rel FROM edge e JOIN node n ON n.id = e.src_id WHERE n.scan_id = ? ORDER BY e.src_id, e.dst_id'
       )
@@ -649,7 +657,6 @@ export class ScanStore {
         const r = row as { src_id: number; dst_id: number; rel: EdgeRel }
         return { srcId: r.src_id, dstId: r.dst_id, rel: r.rel } satisfies ScanEdge
       })
-    return { scan, nodes, edges, usage: this.usageOf(scanId), messages: this.ownerMessages(scanId) }
   }
 }
 
