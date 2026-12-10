@@ -30,7 +30,7 @@ import { useI18n } from '@renderer/i18n'
 import { useCursorList, useQuery } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
 
-const KINDS: AssetKind[] = ['url', 'port', 'tls']
+const KINDS: Record<Target['kind'], AssetKind[]> = { url: ['url', 'tls'], host: ['url', 'port', 'tls'] }
 
 type StatusFilter = HttpStatusClass | 'all'
 
@@ -58,7 +58,7 @@ export function TargetAssets({ target, onSelectFinding }: { target: Target; onSe
           value={kind}
           onValueChange={(next) => next && setKind(next as AssetKind)}
         >
-          {KINDS.map((k) => (
+          {KINDS[target.kind].map((k) => (
             <ToggleGroupItem key={k} value={k} className="gap-1.5 px-3">
               {label[k]}
               <span className="text-muted-foreground tabular-nums">{counts.data?.[k] ?? 0}</span>

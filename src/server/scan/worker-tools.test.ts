@@ -19,14 +19,12 @@ function setup() {
   const target = createTarget(db, { kind: 'url', value: 'http://localhost/', ownerConfirmed: true })
   const scanId = store.ensureScan(target.id).id
   const intentId = store.addNode(scanId, { kind: 'intent', state: 'running', title: 'XSS' })
-  const guard = new Guard({
-    scope: { kind: 'origin', host: 'localhost', origin: 'http://localhost', port: 80 },
-    ratePerMin: 600,
-    allowWriteMethods: false
-  })
+  const scope = { kind: 'origin', host: 'localhost', origin: 'http://localhost', port: 80 } as const
+  const guard = new Guard({ scope, ratePerMin: 600, allowWriteMethods: false })
   const tools = workerTools(
     { store, guard, scanId, intentId, verifies: null, onBudgetExhausted: () => undefined },
-    { summary: null, wrappingUp: false }
+    { summary: null, wrappingUp: false },
+    scope
   )
   const report = tools.find((t) => t.name === 'report_finding') as AgentTool
   const call = (params: Record<string, unknown>) => report.execute('call', params as never)
