@@ -59,6 +59,7 @@ export interface MessageParams {
   'guard.bad_selector': Record<string, never>
   'guard.value_too_long': Record<string, never>
   'tool.browser_unavailable': Record<string, never>
+  'tool.bad_pattern': { max: number }
   'scan.bad_message': { max: number }
   'scan.message_not_running': Record<string, never>
   'scan.message_no_check': Record<string, never>

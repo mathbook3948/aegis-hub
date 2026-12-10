@@ -13,7 +13,7 @@ export interface CurlInput {
 export type Fetch = typeof fetch
 
 const MAX_REDIRECTS = 5
-const MAX_BODY_BYTES = 64 * 1024
+export const MAX_BODY_BYTES = 1024 * 1024
 const DEFAULT_TIMEOUT_MS = 15_000
 const MAX_TIMEOUT_MS = 60_000
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])

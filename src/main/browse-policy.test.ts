@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { BrowseJob } from '@shared/protocol'
-import { actionScript, judgeRequest, toSnapshot } from './browse-policy'
+import { actionScript, judgeRequest, MAX_LINKS, toSnapshot } from './browse-policy'
 
 const job: BrowseJob = {
   scope: { kind: 'origin', host: 'app.example.com', origin: 'https://app.example.com', port: 443 },
@@ -61,13 +61,13 @@ describe('toSnapshot', () => {
     const snapshot = toSnapshot({
       title: 'x'.repeat(10_000),
       text: 42,
-      links: Array.from({ length: 500 }, () => 'https://app.example.com/'),
+      links: Array.from({ length: MAX_LINKS + 100 }, () => 'https://app.example.com/'),
       forms: [{ action: '/login', method: 'post', fields: [{ name: 'user', type: 'text', extra: 'drop' }] }],
       evil: 'ignored'
     })
     expect(snapshot.title).toHaveLength(500)
     expect(snapshot.text).toBe('')
-    expect(snapshot.links).toHaveLength(60)
+    expect(snapshot.links).toHaveLength(MAX_LINKS)
     expect(snapshot.forms).toEqual([{ action: '/login', method: 'post', fields: [{ name: 'user', type: 'text' }] }])
     expect(snapshot).not.toHaveProperty('evil')
   })
