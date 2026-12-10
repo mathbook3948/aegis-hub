@@ -6,7 +6,6 @@ import { isLocale, type Locale } from '@shared/i18n/locale'
 import { message } from '@shared/i18n/messages'
 import type { AegisDb } from './db'
 import { listFindings } from './findings'
-import { fence, inline } from './report'
 import { getTarget } from './targets'
 
 const UI: Record<Locale, Messages> = { en, ko }
@@ -94,7 +93,7 @@ export function csvCell(value: string): string {
 }
 
 function toMarkdown(findings: Finding[], ui: Messages, scope: string | null, now: Date): string {
-  const r = ui.report
+  const r = ui.findingExport
   const lines = [
     `# ${r.exportTitle(inline(scope ?? r.allTargets))}`,
     '',
@@ -126,4 +125,17 @@ function toMarkdown(findings: Finding[], ui: Messages, scope: string | null, now
     )
   }
   return lines.join('\n')
+}
+
+export function inline(text: string): string {
+  return text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[\\`*_[\]<>#|!]/g, (c) => `\\${c}`)
+}
+
+export function fence(text: string): string {
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length))
+  const ticks = '`'.repeat(longest + 1)
+  return `${ticks}\n${text}\n${ticks}`
 }
