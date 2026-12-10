@@ -4,6 +4,8 @@ import App from './App'
 import { I18nProvider } from './i18n'
 import './assets/main.css'
 
+document.documentElement.dataset.platform = window.bridge.platform
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <I18nProvider>
