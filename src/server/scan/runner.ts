@@ -141,8 +141,8 @@ export class ScanRunner {
         this.store.addNode(created.id, {
           kind: 'goal',
           state: 'open',
-          title: englishText(message('scan.goal', { host: target.host })),
-          payload: { label: message('scan.goal', { host: target.host }) }
+          title: englishText(message('scan.goal', { host: target.value })),
+          payload: { label: message('scan.goal', { host: target.value }) }
         })
       if (!finding) this.reopenGoal(created.id)
       if (this.store.nodesOf(created.id, 'intent').length === 0) {

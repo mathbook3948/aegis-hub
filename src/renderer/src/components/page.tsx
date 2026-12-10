@@ -25,18 +25,23 @@ import type { RowMeasure } from './virtual-list'
 export function PageHeader({
   title,
   description,
+  badge,
   actions
 }: {
   title: string
   description?: string
+  badge?: ReactNode
   actions?: ReactNode
 }) {
   return (
     <div className="mb-6 flex items-end justify-between gap-4">
       <div className="min-w-0">
-        <h2 className="truncate text-2xl font-semibold tracking-tight" title={title}>
-          {title}
-        </h2>
+        <div className="flex min-w-0 items-center gap-3">
+          <h2 className="truncate text-2xl font-semibold tracking-tight" title={title}>
+            {title}
+          </h2>
+          {badge && <div className="shrink-0">{badge}</div>}
+        </div>
         {description && <p className="mt-1 truncate text-sm text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}

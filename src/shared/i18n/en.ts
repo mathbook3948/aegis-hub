@@ -142,7 +142,6 @@ export const en = {
     readOnly: 'Read only (GET, HEAD, OPTIONS)',
     ownerConfirmed: 'Owner confirmed',
     runs: 'Runs',
-    noRuns: 'Not started yet.',
     run: 'Run',
     started: 'Started',
     finished: 'Finished',
@@ -156,7 +155,6 @@ export const en = {
     assetsTab: 'Discovered assets',
     settingsTab: 'Settings',
     note: 'Note',
-    noNote: 'No note',
     ports: 'Open ports',
     port: 'Port',
     banner: 'Banner',
@@ -188,8 +186,6 @@ export const en = {
     reset: 'Reset'
   },
   scans: {
-    goal: 'Goal',
-    lastRun: 'Last run',
     checksSummary: (running: number, open: number, done: number) => `${running} running, ${open} waiting, ${done} done`,
     notStarted: 'Not started. Start to build the graph.',
     status: 'Scan status',
