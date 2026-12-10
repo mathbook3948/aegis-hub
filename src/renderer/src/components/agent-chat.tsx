@@ -24,7 +24,7 @@ import {
   type ScanDetail,
   type ScanNode
 } from '@shared/api'
-import { summarize } from '@renderer/components/node-sheet'
+import { FullOutputButton, summarize, ToolCallSheet } from '@renderer/components/node-sheet'
 import { ErrorText, useNodeTitle } from '@renderer/components/page'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import { Button } from '@renderer/components/ui/button'
@@ -54,6 +54,7 @@ export function AgentsView({
   active: boolean
 }) {
   const [selected, setSelected] = useState<Selected>({ kind: 'planner' })
+  const [callId, setCallId] = useState<number | null>(null)
   const title = useNodeTitle()
   const { t } = useI18n()
   const intents = useMemo(
@@ -79,6 +80,16 @@ export function AgentsView({
         node={node}
         live={liveOf(nodeId)}
         active={active}
+        onOpenCall={setCallId}
+      />
+      <ToolCallSheet
+        detail={detail}
+        callId={callId}
+        onSelect={(id) => {
+          setCallId(null)
+          setSelected({ kind: 'worker', nodeId: id })
+        }}
+        onClose={() => setCallId(null)}
       />
     </div>
   )
@@ -207,7 +218,8 @@ function ChatPane({
   name,
   node,
   live,
-  active
+  active,
+  onOpenCall
 }: {
   scanId: number
   nodeId: number | null
@@ -215,6 +227,7 @@ function ChatPane({
   node: ScanNode | undefined
   live: AgentActivity | undefined
   active: boolean
+  onOpenCall: (id: number) => void
 }) {
   const load = useCallback(
     (params: PageParams) => server.call('scan.chat', { ...params, scanId, nodeId }),
@@ -233,13 +246,21 @@ function ChatPane({
           {name}
         </h3>
       </div>
-      <ChatLog list={list} live={working ? live : undefined} />
+      <ChatLog list={list} live={working ? live : undefined} onOpenCall={onOpenCall} />
       <Composer scanId={scanId} nodeId={nodeId} name={name} active={active} onSent={list.reload} onCancel={cancel} />
     </section>
   )
 }
 
-function ChatLog({ list, live }: { list: CursorList<ChatEntry>; live: AgentActivity | undefined }) {
+function ChatLog({
+  list,
+  live,
+  onOpenCall
+}: {
+  list: CursorList<ChatEntry>
+  live: AgentActivity | undefined
+  onOpenCall: (id: number) => void
+}) {
   const { t } = useI18n()
   const items = useMemo(() => list.items.toReversed(), [list.items])
   const viewport = useRef<HTMLDivElement>(null)
@@ -308,7 +329,7 @@ function ChatLog({ list, live }: { list: CursorList<ChatEntry>; live: AgentActiv
           const entry = items[row.index]
           if (entry === undefined) return null
           const measure: RowMeasure = { ref: virtualizer.measureElement, 'data-index': row.index }
-          return <ChatItem key={entryKey(entry)} entry={entry} measure={measure} />
+          return <ChatItem key={entryKey(entry)} entry={entry} measure={measure} onOpenCall={onOpenCall} />
         })}
       </ol>
       {live && <LiveBubble live={live} />}
@@ -316,7 +337,15 @@ function ChatLog({ list, live }: { list: CursorList<ChatEntry>; live: AgentActiv
   )
 }
 
-function ChatItem({ entry, measure }: { entry: ChatEntry; measure: RowMeasure }) {
+function ChatItem({
+  entry,
+  measure,
+  onOpenCall
+}: {
+  entry: ChatEntry
+  measure: RowMeasure
+  onOpenCall: (id: number) => void
+}) {
   const { t, time, locale } = useI18n()
   if (entry.kind === 'owner') {
     return (
@@ -335,7 +364,7 @@ function ChatItem({ entry, measure }: { entry: ChatEntry; measure: RowMeasure })
       </li>
     )
   }
-  if (entry.kind === 'tool') return <ToolResult entry={entry} measure={measure} />
+  if (entry.kind === 'tool') return <ToolResult entry={entry} measure={measure} onOpenCall={onOpenCall} />
   const calls = entry.toolCalls.filter((c) => !ATTEMPT_TOOLS.has(c.name))
   const number = (n: number) => n.toLocaleString(locale)
   return (
@@ -354,7 +383,7 @@ function ChatItem({ entry, measure }: { entry: ChatEntry; measure: RowMeasure })
   )
 }
 
-function Expandable({ head, body }: { head: ReactNode; body: () => ReactNode }) {
+function Expandable({ head, body, footer }: { head: ReactNode; body: () => ReactNode; footer?: ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="min-w-0 text-xs">
@@ -376,6 +405,7 @@ function Expandable({ head, body }: { head: ReactNode; body: () => ReactNode }) 
           {body()}
         </pre>
       )}
+      {open && footer && <div className="mt-1.5 ml-5">{footer}</div>}
     </div>
   )
 }
@@ -395,7 +425,15 @@ function ToolCallRow({ call }: { call: AgentToolCall }) {
   )
 }
 
-function ToolResult({ entry, measure }: { entry: Extract<ChatEntry, { kind: 'tool' }>; measure: RowMeasure }) {
+function ToolResult({
+  entry,
+  measure,
+  onOpenCall
+}: {
+  entry: Extract<ChatEntry, { kind: 'tool' }>
+  measure: RowMeasure
+  onOpenCall: (id: number) => void
+}) {
   const { t } = useI18n()
   const failed = entry.error !== null
   return (
@@ -415,11 +453,12 @@ function ToolResult({ entry, measure }: { entry: Extract<ChatEntry, { kind: 'too
           [
             `${t.scans.request}\n${JSON.stringify(entry.request, null, 2)}`,
             failed ? `${t.scans.error}\n${entry.error}` : '',
-            entry.response !== '' ? `${t.scans.response}\n${entry.response}` : ''
+            entry.preview !== '' ? `${t.scans.output}\n${entry.preview}` : ''
           ]
             .filter(Boolean)
             .join('\n\n')
         }
+        footer={entry.outputCut && <FullOutputButton onClick={() => onOpenCall(entry.id)} />}
       />
     </li>
   )

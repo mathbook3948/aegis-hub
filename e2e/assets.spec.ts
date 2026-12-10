@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { expect, launchApp, pick, test } from './fixture.ts'
+import { expect, launchApp, pick, readServerPid, test } from './fixture.ts'
 
 const BASE = 'https://app.example.com'
 
@@ -48,7 +48,7 @@ test('discovered assets split into kinds, filter web paths and open a path with 
   const profile = mkdtempSync(join(tmpdir(), 'aegis-e2e-'))
   try {
     const first = await launchApp(profile)
-    await expect((await first.firstWindow()).locator('[data-server-state="online"]')).toBeVisible({ timeout: 20_000 })
+    await readServerPid(await first.firstWindow())
     await first.close()
     seed(join(profile, 'aegis.db'))
 

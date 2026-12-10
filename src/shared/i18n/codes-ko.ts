@@ -63,6 +63,7 @@ export const codesKo: MessageCatalog = {
   'guard.bad_selector': () => '선택자가 비었거나 너무 깁니다.',
   'guard.value_too_long': () => '값이 너무 깁니다.',
   'tool.browser_unavailable': () => '브라우저를 쓸 수 없습니다.',
+  'tool.bad_pattern': ({ max }) => `검색 패턴은 ${max}자 이하의 올바른 정규식이어야 합니다.`,
   'scan.bad_message': ({ max }) => `메시지는 1자에서 ${max}자 사이여야 합니다.`,
   'scan.message_not_running': () => '메시지는 스캔이 도는 동안에만 보낼 수 있습니다.',
   'scan.message_no_check': () => '이 스캔의 점검이 아닙니다.',

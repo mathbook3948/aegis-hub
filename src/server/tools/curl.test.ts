@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { Guard, GuardError, type Clock } from '../guard/guard'
-import { curl } from './curl'
+import { curl, MAX_BODY_BYTES } from './curl'
 
 const instant: Clock = { now: () => 0, sleep: async () => undefined }
 let server: Server
@@ -15,7 +15,7 @@ beforeAll(async () => {
     if (req.url === '/port') return res.writeHead(302, { location: 'http://127.0.0.1:1/' }).end()
     if (req.url === '/away') return res.writeHead(302, { location: 'http://elsewhere.test/' }).end()
     if (req.url === '/post') return res.writeHead(303, { location: '/final' }).end()
-    if (req.url === '/big') return res.end('x'.repeat(70 * 1024))
+    if (req.url === '/big') return res.end('x'.repeat(MAX_BODY_BYTES + 1024))
     res.setHeader('x-method', req.method ?? '')
     res.end(`hello ${req.url}`)
   })
@@ -77,7 +77,7 @@ describe('curl', () => {
 
   test('truncates a large body', async () => {
     const result = await curl({ url: `${origin}/big` }, guard())
-    expect(result.body.length).toBe(64 * 1024)
+    expect(result.body.length).toBe(MAX_BODY_BYTES)
     expect(result.truncated).toBe(true)
   })
 

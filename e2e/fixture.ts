@@ -63,6 +63,6 @@ export async function invoke(page: Page, method: string, params?: unknown): Prom
 
 export async function readServerPid(page: Page): Promise<number> {
   const reply = await invoke(page, 'system.info')
-  if (!reply.ok) throw new Error('system.info failed')
+  if (!reply.ok) throw new Error(`system.info failed: ${JSON.stringify(reply.error)}`)
   return (reply.result as { pid: number }).pid
 }

@@ -495,7 +495,7 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
         run.store.lastAttempts(run.scanId, node.id, params.limit ?? TRACE_LIMIT).map((a) => ({
           tool: a.tool,
           request: a.request,
-          ...(a.error === null ? { response: a.responseExcerpt.slice(0, 500) } : { error: a.error })
+          ...(a.error === null ? { response: a.preview.slice(0, 500) } : { error: a.error })
         }))
       )
     }
