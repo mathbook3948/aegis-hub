@@ -71,7 +71,7 @@ const ACTIVITY = `WITH activity AS (
       COALESCE((SELECT MAX(a.created_at) FROM attempt a WHERE a.scan_id = s.id), ''),
       COALESCE((SELECT MAX(n.created_at) FROM node n WHERE n.scan_id = s.id), '')) AS last_at
   FROM target t JOIN scan s ON s.target_id = t.id
-  WHERE t.kind IN ('url', 'host') AND t.owner_confirmed_at IS NOT NULL AND s.started_at IS NOT NULL
+  WHERE t.kind IN ('url', 'host') AND s.started_at IS NOT NULL
 )`
 
 export function pageTargetActivity(db: AegisDb, params: PageParams): Page<TargetActivityRow> {

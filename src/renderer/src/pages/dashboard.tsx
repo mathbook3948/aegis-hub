@@ -92,7 +92,6 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
               colSpan={5}
               empty={t.dashboard.noScans}
               getKey={(row) => row.target.id}
-              fixed
               head={
                 <TableRow>
                   <TableHead className="pl-4">{t.targets.target}</TableHead>
@@ -142,7 +141,6 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
               colSpan={3}
               empty={t.dashboard.noFindings}
               getKey={(f) => f.id}
-              fixed
               head={
                 <TableRow>
                   <TableHead className="w-24 pl-4">{t.findings.severity}</TableHead>
