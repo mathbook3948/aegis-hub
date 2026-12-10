@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { CheckCircle2, Loader2, Plus, RefreshCw, Trash2, XCircle } from 'lucide-react'
+import { CheckCircle2, Loader2, Plus, RefreshCw, Trash2, Wifi, XCircle } from 'lucide-react'
 import {
   CUSTOM_PROVIDER,
   LLM_ROLES,
@@ -20,6 +20,7 @@ import {
   LinkRow,
   PageHeader,
   Panel,
+  IconAction,
   RowActions,
   SelectField,
   ToneBadge
@@ -145,25 +146,21 @@ export function ModelSettings() {
                       </TableCell>
                       <TableCell className="pr-4">
                         <RowActions>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            aria-label={t.model.testLabel(c.name)}
+                          <IconAction
+                            icon={Wifi}
+                            tip={t.model.test}
+                            label={t.model.testLabel(c.name)}
                             disabled={tests[c.id]?.kind === 'running'}
                             onClick={() => void runTest(c)}
-                          >
-                            {t.model.test}
-                          </Button>
-                          <Button
+                          />
+                          <IconAction
+                            icon={Trash2}
                             variant="ghost"
-                            size="icon"
-                            className="text-destructive"
-                            aria-label={t.model.removeLabel(c.name)}
-                            title={t.model.remove}
+                            destructive
+                            tip={t.model.remove}
+                            label={t.model.removeLabel(c.name)}
                             onClick={() => void remove(c)}
-                          >
-                            <Trash2 />
-                          </Button>
+                          />
                         </RowActions>
                       </TableCell>
                     </LinkRow>
@@ -639,16 +636,16 @@ function ConnectionForm({
       <div className="flex flex-col gap-3 border-t bg-muted/30 px-6 py-4">
         <ErrorText error={error ?? catalog.error} />
         {test && <TestDetail state={test} />}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-end gap-2">
+          <Button variant="ghost" onClick={onCancel}>
+            {t.model.cancel}
+          </Button>
           <Button
             variant="outline"
             disabled={incomplete || test?.kind === 'running' || draft() === null}
             onClick={() => void check()}
           >
             {t.model.check}
-          </Button>
-          <Button variant="ghost" className="ml-auto" onClick={onCancel}>
-            {t.model.cancel}
           </Button>
           <Button disabled={busy || incomplete || draft() === null} onClick={() => void save()}>
             {t.model.save}

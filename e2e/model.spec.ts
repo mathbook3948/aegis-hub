@@ -81,7 +81,7 @@ async function openNew(page: Page, provider: string) {
 const sheet = (page: Page) => page.getByRole('dialog')
 
 test('a first connection uses the recommended model and takes both roles', async ({ page }) => {
-  await expect(page.getByText('No connections yet. Add one to start scanning.')).toBeVisible()
+  await expect(page.getByText('No connections yet.')).toBeVisible()
   await openNew(page, 'OpenAI')
   await expect(sheet(page).getByRole('combobox', { name: 'Model' })).toHaveText('Recommended model')
   await expect(

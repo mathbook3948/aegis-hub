@@ -257,8 +257,23 @@ describe('ScanRunner', () => {
     })
     const scan = await r.start(target)
     while (seen.length === 0) await new Promise((resolve) => setTimeout(resolve, 5))
+    const recon = r.store.nodesOf(scan.id, 'intent')[0]
+    expect(r.agents(scan.id)).toMatchObject([
+      { key: 'planner', agent: 'planner', phase: 'idle' },
+      {
+        key: `worker:${recon?.id}`,
+        agent: 'worker',
+        nodeId: recon?.id,
+        title: recon?.title,
+        phase: 'tool',
+        tool: 'curl',
+        detail: 'https://app.example.com/a',
+        turns: 0
+      }
+    ])
     r.cancel(scan.id)
     await r.idle()
+    expect(r.agents(scan.id)).toEqual([])
     expect(seen).toEqual(['https://app.example.com/a'])
     expect(r.store.getScan(scan.id).status).toBe('cancelled')
   })

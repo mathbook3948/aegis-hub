@@ -1,4 +1,5 @@
 import {
+  type AgentActivity,
   MAX_HINT_LENGTH,
   MAX_HINTS_PER_SCAN,
   type Scan,
@@ -16,6 +17,7 @@ import type { Fetch } from '../tools/curl'
 import type { PortProbe } from '../tools/nmap'
 import type { TlsProbe } from '../tools/sslscan'
 import type { Browse } from '../browser'
+import { ActivityBoard } from './activity'
 import { runPlanner, snapshot } from './planner'
 import { ScanStore } from './store'
 import { runWorker, type WorkerResult } from './worker'
@@ -48,6 +50,7 @@ const DEFAULT_TIME_LIMIT_MS = 60 * 60 * 1000
 
 export class ScanRunner {
   readonly store: ScanStore
+  readonly activity = new ActivityBoard()
   private readonly running = new Map<number, AbortController>()
   private readonly intentRuns = new Map<number, Map<number, AbortController>>()
   private readonly closing = new Set<number>()
@@ -174,6 +177,32 @@ export class ScanRunner {
     return hint
   }
 
+  agents(scanId: number): AgentActivity[] {
+    const live = this.activity.list(scanId)
+    const running = this.running.has(scanId) && !this.closing.has(scanId)
+    const planner = live.filter((a) => a.agent === 'planner')
+    const idle: AgentActivity[] =
+      running && !this.plannerless.has(scanId) && planner.length === 0
+        ? [
+            {
+              key: 'planner',
+              agent: 'planner',
+              nodeId: null,
+              title: '',
+              phase: 'idle',
+              tool: null,
+              detail: null,
+              text: '',
+              turns: 0,
+              startedAt: null,
+              phaseAt: null
+            }
+          ]
+        : []
+    const workers = live.filter((a) => a.agent === 'worker').toSorted((a, b) => (a.nodeId ?? 0) - (b.nodeId ?? 0))
+    return [...idle, ...planner, ...workers]
+  }
+
   rerunIntent(scanId: number, nodeId: number): boolean {
     const intent = this.store.intentOf(scanId, nodeId)
     const controller = this.running.get(scanId)
@@ -269,6 +298,7 @@ export class ScanRunner {
           const before = plannedAt
           plannedAt = tally.settled
           const round: Promise<void> = (async () => {
+            this.activity.waiting(scanId, 'planner')
             await pause(delayMs, controller.signal)
             if (this.store.isPaused(scanId) || controller.signal.aborted) {
               plannerRounds -= 1
@@ -276,7 +306,9 @@ export class ScanRunner {
               return
             }
             plannedAt = tally.settled
+            const key = this.activity.start(scanId, 'planner', null, '')
             const result = await runPlanner({
+              observe: this.activity.observe(scanId, key),
               llm: llm.planner,
               host: target.host,
               store: this.store,
@@ -300,6 +332,7 @@ export class ScanRunner {
                 this.store.markHintsRead(this.store.unreadHints(scanId).map((h) => h.id))
             })
             .finally(() => {
+              this.activity.end(scanId, 'planner')
               planning = null
             })
           planning = round
@@ -344,6 +377,7 @@ export class ScanRunner {
       this.intentRuns.delete(scanId)
       this.closing.delete(scanId)
       this.plannerless.delete(scanId)
+      this.activity.clear(scanId)
       this.wakers.delete(scanId)
     }
   }
@@ -365,8 +399,10 @@ export class ScanRunner {
       this.intentRuns.set(scanId, runs)
     }
     runs.set(intent.id, own)
+    const key = this.activity.start(scanId, 'worker', intent.id, intent.title)
     try {
       result = await runWorker({
+        observe: this.activity.observe(scanId, key),
         llm: llm.worker,
         host: target.host,
         intent,
@@ -388,6 +424,7 @@ export class ScanRunner {
       result = { kind: 'stopped', reason: toAppMessage(error) }
     } finally {
       runs.delete(intent.id)
+      this.activity.end(scanId, key)
     }
     if (result.kind === 'finished') {
       tally.finished += 1

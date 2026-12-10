@@ -8,6 +8,7 @@ import {
   LinkRow,
   PageHeader,
   Panel,
+  IconAction,
   RowActions,
   Duration,
   elapsedSeconds,
@@ -26,6 +27,7 @@ import {
 } from '@renderer/components/page'
 import { NodeSheet } from '@renderer/components/node-sheet'
 import { HintButton, HintList } from '@renderer/components/scan-hints'
+import { AgentsTable, useAgents } from '@renderer/components/agent-activity'
 import { ChecksTable, ReportView, ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import { NodeBadge, ScanGraph } from '@renderer/components/scan-graph'
@@ -204,10 +206,12 @@ function ScanList({ navigate }: { navigate: Navigate }) {
                   </TableCell>
                   <RowActions>
                     {isActive(scan.status) && (
-                      <Button variant="outline" size="sm" onClick={() => cancel(scan.id)}>
-                        <Square />
-                        {t.scans.cancel}
-                      </Button>
+                      <IconAction
+                        icon={Square}
+                        tip={t.scans.cancel}
+                        label={t.scans.cancel}
+                        onClick={() => cancel(scan.id)}
+                      />
                     )}
                   </RowActions>
                 </LinkRow>
@@ -245,6 +249,8 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
   const scan = detail.data?.scan
   const active = scan !== undefined && isActive(scan.status)
   usePolling(detail.reload, active, POLL_MS)
+  const agents = useAgents(scanId, active)
+  const busyAgents = agents.filter((a) => a.phase !== 'idle').length
   const count = (kind: ScanNode['kind']) => detail.data?.nodes.filter((n) => n.kind === kind).length ?? 0
 
   return (
@@ -338,6 +344,14 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
             <TabsList>
               <TabsTrigger value="overview">{t.scans.tabOverview}</TabsTrigger>
               <TabsTrigger value="graph">{t.scans.graph}</TabsTrigger>
+              <TabsTrigger value="agents">
+                {t.scans.tabAgents}
+                {busyAgents > 0 && (
+                  <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 text-primary-foreground tabular-nums">
+                    {busyAgents}
+                  </span>
+                )}
+              </TabsTrigger>
               <TabsTrigger value="timeline">{t.scans.tabTimeline}</TabsTrigger>
               <TabsTrigger value="calls">{t.scans.attempts}</TabsTrigger>
               <TabsTrigger value="findings">{t.scans.tabFindings}</TabsTrigger>
@@ -379,6 +393,11 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
                 )}
               </Panel>
             </TabsContent>
+            <TabsContent value="agents" className="mt-2">
+              <Panel title={t.scans.tabAgents}>
+                <AgentsTable agents={agents} detail={detail.data} onSelect={setSelected} />
+              </Panel>
+            </TabsContent>
             <TabsContent value="timeline" className="mt-2">
               <Panel title={t.scans.tabTimeline}>
                 <Timeline detail={detail.data} active={active} onSelect={setSelected} />
@@ -413,7 +432,7 @@ function ScanView({ scanId, navigate }: { scanId: number; navigate: Navigate }) 
   )
 }
 
-type ScanTab = 'overview' | 'graph' | 'timeline' | 'calls' | 'findings' | 'report'
+type ScanTab = 'overview' | 'graph' | 'agents' | 'timeline' | 'calls' | 'findings' | 'report'
 
 function NodeTable({ detail, onSelect }: { detail: ScanDetail; onSelect: (id: number) => void }) {
   const { t } = useI18n()

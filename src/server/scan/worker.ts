@@ -1,4 +1,4 @@
-import { Agent } from '@mariozechner/pi-agent-core'
+import { Agent, type AgentEvent } from '@mariozechner/pi-agent-core'
 import type { ScanNode } from '@shared/api'
 import type { ResolvedLlm } from '../llm'
 import { llmChain } from '../llm-chain'
@@ -16,6 +16,7 @@ export interface WorkerRun {
   context: WorkerContext
   maxTurns: number
   signal: AbortSignal
+  observe?: (event: AgentEvent) => void
 }
 
 export type WorkerResult = IntentOutcome
@@ -50,6 +51,7 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
   agent.subscribe(
     recordTranscript(run.context.store, run.context.scanId, run.context.intentId, 'worker', chain.connection)
   )
+  if (run.observe) agent.subscribe(run.observe)
   let turns = 0
   let stopReason: AppMessage | null = null
   agent.subscribe((event) => {

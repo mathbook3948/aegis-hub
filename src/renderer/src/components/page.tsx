@@ -15,6 +15,8 @@ import { isAppMessage } from '@shared/i18n/messages'
 import { useI18n } from '@renderer/i18n'
 import { cn } from '@renderer/lib/utils'
 import { Badge } from './ui/badge'
+import { Button } from './ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 import { Progress } from './ui/progress'
 import { TableCell, TableHead, TableRow } from './ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
@@ -122,6 +124,42 @@ export function RowActions({ children }: { children: ReactNode }) {
     <TableCell className="pr-4" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <div className="flex justify-end gap-1">{children}</div>
     </TableCell>
+  )
+}
+
+export function IconAction({
+  icon: Icon,
+  tip,
+  label,
+  onClick,
+  variant = 'outline',
+  destructive = false,
+  disabled = false
+}: {
+  icon: LucideIcon
+  tip: string
+  label: string
+  onClick: () => void
+  variant?: 'default' | 'outline' | 'ghost'
+  destructive?: boolean
+  disabled?: boolean
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant={variant}
+          size="icon-sm"
+          className={cn(destructive && 'text-destructive hover:text-destructive')}
+          aria-label={label}
+          disabled={disabled}
+          onClick={onClick}
+        >
+          <Icon />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{tip}</TooltipContent>
+    </Tooltip>
   )
 }
 

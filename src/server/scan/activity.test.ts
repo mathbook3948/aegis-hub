@@ -1,0 +1,35 @@
+import { describe, expect, test } from 'vitest'
+import { ActivityBoard, argsSummary } from './activity'
+
+describe('ActivityBoard', () => {
+  test('follows an agent from thinking to a tool call and back', () => {
+    let tick = 0
+    const board = new ActivityBoard(() => new Date(Date.UTC(2026, 0, 1, 0, 0, tick++)))
+    const key = board.start(1, 'worker', 7, 'Recon')
+    const observe = board.observe(1, key)
+    observe({
+      type: 'message_update',
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'thinking', thinking: 'Look at the root page first.' },
+          { type: 'text', text: 'Fetching /' }
+        ]
+      }
+    } as never)
+    expect(board.list(1)[0]).toMatchObject({ phase: 'thinking', text: 'Look at the root page first.\nFetching /' })
+    observe({ type: 'tool_execution_start', toolCallId: 'a', toolName: 'nmap', args: { ports: [22, 443] } })
+    expect(board.list(1)[0]).toMatchObject({ phase: 'tool', tool: 'nmap', detail: '{"ports":[22,443]}' })
+    observe({ type: 'tool_execution_end', toolCallId: 'a', toolName: 'nmap', result: {}, isError: false })
+    observe({ type: 'turn_end', message: {}, toolResults: [] } as never)
+    expect(board.list(1)[0]).toMatchObject({ phase: 'thinking', tool: null, detail: null, turns: 1 })
+    board.end(1, key)
+    expect(board.list(1)).toEqual([])
+  })
+
+  test('summarizes tool arguments by their url first', () => {
+    expect(argsSummary({ url: 'https://a.example/x', method: 'GET' })).toBe('https://a.example/x')
+    expect(argsSummary('plain')).toBeNull()
+    expect(argsSummary({ body: 'x'.repeat(400) })?.length).toBe(160)
+  })
+})

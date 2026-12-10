@@ -152,7 +152,7 @@ function NodeCard({ data, selected, positionAbsoluteX, positionAbsoluteY, width,
         onFocus={reveal}
         aria-label={t.scans.nodeLabel(t.nodeKind[node.kind], title)}
         className={cn(
-          'flex w-60 cursor-pointer flex-col gap-2 rounded-lg border bg-card p-3 text-left text-card-foreground shadow-sm transition-shadow hover:shadow-md',
+          'flex h-32 w-60 cursor-pointer flex-col gap-2 overflow-hidden rounded-lg border bg-card p-3 text-left text-card-foreground shadow-sm transition-shadow hover:shadow-md',
           'focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-2',
           node.state === 'running' && 'ring-info/60 ring-2',
           selected && 'ring-2 ring-primary'
@@ -164,8 +164,10 @@ function NodeCard({ data, selected, positionAbsoluteX, positionAbsoluteY, width,
           {t.nodeKind[node.kind]}
           <span className="ml-auto tabular-nums">{t.scans.nodeId(node.id)}</span>
         </span>
-        <span className="line-clamp-3 font-medium text-sm leading-snug">{title}</span>
-        <span>
+        <span className="line-clamp-2 font-medium text-sm leading-snug" title={title}>
+          {title}
+        </span>
+        <span className="mt-auto">
           <NodeBadge node={node} />
         </span>
       </button>

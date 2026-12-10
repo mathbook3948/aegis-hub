@@ -11,6 +11,7 @@ import {
   LinkRow,
   PageHeader,
   Panel,
+  IconAction,
   RowActions,
   SelectField,
   SEVERITIES,
@@ -210,16 +211,13 @@ function FindingList({ navigate }: { navigate: Navigate }) {
                     {time(f.createdAt)}
                   </TableCell>
                   <RowActions>
-                    <Button
-                      variant="outline"
-                      size="sm"
+                    <IconAction
+                      icon={RotateCcw}
+                      tip={t.findings.retest}
+                      label={t.findings.retestLabel(f.title)}
                       disabled={busy === f.id || f.retest?.outcome === 'running'}
-                      aria-label={t.findings.retestLabel(f.title)}
                       onClick={() => void retest(f.id)}
-                    >
-                      <RotateCcw />
-                      {t.findings.retest}
-                    </Button>
+                    />
                   </RowActions>
                 </LinkRow>
               ))

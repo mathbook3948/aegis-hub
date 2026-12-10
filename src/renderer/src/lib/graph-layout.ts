@@ -8,8 +8,8 @@ export interface Point {
   y: number
 }
 
-export const COLUMN_WIDTH = 320
-export const ROW_HEIGHT = 130
+export const COLUMN_WIDTH = 340
+export const ROW_HEIGHT = 168
 
 export function layoutGraph(ids: number[], edges: LayoutEdge[]): Map<number, Point> {
   const known = new Set(ids)
