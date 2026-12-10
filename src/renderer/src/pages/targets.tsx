@@ -32,8 +32,8 @@ import {
   ToneBadge
 } from '@renderer/components/page'
 import { ScanGraph } from '@renderer/components/scan-graph'
-import { ReportView, ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
-import { downloadReport, GoalPanel, NodeTable, WorkStats } from '@renderer/components/target-work'
+import { ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
+import { GoalPanel, NodeTable, WorkStats } from '@renderer/components/target-work'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
@@ -55,6 +55,7 @@ import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
 import { type RowMeasure, VirtualTable } from '@renderer/components/virtual-list'
 import { useI18n } from '@renderer/i18n'
 import { isNotFound } from '@renderer/lib/data'
+import { downloadFindings, EXPORT_OPTIONS } from '@renderer/lib/export'
 import { useCursorList, usePolling, useQuery } from '@renderer/lib/hooks'
 import type { Navigate } from '@renderer/lib/route'
 import { server } from '@renderer/lib/server'
@@ -318,7 +319,7 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               <TabsTrigger value="agents">
                 {t.scans.tabAgents}
                 {busyAgents > 0 && (
-                  <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 text-primary-foreground tabular-nums">
+                  <span className="rounded bg-primary px-1.5 text-[10px] leading-4 text-primary-foreground tabular-nums">
                     {busyAgents}
                   </span>
                 )}
@@ -327,7 +328,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               <TabsTrigger value="graph">{t.scans.graph}</TabsTrigger>
               <TabsTrigger value="findings">{t.scans.tabFindings}</TabsTrigger>
               <TabsTrigger value="assets">{t.targets.assetsTab}</TabsTrigger>
-              <TabsTrigger value="report">{t.scans.tabReport}</TabsTrigger>
               <TabsTrigger value="timeline">{t.scans.tabTimeline}</TabsTrigger>
               <TabsTrigger value="calls">{t.scans.attempts}</TabsTrigger>
               <TabsTrigger value="settings">{t.targets.settingsTab}</TabsTrigger>
@@ -375,19 +375,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                     <Field label={t.targets.writeMethods}>
                       {target.allowWriteMethods ? t.targets.writeAllowed : t.targets.readOnly}
                     </Field>
-                    <Field label={t.targets.excludedPaths}>
-                      {target.excludedPaths.length === 0 ? (
-                        <span className="text-muted-foreground">{t.targets.noExcluded}</span>
-                      ) : (
-                        <span className="flex flex-wrap gap-1">
-                          {target.excludedPaths.map((path) => (
-                            <Badge key={path} variant="outline" className="font-mono">
-                              {path}
-                            </Badge>
-                          ))}
-                        </span>
-                      )}
-                    </Field>
                     <Field label={t.targets.note}>
                       {target.note ? (
                         <span className="whitespace-pre-wrap">{target.note}</span>
@@ -421,24 +408,27 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               </Panel>
             </TabsContent>
             <TabsContent value="findings" className="mt-2 flex min-h-0 flex-col">
-              <Panel fill title={t.scans.tabFindings}>
-                {work ? <ScanFindings targetId={work.scan.targetId} onSelect={setSelected} /> : notStarted}
-              </Panel>
-            </TabsContent>
-            <TabsContent value="report" className="mt-2 flex min-h-0 flex-col">
               <Panel
                 fill
-                title={t.scans.tabReport}
+                title={t.scans.tabFindings}
                 actions={
-                  scanId !== null && (
-                    <Button variant="outline" size="sm" onClick={() => downloadReport(scanId, locale).catch(setError)}>
-                      <Download />
-                      {t.scans.report}
-                    </Button>
-                  )
+                  <div className="flex gap-2">
+                    {EXPORT_OPTIONS.map(({ format, label }) => (
+                      <Button
+                        key={format}
+                        variant="outline"
+                        size="sm"
+                        onClick={() => downloadFindings(format, target.id, locale).catch(setError)}
+                        aria-label={t.findings.exportAs(label)}
+                      >
+                        <Download />
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
                 }
               >
-                {scanId !== null ? <ReportView scanId={scanId} locale={locale} /> : notStarted}
+                {work ? <ScanFindings targetId={work.scan.targetId} onSelect={setSelected} /> : notStarted}
               </Panel>
             </TabsContent>
             <TabsContent value="assets" className="mt-2 flex min-h-0 flex-col">
@@ -464,7 +454,7 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
   )
 }
 
-type TargetTab = 'graph' | 'overview' | 'agents' | 'timeline' | 'calls' | 'findings' | 'report' | 'assets' | 'settings'
+type TargetTab = 'graph' | 'overview' | 'agents' | 'timeline' | 'calls' | 'findings' | 'assets' | 'settings'
 
 const POLL_MS = 2000
 
@@ -619,14 +609,12 @@ function TlsSubject({ detail }: { detail: TlsAsset }) {
 interface SettingsDraft {
   ratePerMin: string
   allowWriteMethods: boolean
-  excludedPaths: string
   note: string
 }
 
 const toDraft = (target: Target): SettingsDraft => ({
   ratePerMin: String(target.ratePerMin),
   allowWriteMethods: target.allowWriteMethods,
-  excludedPaths: target.excludedPaths.join('\n'),
   note: target.note
 })
 
@@ -650,7 +638,6 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
         id: target.id,
         ratePerMin: Number(draft.ratePerMin),
         allowWriteMethods: draft.allowWriteMethods,
-        excludedPaths: draft.excludedPaths.split('\n'),
         note: draft.note
       })
       setDraft(toDraft(updated))
@@ -690,7 +677,7 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
         </FormRow>
       </FormSection>
       <FormSection
-        title={t.targets.scopeSection}
+        title={t.targets.otherSection}
         footer={
           <>
             <Button type="submit" disabled={!dirty || saving}>
@@ -704,18 +691,14 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
           </>
         }
       >
-        <FormRow id="target-excluded" label={t.targets.excludedPaths} hint={t.targets.excludedHint}>
-          <Textarea
-            id="target-excluded"
-            rows={5}
-            className="font-mono text-xs"
-            placeholder={'/logout\n/admin/delete'}
-            value={draft.excludedPaths}
-            onChange={(e) => set('excludedPaths', e.target.value)}
-          />
-        </FormRow>
         <FormRow id="target-note" label={t.targets.note} hint={t.targets.noteHint}>
-          <Textarea id="target-note" rows={4} value={draft.note} onChange={(e) => set('note', e.target.value)} />
+          <Textarea
+            id="target-note"
+            rows={4}
+            className="max-h-40 resize-none"
+            value={draft.note}
+            onChange={(e) => set('note', e.target.value)}
+          />
         </FormRow>
       </FormSection>
     </form>

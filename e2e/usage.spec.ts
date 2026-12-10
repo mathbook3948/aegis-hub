@@ -2,11 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { _electron, expect, test } from '@playwright/test'
-import { pick } from './fixture.ts'
-
-const launch = (profile: string) =>
-  _electron.launch({ args: ['.', '--lang=en-US', `--user-data-dir=${profile}`, '--hidden-window'] })
+import { expect, launchApp, pick, test } from './fixture.ts'
 
 function seed(file: string) {
   const db = new DatabaseSync(file)
@@ -24,12 +20,12 @@ test('the dashboard charts token usage per day and model', async () => {
   test.setTimeout(60_000)
   const profile = mkdtempSync(join(tmpdir(), 'aegis-e2e-'))
   try {
-    const first = await launch(profile)
+    const first = await launchApp(profile)
     await expect((await first.firstWindow()).locator('[data-server-state="online"]')).toBeVisible({ timeout: 20_000 })
     await first.close()
     seed(join(profile, 'aegis.db'))
 
-    const app = await launch(profile)
+    const app = await launchApp(profile)
     try {
       const page = await app.firstWindow()
       await page.locator('[data-sidebar="menu-button"]', { hasText: 'Dashboard' }).click()

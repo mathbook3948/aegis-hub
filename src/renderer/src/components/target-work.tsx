@@ -15,9 +15,8 @@ import { NodeBadge } from '@renderer/components/scan-graph'
 import { Badge } from '@renderer/components/ui/badge'
 import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
 import { VirtualTable } from '@renderer/components/virtual-list'
-import { type Locale, useI18n } from '@renderer/i18n'
+import { useI18n } from '@renderer/i18n'
 import { staticList } from '@renderer/lib/hooks'
-import { server } from '@renderer/lib/server'
 
 export function WorkStats({ summary, detail }: { summary: ScanSummary | null; detail: ScanDetail | null }) {
   const { t, locale, say } = useI18n()
@@ -147,14 +146,4 @@ function flatten(detail: ScanDetail): { node: ScanNode; depth: number }[] {
   }
   for (const n of detail.nodes) if (!hasParent.has(n.id)) visit(n, 0)
   return out
-}
-
-export async function downloadReport(scanId: number, locale: Locale): Promise<void> {
-  const report = await server.call('scan.report', { scanId, locale })
-  const url = URL.createObjectURL(new Blob([report.markdown], { type: 'text/markdown' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = report.fileName
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

@@ -2,10 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { _electron, expect, test } from '@playwright/test'
-
-const launch = (profile: string) =>
-  _electron.launch({ args: ['.', '--lang=en-US', `--user-data-dir=${profile}`, '--hidden-window'] })
+import { expect, launchApp, test } from './fixture.ts'
 
 function seed(file: string) {
   const db = new DatabaseSync(file)
@@ -59,12 +56,12 @@ test('a target shows its graph and a node opens its details and tool calls', asy
   test.setTimeout(60_000)
   const profile = mkdtempSync(join(tmpdir(), 'aegis-e2e-'))
   try {
-    const first = await launch(profile)
+    const first = await launchApp(profile)
     await expect((await first.firstWindow()).locator('[data-server-state="online"]')).toBeVisible({ timeout: 20_000 })
     await first.close()
     seed(join(profile, 'aegis.db'))
 
-    const app = await launch(profile)
+    const app = await launchApp(profile)
     try {
       const page = await app.firstWindow()
       await page.locator('[data-sidebar="menu-button"]', { hasText: 'Targets' }).click()
@@ -116,8 +113,8 @@ test('a target shows its graph and a node opens its details and tool calls', asy
       await page.keyboard.press('Escape')
       await page.getByRole('tab', { name: 'Findings' }).click()
       await expect(page.getByText('No findings yet.').first()).toBeVisible()
-      await page.getByRole('tab', { name: 'Report' }).click()
-      await expect(page.getByRole('heading', { name: 'Aegis Hub report: app.example.com' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible()
+      await expect(page.getByRole('tab', { name: 'Report' })).toHaveCount(0)
     } finally {
       await app.close()
     }

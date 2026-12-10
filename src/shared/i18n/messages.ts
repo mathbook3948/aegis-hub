@@ -19,6 +19,7 @@ export interface MessageParams {
   'scan.intent_cancelled': Record<string, never>
   'scan.budget_used': Record<string, never>
   'scan.interrupted': Record<string, never>
+  'scan.restart_loop': { times: number }
   'scan.nothing_finished': { reason: AppMessage }
   'scan.planner_failed': Record<string, never>
   'page.bad_cursor': Record<string, never>
@@ -33,7 +34,6 @@ export interface MessageParams {
   'target.bad_path': { path: string }
   'target.too_many_paths': { max: number }
   'target.note_too_long': { max: number }
-  'guard.path_excluded': { path: string }
   'finding.not_found': { id: number }
   'finding.bad_status': Record<string, never>
   'finding.bad_severity': Record<string, never>

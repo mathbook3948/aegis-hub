@@ -181,12 +181,7 @@ function AgentButton({
       <span className="min-w-0 flex-1 truncate" title={label}>
         {label}
       </span>
-      {live && (
-        <span className="flex shrink-0 items-center gap-1 rounded bg-info/10 px-1.5 py-0.5 text-[10px] text-info">
-          <span className="size-1.5 rounded-full bg-current" />
-          {t.scans.live}
-        </span>
-      )}
+      {live && <span className="shrink-0 rounded bg-info/10 px-1.5 py-0.5 text-[10px] text-info">{t.scans.live}</span>}
     </button>
   )
 }

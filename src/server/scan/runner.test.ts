@@ -880,19 +880,159 @@ describe('ScanRunner', () => {
     expect(r.store.summaryOf(target.id)?.stats).toMatchObject({ attempts: 1 })
   })
 
-  test('fails scans left running by a previous process', () => {
+  test('resumes scans left running by a previous process from where the worker stopped', async () => {
+    const target = fastTarget()
+    const store = runner().store
+    const id = store.ensureScan(target.id).id
+    store.markRunning(id, 'ko', false)
+    const goal = store.addNode(id, { kind: 'goal', state: 'open', title: 'goal' })
+    const stuck = store.addNode(id, { kind: 'intent', state: 'running', title: 'cut off', detail: 'check headers' })
+    store.link(goal, 'spawns', stuck)
+    store.addAttempt({
+      scanId: id,
+      nodeId: stuck,
+      tool: 'curl',
+      request: { method: 'GET', url: 'https://app.example.com/login' },
+      responseExcerpt: 'HTTP 200 login form',
+      error: null,
+      durationMs: 5
+    })
+    const fact = store.addNode(id, { kind: 'fact', state: 'confirmed', title: 'login page at /login' })
+    store.link(stuck, 'yields', fact)
+    const prompts: string[] = []
+    faux.setResponses(
+      Array.from({ length: 10 }, () => (context: Context) => {
+        if (context.systemPrompt?.startsWith('You plan')) throw new Error('planner should not run')
+        prompts.push(`${context.systemPrompt}\n${userText(context)}`)
+        return finishMessage()
+      })
+    )
+    const r = runner()
+    r.resumeInterrupted()
+    await r.idle()
+    expect(store.getScan(id)).toMatchObject({ status: 'done', error: null })
+    expect(store.runsOf(id).items).toMatchObject([{ status: 'done' }])
+    expect(store.intentOf(id, stuck)).toMatchObject({ state: 'done', payload: { outcome: { kind: 'finished' } } })
+    expect(store.intentOf(id, stuck)?.payload).not.toHaveProperty('resume')
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]).toContain('Korean')
+    expect(prompts[0]).toContain('## Earlier progress on this check')
+    expect(prompts[0]).toContain('https://app.example.com/login')
+    expect(prompts[0]).toContain('HTTP 200 login form')
+    expect(prompts[0]).toContain('- login page at /login')
+  })
+
+  test('keeps a paused scan paused after a restart until the owner resumes it', async () => {
+    const target = fastTarget()
+    const store = runner().store
+    const id = store.ensureScan(target.id).id
+    store.markRunning(id, 'en', false)
+    store.addNode(id, { kind: 'goal', state: 'open', title: 'goal' })
+    const stuck = store.addNode(id, { kind: 'intent', state: 'running', title: 'cut off' })
+    store.setPaused(id, true)
+    faux.setResponses(respond())
+    const r = runner()
+    r.resumeInterrupted()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(store.getScan(id)).toMatchObject({ status: 'running' })
+    expect(store.isPaused(id)).toBe(true)
+    expect(store.intentOf(id, stuck)?.state).toBe('open')
+    expect(r.resume(id)).toBe(true)
+    await r.idle()
+    expect(store.getScan(id).status).toBe('done')
+    expect(store.intentOf(id, stuck)?.state).toBe('done')
+  })
+
+  test('stops resuming a scan that keeps getting interrupted without progress', async () => {
+    const target = fastTarget()
+    const store = runner().store
+    const id = store.ensureScan(target.id).id
+    store.markRunning(id, 'en', false)
+    store.addNode(id, { kind: 'goal', state: 'open', title: 'goal' })
+    const stuck = store.addNode(id, { kind: 'intent', state: 'running', title: 'cut off' })
+    faux.setResponses(
+      Array.from(
+        { length: 10 },
+        () => (_context: Context, options?: { signal?: AbortSignal }) =>
+          new Promise<never>((_resolve, reject) =>
+            options?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+          )
+      )
+    )
+    const cutOff: ScanRunner[] = []
+    for (let restart = 0; restart < 3; restart += 1) {
+      const r = runner()
+      r.resumeInterrupted()
+      await until(() => store.intentOf(id, stuck)?.state === 'running')
+      cutOff.push(r)
+    }
+    const last = runner()
+    last.resumeInterrupted()
+    await last.idle()
+    expect(store.getScan(id)).toMatchObject({
+      status: 'failed',
+      error: { code: 'scan.restart_loop', params: { times: 4 } }
+    })
+    expect(store.intentOf(id, stuck)).toMatchObject({ state: 'open', payload: { resume: true } })
+    for (const r of cutOff) {
+      r.cancel(id)
+      await r.idle()
+    }
+  })
+
+  test('counts checks finished before the restart when the resumed check stops', async () => {
+    const target = fastTarget()
+    const store = runner().store
+    const id = store.ensureScan(target.id).id
+    store.markRunning(id, 'en', false)
+    store.addNode(id, { kind: 'goal', state: 'open', title: 'goal' })
+    store.addNode(id, { kind: 'intent', state: 'done', title: 'finished earlier' })
+    const stuck = store.addNode(id, { kind: 'intent', state: 'running', title: 'cut off' })
+    faux.setResponses(Array.from({ length: 10 }, () => fauxAssistantMessage([fauxText('gave up')])))
+    const r = runner()
+    r.resumeInterrupted()
+    await r.idle()
+    expect(store.intentOf(id, stuck)?.state).toBe('blocked')
+    expect(store.getScan(id)).toMatchObject({ status: 'done', error: null })
+  })
+
+  test('does not count a restart against a scan that had no check running', async () => {
+    const target = fastTarget()
+    const store = runner().store
+    const id = store.ensureScan(target.id).id
+    store.markRunning(id, 'en', false)
+    store.addNode(id, { kind: 'goal', state: 'open', title: 'goal' })
+    const waiting = store.addNode(id, { kind: 'intent', state: 'open', title: 'not started' })
+    db.prepare('UPDATE scan_run SET resumes = 3 WHERE scan_id = ?').run(id)
+    faux.setResponses(respond())
+    const r = runner()
+    r.resumeInterrupted()
+    await r.idle()
+    expect(store.getScan(id).status).toBe('done')
+    expect(store.intentOf(id, waiting)?.state).toBe('done')
+  })
+
+  test('records a real failure when an interrupted scan cannot resume', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     const store = runner().store
     const id = store.ensureScan(target.id).id
-    store.markRunning(id)
+    store.markRunning(id, 'en', true)
+    store.addNode(id, { kind: 'goal', state: 'open', title: 'goal' })
     const stuck = store.addNode(id, { kind: 'intent', state: 'running', title: 'cut off' })
-    runner()
-    expect(store.getScan(id)).toMatchObject({ status: 'failed', error: { code: 'scan.interrupted', params: {} } })
-    expect(store.intentOf(id, stuck)).toMatchObject({
-      state: 'blocked',
-      payload: { outcome: { kind: 'stopped', reason: { code: 'scan.interrupted' } } }
+    const r = new ScanRunner(db, {
+      resolveLlm: async () => {
+        throw new Error('no API key for anthropic')
+      },
+      onUpdate: () => undefined
+    })
+    r.resumeInterrupted()
+    await r.idle()
+    expect(store.getScan(id)).toMatchObject({
+      status: 'failed',
+      error: { params: { detail: expect.stringMatching(/no API key/) } }
     })
     expect(store.runsOf(id).items).toMatchObject([{ status: 'failed' }])
+    expect(store.intentOf(id, stuck)).toMatchObject({ state: 'open', payload: { resume: true } })
   })
 
   test('does not start without a usable model', async () => {

@@ -4,7 +4,6 @@ import { decodeCursor, pageLimit, toPage } from './paging'
 import type { GuardPolicy } from './guard/guard'
 import { InvalidTargetError, normalizeTarget } from './guard/host'
 import { AppError } from '@shared/i18n/errors'
-import { normalizePath } from '@shared/paths'
 import { message } from '@shared/i18n/messages'
 
 interface TargetRow {
@@ -14,15 +13,11 @@ interface TargetRow {
   owner_confirmed_at: string
   rate_per_min: number
   allow_write_methods: number
-  excluded_paths_json: string
   note: string
   created_at: string
 }
 
-const COLUMNS =
-  'id, kind, value, owner_confirmed_at, rate_per_min, allow_write_methods, excluded_paths_json, note, created_at'
-const MAX_PATHS = 50
-const MAX_PATH_LENGTH = 200
+const COLUMNS = 'id, kind, value, owner_confirmed_at, rate_per_min, allow_write_methods, note, created_at'
 const MAX_NOTE_LENGTH = 2000
 const LIMITS = { rate_per_min: { min: 1, max: 600 } } as const
 const SCANNABLE = "kind IN ('url', 'host') AND owner_confirmed_at IS NOT NULL"
@@ -95,13 +90,15 @@ export function createTarget(db: AegisDb, input: NewTarget): Target {
 export function updateTarget(db: AegisDb, input: TargetSettings): Target {
   getTarget(db, input.id)
   const rate = wholeNumber(input.ratePerMin, 'rate_per_min')
-  const paths = parsePaths(input.excludedPaths)
   const note = typeof input.note === 'string' ? input.note.trim() : ''
   if (note.length > MAX_NOTE_LENGTH)
     throw new InvalidTargetError(message('target.note_too_long', { max: MAX_NOTE_LENGTH }))
-  db.prepare(
-    'UPDATE target SET rate_per_min = ?, allow_write_methods = ?, excluded_paths_json = ?, note = ? WHERE id = ?'
-  ).run(rate, input.allowWriteMethods === true ? 1 : 0, JSON.stringify(paths), note, input.id)
+  db.prepare('UPDATE target SET rate_per_min = ?, allow_write_methods = ?, note = ? WHERE id = ?').run(
+    rate,
+    input.allowWriteMethods === true ? 1 : 0,
+    note,
+    input.id
+  )
   return getTarget(db, input.id)
 }
 
@@ -113,22 +110,6 @@ function wholeNumber(value: number, field: keyof typeof LIMITS): number {
   return value
 }
 
-function parsePaths(raw: string[]): string[] {
-  if (!Array.isArray(raw)) throw new InvalidTargetError(message('target.bad_path', { path: '' }))
-  const out: string[] = []
-  for (const item of raw) {
-    const typed = typeof item === 'string' ? item.trim() : ''
-    if (!typed) continue
-    const path = typed.startsWith('/') && !/[\s?#]/.test(typed) ? normalizePath(typed) : null
-    if (path === null || path === '/' || typed.length > MAX_PATH_LENGTH) {
-      throw new InvalidTargetError(message('target.bad_path', { path: typed.slice(0, MAX_PATH_LENGTH) }))
-    }
-    if (!out.includes(path)) out.push(path)
-  }
-  if (out.length > MAX_PATHS) throw new InvalidTargetError(message('target.too_many_paths', { max: MAX_PATHS }))
-  return out
-}
-
 export function removeTarget(db: AegisDb, id: number): boolean {
   return Number(db.prepare(`DELETE FROM target WHERE id = ? AND ${SCANNABLE}`).run(id).changes) > 0
 }
@@ -137,8 +118,7 @@ export function guardPolicy(target: Target): GuardPolicy {
   return {
     host: target.host,
     ratePerMin: target.ratePerMin,
-    allowWriteMethods: target.allowWriteMethods,
-    excludedPaths: target.excludedPaths
+    allowWriteMethods: target.allowWriteMethods
   }
 }
 
@@ -157,7 +137,6 @@ function toTarget(row: TargetRow): Target {
     ownerConfirmedAt: row.owner_confirmed_at,
     ratePerMin: row.rate_per_min,
     allowWriteMethods: row.allow_write_methods === 1,
-    excludedPaths: JSON.parse(row.excluded_paths_json) as string[],
     note: row.note,
     createdAt: row.created_at
   }

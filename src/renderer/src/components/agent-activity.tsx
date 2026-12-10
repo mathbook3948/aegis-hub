@@ -4,7 +4,7 @@ import { useCallback } from 'react'
 import { EmptyRow, LinkRow, type Tone, ToneBadge, useNodeTitle, useNow } from '@renderer/components/page'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
 import { useI18n } from '@renderer/i18n'
-import { usePolling, useQuery, useServerEvent } from '@renderer/lib/hooks'
+import { usePolling, useQuery, useScanActivity } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
 
 const POLL_MS = 5000
@@ -22,11 +22,10 @@ export function useAgents(scanId: number, active: boolean) {
     return { at, agents: active ? await server.call('scan.activity', { scanId }) : [] }
   }, [scanId, active])
   const query = useQuery(load, 'scan.updated')
-  const mine = useCallback((event: { scanId: number }) => event.scanId === scanId, [scanId])
-  const pushed = useServerEvent('scan.activity', mine)
+  const pushed = useScanActivity(scanId)
   usePolling(query.reload, active, POLL_MS)
   if (!active) return []
-  const fresh = pushed !== null && pushed.scanId === scanId && pushed.at >= (query.data?.at ?? 0)
+  const fresh = pushed !== null && pushed.at >= (query.data?.at ?? 0)
   return fresh ? pushed.agents : (query.data?.agents ?? [])
 }
 

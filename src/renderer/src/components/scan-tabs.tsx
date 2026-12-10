@@ -24,10 +24,9 @@ import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-grap
 import { Badge } from '@renderer/components/ui/badge'
 import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
 import { FILL, VirtualList, VirtualTable } from '@renderer/components/virtual-list'
-import { type Locale, useI18n } from '@renderer/i18n'
-import { useCursorList, usePolling, useQuery } from '@renderer/lib/hooks'
+import { useI18n } from '@renderer/i18n'
+import { useCursorList, usePolling } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
-import { parseMarkdown } from '@renderer/lib/markdown'
 import { cn } from '@renderer/lib/utils'
 
 const POLL_MS = 2000
@@ -318,72 +317,5 @@ export function ScanFindings({ targetId, onSelect }: { targetId: number; onSelec
         )}
       />
     </div>
-  )
-}
-
-export function ReportView({ scanId, locale }: { scanId: number; locale: Locale }) {
-  const load = useCallback(() => server.call('scan.report', { scanId, locale }), [scanId, locale])
-  const report = useQuery(load, 'scan.updated')
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-6">
-      <ErrorText error={report.error} />
-      {report.data && <Markdown text={report.data.markdown} />}
-    </div>
-  )
-}
-
-const HEADING_CLASS = ['text-xl font-semibold', 'mt-4 text-lg font-semibold', 'mt-2 text-base font-semibold']
-
-function Markdown({ text }: { text: string }) {
-  return (
-    <article className="flex max-w-4xl flex-col gap-3 text-sm">
-      {parseMarkdown(text).map((block, i) => {
-        const key = `${block.kind}-${i}`
-        if (block.kind === 'heading') {
-          const className = HEADING_CLASS[Math.min(block.level, 3) - 1]
-          if (block.level === 1)
-            return (
-              <h2 key={key} className={className}>
-                {block.text}
-              </h2>
-            )
-          if (block.level === 2)
-            return (
-              <h3 key={key} className={className}>
-                {block.text}
-              </h3>
-            )
-          return (
-            <h4 key={key} className={className}>
-              {block.text}
-            </h4>
-          )
-        }
-        if (block.kind === 'list')
-          return (
-            <ul key={key} className="list-disc space-y-1 pl-5">
-              {block.items.map((item, j) => (
-                <li key={`${key}-${j}`} className="break-words">
-                  {item}
-                </li>
-              ))}
-            </ul>
-          )
-        if (block.kind === 'code')
-          return (
-            <pre
-              key={key}
-              className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 font-mono text-xs"
-            >
-              {block.text}
-            </pre>
-          )
-        return (
-          <p key={key} className="whitespace-pre-wrap break-words">
-            {block.text}
-          </p>
-        )
-      })}
-    </article>
   )
 }

@@ -37,6 +37,7 @@ function pushActivity(scanId: number, agents: AgentActivity[]): void {
   }, ACTIVITY_MS)
 }
 const handlers = createHandlers(db, runner, secrets)
+runner.resumeInterrupted()
 
 function openOrExit(path: string | undefined): AegisDb {
   try {
