@@ -46,19 +46,23 @@ const finishMessage = () =>
   fauxAssistantMessage([fauxToolCall('finish', { summary: 'nothing found' })], { stopReason: 'toolUse' })
 
 function planMenu(before?: () => void): FauxResponseFactory {
-  let planned = false
+  let next = 0
+  const menu = checklists.slice(1)
   return (context) => {
-    if (lastRole(context) === 'user' && !planned) {
-      planned = true
-      before?.()
+    if (lastRole(context) === 'user' && next < menu.length) {
+      if (next === 0) before?.()
+      const batch = menu.slice(next, next + 4)
+      next += batch.length
       return fauxAssistantMessage(
-        checklists
-          .slice(1)
-          .map((c) => fauxToolCall('add_intent', { title: c.title, detail: 'From the menu.', checklist: c.id })),
+        [
+          fauxToolCall('add_intent', {
+            intents: batch.map((c) => ({ summary: c.title, detail: 'From the reference.', reference: c.id }))
+          })
+        ],
         { stopReason: 'toolUse' }
       )
     }
-    return fauxAssistantMessage([fauxToolCall('done', { reason: 'enough' })], { stopReason: 'toolUse' })
+    return fauxAssistantMessage([fauxText('enough')])
   }
 }
 
@@ -68,7 +72,7 @@ function respond(worker: AssistantMessage[] = [], planner: FauxResponseFactory =
     { length: 80 },
     () =>
       ((context, options, state, model) =>
-        context.systemPrompt?.startsWith('You plan')
+        context.systemPrompt?.startsWith('You are the "planner"')
           ? planner(context, options, state, model)
           : (queue.shift() ?? finishMessage())) as FauxResponseFactory
   )
@@ -99,7 +103,7 @@ describe('ScanRunner', () => {
         }),
         fauxAssistantMessage(
           [
-            fauxToolCall('record_finding', {
+            fauxToolCall('report_finding', {
               title: 'Admin panel without login',
               severity: 'high',
               category: 'A01',
@@ -134,7 +138,7 @@ describe('ScanRunner', () => {
       { tool: 'curl', request: { url: 'https://app.example.com/admin' }, error: null }
     ])
     const transcript = r.store.messagesOf(scan.id, recon?.id ?? 0).items
-    expect(transcript.map((m) => m.toolCalls.map((c) => c.name))).toEqual([['curl'], ['record_finding'], ['finish']])
+    expect(transcript.map((m) => m.toolCalls.map((c) => c.name))).toEqual([['curl'], ['report_finding'], ['finish']])
     expect(transcript[0]).toMatchObject({ agent: 'worker', stopReason: 'toolUse' })
     expect(JSON.parse(transcript[0]?.toolCalls[0]?.args ?? '{}')).toEqual({ url: 'https://app.example.com/admin' })
     expect(workerMessages(r, scan.id)).toHaveLength(checklists.length + 3)
@@ -144,7 +148,7 @@ describe('ScanRunner', () => {
       (n) => n.kind === 'intent' && n.id !== recon?.id && n.payload.verifies === undefined
     )
     expect(planned.map((n) => n.payload.checklist)).toEqual(checklists.slice(1).map((c) => c.id))
-    expect(planned.every((n) => n.detail.startsWith('From the menu.\n\n# '))).toBe(true)
+    expect(planned.every((n) => n.detail.startsWith('From the reference.\n\n# '))).toBe(true)
     expect(r.store.toolCallsOf(scan.id)).toMatchObject({
       tools: ['curl'],
       next: null,
@@ -201,13 +205,33 @@ describe('ScanRunner', () => {
     expect(r.store.detail(scan.id).scan.status).toBe('done')
   })
 
-  test('marks an intent blocked when the worker runs out of turns', async () => {
+  test('a worker that runs out of turns is told to wrap up and its intent is marked exhausted', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     faux.setResponses(
       respond([
-        fauxAssistantMessage([fauxToolCall('add_fact', { title: 'one' })], { stopReason: 'toolUse' }),
-        fauxAssistantMessage([fauxToolCall('add_fact', { title: 'two' })], { stopReason: 'toolUse' })
+        fauxAssistantMessage([fauxToolCall('record_fact', { summary: 'one' })], { stopReason: 'toolUse' }),
+        fauxAssistantMessage([fauxToolCall('record_fact', { summary: 'two' })], { stopReason: 'toolUse' })
       ])
+    )
+    const r = runner(2)
+    const scan = await r.start(target)
+    await r.idle()
+    const first = r.store.detail(scan.id).nodes.find((n) => n.kind === 'intent')
+    expect(first?.state).toBe('done')
+    expect(first?.payload.outcome).toEqual({ kind: 'finished', summary: 'nothing found', exhausted: true })
+    expect(r.store.factsOf(first?.id ?? 0).map((f) => f.title)).toEqual(['one', 'two'])
+  })
+
+  test('a worker that ignores the wrap up is stopped and its intent is blocked', async () => {
+    const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
+    faux.setResponses(
+      respond(
+        Array.from({ length: 12 }, (_, i) =>
+          fauxAssistantMessage([fauxToolCall('curl', { url: `https://app.example.com/${i}` })], {
+            stopReason: 'toolUse'
+          })
+        )
+      )
     )
     const r = runner(2)
     const scan = await r.start(target)
@@ -218,6 +242,7 @@ describe('ScanRunner', () => {
       kind: 'stopped',
       reason: { code: 'scan.max_turns', params: { turns: 2 } }
     })
+    expect(requested).toEqual(['https://app.example.com/0', 'https://app.example.com/1'])
   })
 
   test('a model that answers without calling finish leaves the intent blocked', async () => {
@@ -340,7 +365,7 @@ describe('ScanRunner', () => {
         return fauxAssistantMessage(
           [
             fauxToolCall('add_intent', {
-              title: 'Check the exposed Redis',
+              summary: 'Check the exposed Redis',
               detail: 'See whether 6379 answers PING.',
               priority: 'high'
             })
@@ -348,7 +373,7 @@ describe('ScanRunner', () => {
           { stopReason: 'toolUse' }
         )
       }
-      return fauxAssistantMessage([fauxToolCall('done', { reason: 'enough' })], { stopReason: 'toolUse' })
+      return fauxAssistantMessage([fauxText('enough')])
     }
     faux.setResponses(Array.from({ length: 40 }, () => scripted(planner)))
     const r = runner(10, 3)
@@ -372,21 +397,20 @@ describe('ScanRunner', () => {
     const factIds = () => r.store.nodesOf(scan.id, 'fact').map((n) => n.id)
     const respondTo: FauxResponseFactory = (context) => {
       const last = context.messages.at(-1)
-      if (last?.role === 'toolResult' && last.isError)
-        refused.push(last.content.map((c) => (c.type === 'text' ? c.text : '')).join(''))
-      if (context.systemPrompt?.startsWith('You plan')) {
+      if (last?.role === 'toolResult') refused.push(last.content.map((c) => (c.type === 'text' ? c.text : '')).join(''))
+      if (context.systemPrompt?.startsWith('You are the "planner"')) {
         const [tls, cookie] = factIds()
         if (!planned && lastRole(context) === 'user' && cookie !== undefined) {
           planned = true
           return fauxAssistantMessage(
             [
-              fauxToolCall('add_intent', { title: 'Session hijack', detail: 'x', basedOn: [tls, cookie] }),
-              fauxToolCall('add_intent', { title: 'Bad parent', detail: 'x', basedOn: [scan.id * 1000] })
+              fauxToolCall('add_intent', { summary: 'Session hijack', detail: 'x', parent_ids: [tls, cookie] }),
+              fauxToolCall('add_intent', { summary: 'Bad parent', detail: 'x', parent_ids: [scan.id * 1000] })
             ],
             { stopReason: 'toolUse' }
           )
         }
-        return fauxAssistantMessage([fauxToolCall('done', { reason: 'enough' })], { stopReason: 'toolUse' })
+        return fauxAssistantMessage([fauxText('enough')])
       }
       if (lastRole(context) === 'user') workerPrompts.push(userText(context))
       const results = context.messages.filter((m) => m.role === 'toolResult').length
@@ -394,15 +418,15 @@ describe('ScanRunner', () => {
       if (recon && results === 0)
         return fauxAssistantMessage(
           [
-            fauxToolCall('add_fact', { title: 'TLS 1.0 accepted' }),
-            fauxToolCall('add_fact', { title: 'Session cookie lacks Secure' })
+            fauxToolCall('record_fact', { summary: 'TLS 1.0 accepted' }),
+            fauxToolCall('record_fact', { summary: 'Session cookie lacks Secure' })
           ],
           { stopReason: 'toolUse' }
         )
       if (recon && results === 2)
         return fauxAssistantMessage(
           [
-            fauxToolCall('record_finding', {
+            fauxToolCall('report_finding', {
               title: 'Session cookie can leak',
               severity: 'medium',
               category: 'A02',
@@ -425,9 +449,9 @@ describe('ScanRunner', () => {
     const proving = detail.edges.filter((e) => e.rel === 'proves' && e.dstId === finding?.id).map((e) => e.srcId)
     expect(proving.sort()).toEqual([tls, cookie, evidence].sort())
     expect(listFindings(db)[0]?.evidence).toBe('Set-Cookie: sid=1')
-    const verifyPrompt = workerPrompts.find((p) => p.startsWith('Verify: Session cookie can leak'))
+    const verifyPrompt = workerPrompts.find((p) => p.includes('Title: Session cookie can leak'))
     expect(verifyPrompt).toBeDefined()
-    expect(verifyPrompt).not.toContain('## Nodes this check is based on')
+    expect(verifyPrompt).not.toContain('## Nodes this intent is based on')
     const hijack = detail.nodes.find((n) => n.title === 'Session hijack')
     const parents = detail.edges.filter((e) => e.dstId === hijack?.id)
     expect(parents).toEqual([
@@ -435,9 +459,9 @@ describe('ScanRunner', () => {
       { srcId: cookie, dstId: hijack?.id, rel: 'derived_from' }
     ])
     expect(detail.nodes.some((n) => n.title === 'Bad parent')).toBe(false)
-    expect(refused).toContain(`Node ${scan.id * 1000} is not a fact or finding of this graph.`)
-    const hijackPrompt = workerPrompts.find((p) => p.startsWith('Session hijack'))
-    expect(hijackPrompt).toContain('## Nodes this check is based on')
+    expect(refused.join('\n')).toContain(`Node ${scan.id * 1000} is not a fact or finding of this graph.`)
+    const hijackPrompt = workerPrompts.find((p) => p.includes('\nSession hijack\n'))
+    expect(hijackPrompt).toContain('## Nodes this intent is based on')
     expect(hijackPrompt).toContain(`#${tls} [fact] TLS 1.0 accepted`)
     expect(hijackPrompt).toContain(`#${cookie} [fact] Session cookie lacks Secure`)
   })
@@ -450,13 +474,12 @@ describe('ScanRunner', () => {
       const last = context.messages.at(-1)
       if (last?.role === 'toolResult' && last.isError)
         refused.push(last.content.map((c) => (c.type === 'text' ? c.text : '')).join(''))
-      if (lastRole(context) !== 'user')
-        return fauxAssistantMessage([fauxToolCall('done', { reason: 'round over' })], { stopReason: 'toolUse' })
+      if (lastRole(context) !== 'user') return fauxAssistantMessage([fauxText('round over')])
       rounds += 1
       if (rounds === 1)
         return fauxAssistantMessage(
           [
-            fauxToolCall('add_intent', { title: 'Check headers', detail: 'Look at the headers.' }),
+            fauxToolCall('add_intent', { summary: 'Check headers', detail: 'Look at the headers.' }),
             fauxToolCall('complete_goal', { summary: 'too early' })
           ],
           { stopReason: 'toolUse' }
@@ -482,7 +505,7 @@ describe('ScanRunner', () => {
     const prompts: string[] = []
     const planner: FauxResponseFactory = (context) => {
       if (lastRole(context) === 'user') prompts.push(context.systemPrompt ?? '')
-      return fauxAssistantMessage([fauxToolCall('done', { reason: 'nothing' })], { stopReason: 'toolUse' })
+      return fauxAssistantMessage([fauxText('nothing')])
     }
     faux.setResponses(Array.from({ length: 40 }, () => scripted(planner)))
     const r = runner(10, 1)
@@ -490,7 +513,7 @@ describe('ScanRunner', () => {
     await r.idle()
     expect(prompts).toHaveLength(2)
     expect(prompts[0]).toContain('in Korean')
-    expect(prompts[0]).toContain('must add at least one check or call complete_goal')
+    expect(prompts[0]).toContain('**Hard floor (highest priority)**')
     expect(r.store.getScan(scan.id)).toMatchObject({ status: 'done', goal: 'open' })
   })
 
@@ -506,15 +529,15 @@ describe('ScanRunner', () => {
         { length: 40 },
         () =>
           ((context, options, state, model) => {
-            if (!context.systemPrompt?.startsWith('You plan') && lastRole(context) === 'user')
+            if (!context.systemPrompt?.startsWith('You are the "planner"') && lastRole(context) === 'user')
               workers.push(context.systemPrompt ?? '')
             const planner: FauxResponseFactory = (ctx) =>
-              lastRole(ctx) === 'user' && !ctx.systemPrompt?.includes('budget')
+              lastRole(ctx) === 'user' && !userText(ctx).includes('intent budget')
                 ? fauxAssistantMessage(
-                    [fauxToolCall('add_intent', { title: 'Look at cookies', detail: 'Check cookie flags.' })],
+                    [fauxToolCall('add_intent', { summary: 'Look at cookies', detail: 'Check cookie flags.' })],
                     { stopReason: 'toolUse' }
                   )
-                : fauxAssistantMessage([fauxToolCall('done', { reason: 'ok' })], { stopReason: 'toolUse' })
+                : fauxAssistantMessage([fauxText('ok')])
             return scripted(workers.length > 0 ? undefined : planner)(context, options, state, model)
           }) as FauxResponseFactory
       )
@@ -548,14 +571,15 @@ describe('ScanRunner', () => {
     const scan = await r.start(target)
     expect(r.store.nodesOf(scan.id, 'intent').map((n) => n.payload.checklist)).toEqual([checklists[0]?.id])
     await r.idle()
-    expect(systems[0]).toContain('## Menu')
+    expect(systems[0]).toContain('## Reference: surfaces often worth testing')
     expect(systems[0]).toContain(`- ${checklists[1]?.id}: ${checklists[1]?.title}.`)
     expect(systems[0]).not.toContain(`- ${checklists[0]?.id}:`)
-    expect(prompts[0]?.startsWith('## Changed since your last round\n#')).toBe(true)
-    expect(prompts[0]).toContain(`[done] ${checklists[0]?.title}`)
+    expect(prompts[0]?.startsWith('Something concrete just changed')).toBe(true)
+    expect(prompts[0]).toContain(`The worker of intent #2 (${checklists[0]?.title}) ended as done. Its output: checked`)
+    expect(prompts[0]).toContain(`"summary":"${checklists[0]?.title}","state":"done"`)
     expect(prompts.length).toBeGreaterThan(1)
-    expect(prompts[1]?.startsWith('## Changed since your last round')).toBe(true)
-    expect(prompts[1]).toContain('(see above)')
+    expect(prompts[1]).toContain('## What changed and triggered this round')
+    expect(prompts[1]).not.toContain(`intent #2 (`)
     expect(intentStates(r, scan.id)).toEqual(checklists.map(() => 'done'))
   })
 
@@ -568,23 +592,23 @@ describe('ScanRunner', () => {
         tried = true
         return fauxAssistantMessage(
           [
-            fauxToolCall('add_intent', { title: 'Made up', detail: 'x', checklist: 'nope' }),
-            fauxToolCall('add_intent', { title: 'Config', detail: 'x', checklist: checklists[1]?.id ?? '' }),
-            fauxToolCall('add_intent', { title: 'Config again', detail: 'x', checklist: checklists[1]?.id ?? '' })
+            fauxToolCall('add_intent', { summary: 'Made up', detail: 'x', reference: 'nope' }),
+            fauxToolCall('add_intent', { summary: 'Config', detail: 'x', reference: checklists[1]?.id ?? '' }),
+            fauxToolCall('add_intent', { summary: 'Config again', detail: 'x', reference: checklists[1]?.id ?? '' })
           ],
           { stopReason: 'toolUse' }
         )
       }
       results.push(JSON.stringify(context.messages.slice(-3)))
-      return fauxAssistantMessage([fauxToolCall('done', { reason: 'enough' })], { stopReason: 'toolUse' })
+      return fauxAssistantMessage([fauxText('enough')])
     }
     faux.setResponses(Array.from({ length: 20 }, () => scripted(planner)))
     const r = runner(10, 1)
     const scan = await r.start(target)
     await r.idle()
     expect(tried).toBe(true)
-    expect(results[0]).toContain('There is no menu item nope.')
-    expect(results[0]).toContain(`Menu item ${checklists[1]?.id} already has a check.`)
+    expect(results[0]).toContain('There is no reference item nope.')
+    expect(results[0]).toContain(`Reference item ${checklists[1]?.id} already has a check.`)
     expect(r.store.nodesOf(scan.id, 'intent').map((n) => n.title)).toEqual([checklists[0]?.title, 'Config'])
     expect(r.store.getScan(scan.id).status).toBe('done')
   })
@@ -647,8 +671,8 @@ describe('ScanRunner', () => {
         { length: 30 },
         () =>
           ((context, ...rest) =>
-            context.systemPrompt?.startsWith('You plan')
-              ? fauxAssistantMessage([fauxToolCall('done', { reason: 'enough' })], { stopReason: 'toolUse' })
+            context.systemPrompt?.startsWith('You are the "planner"')
+              ? fauxAssistantMessage([fauxText('enough')])
               : workerTurn(context, ...rest)) as FauxResponseFactory
       )
     )
@@ -681,6 +705,143 @@ describe('ScanRunner', () => {
     expect(() => r.message(scan.id, recon?.id ?? 0, 'too late')).toThrow(/only be sent while/)
   })
 
+  test('the planner steers running work, anchors intents on facts and keeps its todo list across rounds', async () => {
+    const target = fastTarget()
+    let release = () => undefined as void
+    let started = false
+    const workerSeen: string[] = []
+    const plannerSeen: string[] = []
+    let round = 0
+    const worker: FauxResponseFactory = (context) => {
+      workerSeen.push(userText(context))
+      const calls = context.messages.filter((m) => m.role === 'assistant').length
+      if (calls === 0)
+        return fauxAssistantMessage([fauxToolCall('curl', { url: 'https://app.example.com/' })], {
+          stopReason: 'toolUse'
+        })
+      if (calls === 1)
+        return fauxAssistantMessage(
+          [
+            fauxToolCall('record_fact', {
+              summary: 'The admin page answers without login',
+              detail: 'GET /admin 200',
+              evidence: 'GET /admin -> 200',
+              confidence: 'observed'
+            })
+          ],
+          { stopReason: 'toolUse' }
+        )
+      return finishMessage()
+    }
+    const planner: FauxResponseFactory = (context) => {
+      if (lastRole(context) !== 'user') return fauxAssistantMessage([fauxText('ok')])
+      round += 1
+      plannerSeen.push(userText(context))
+      if (round === 1)
+        return fauxAssistantMessage(
+          [
+            fauxToolCall('steer_work', { intent_id: 2, message: 'Focus on /admin.' }),
+            fauxToolCall('todo_write', { todos: [{ content: 'Check /admin roles', status: 'pending' }] })
+          ],
+          { stopReason: 'toolUse' }
+        )
+      if (round === 2) {
+        const fact = r.store.nodesOf(scanId, 'fact')[0]
+        return fauxAssistantMessage(
+          [fauxToolCall('add_intent', { intents: [{ summary: 'Check /admin roles', parent_ids: [fact?.id ?? 0] }] })],
+          { stopReason: 'toolUse' }
+        )
+      }
+      return fauxAssistantMessage([fauxText('enough')])
+    }
+    faux.setResponses(
+      Array.from(
+        { length: 40 },
+        () =>
+          ((context, ...rest) =>
+            context.systemPrompt?.startsWith('You are the "planner"')
+              ? planner(context, ...rest)
+              : worker(context, ...rest)) as FauxResponseFactory
+      )
+    )
+    const r = new ScanRunner(db, {
+      concurrency: 1,
+      plannerDelayMs: 0,
+      resolveLlm: async () => fauxModels(),
+      onUpdate: () => undefined,
+      fetchImpl: async () => {
+        if (!started) {
+          started = true
+          await new Promise<void>((resolve) => {
+            release = resolve
+          })
+        }
+        return new Response('ok')
+      }
+    })
+    const scan = await r.start(target)
+    const scanId = scan.id
+    await until(() => started)
+    r.message(scan.id, null, 'Look at the admin area.')
+    await until(() => round >= 1 && r.store.messagesOf(scan.id, null).items.length >= 2)
+    release()
+    await r.idle()
+    expect(plannerSeen[0]).toContain('The host owner added a strategic hint: Look at the admin area.')
+    expect(
+      workerSeen.some(
+        (text) => text.includes('## Course correction from the planner') && text.includes('Focus on /admin.')
+      )
+    ).toBe(true)
+    expect(plannerSeen[1]).toContain('[ ] Check /admin roles')
+    const fact = r.store.nodesOf(scan.id, 'fact')[0]
+    expect(fact).toMatchObject({
+      title: 'The admin page answers without login',
+      detail: 'GET /admin 200\n\nEvidence: GET /admin -> 200',
+      payload: { confidence: 'observed' }
+    })
+    expect(plannerSeen[1]).toContain(
+      `"id":${fact?.id},"summary":"The admin page answers without login","confidence":"observed","from_intent":2`
+    )
+    const added = r.store.nodesOf(scan.id, 'intent').find((n) => n.title === 'Check /admin roles')
+    expect(added).toBeDefined()
+    expect(r.store.edgesOf(scan.id)).toContainEqual({ srcId: fact?.id, dstId: added?.id, rel: 'derived_from' })
+    const errors = r.store.messagesOf(scan.id, null).items
+    expect(JSON.stringify(errors)).not.toContain('"ids":[0]')
+  })
+
+  test('the planner can stop running work with kill_work', async () => {
+    const target = fastTarget()
+    let started = false
+    let killed = false
+    const planner: FauxResponseFactory = (context) => {
+      if (lastRole(context) !== 'user' || killed) return fauxAssistantMessage([fauxText('ok')])
+      killed = true
+      return fauxAssistantMessage([fauxToolCall('kill_work', { intent_id: 2 })], { stopReason: 'toolUse' })
+    }
+    faux.setResponses(Array.from({ length: 30 }, () => scripted(planner)))
+    const r = new ScanRunner(db, {
+      concurrency: 1,
+      plannerDelayMs: 0,
+      resolveLlm: async () => fauxModels(),
+      onUpdate: () => undefined,
+      fetchImpl: async (_input, init) => {
+        started = true
+        await new Promise<void>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+        })
+        return new Response('ok')
+      }
+    })
+    const scan = await r.start(target)
+    await until(() => started)
+    r.message(scan.id, null, 'Stop the recon.')
+    await r.idle()
+    expect(r.store.intentOf(scan.id, 2)).toMatchObject({
+      state: 'blocked',
+      payload: { outcome: { kind: 'stopped', reason: { code: 'scan.stopped_by_planner' } } }
+    })
+  })
+
   test('a message to the planner reaches its next round and every agent has its own chat', async () => {
     const target = fastTarget()
     const plannerPrompts: string[] = []
@@ -691,9 +852,9 @@ describe('ScanRunner', () => {
         { length: 30 },
         () =>
           ((context) => {
-            if (context.systemPrompt?.startsWith('You plan')) {
+            if (context.systemPrompt?.startsWith('You are the "planner"')) {
               plannerPrompts.push(userText(context))
-              return fauxAssistantMessage([fauxToolCall('done', { reason: 'enough' })], { stopReason: 'toolUse' })
+              return fauxAssistantMessage([fauxText('enough')])
             }
             const turns = context.messages.filter((m) => m.role === 'assistant').length
             if (turns === 0)
@@ -751,7 +912,7 @@ describe('ScanRunner', () => {
         { length: 80 },
         () =>
           ((context, ...rest) => {
-            if (context.systemPrompt?.startsWith('You plan')) return plan(context, ...rest)
+            if (context.systemPrompt?.startsWith('You are the "planner"')) return plan(context, ...rest)
             if (lastRole(context) === 'user') prompts.push(userText(context))
             return finishMessage()
           }) as FauxResponseFactory
@@ -780,9 +941,9 @@ describe('ScanRunner', () => {
         { length: 40 },
         () =>
           ((context, ...rest) => {
-            if (context.systemPrompt?.startsWith('You plan')) {
+            if (context.systemPrompt?.startsWith('You are the "planner"')) {
               plannerCalls += 1
-              return fauxAssistantMessage([fauxToolCall('done', { reason: 'wait' })], { stopReason: 'toolUse' })
+              return fauxAssistantMessage([fauxText('wait')])
             }
             return scripted()(context, ...rest)
           }) as FauxResponseFactory
@@ -840,7 +1001,7 @@ describe('ScanRunner', () => {
     r = runner()
     const scan = await r.start(target)
     scanId = scan.id
-    await until(() => intentStates(r, scan.id).length === checklists.length)
+    await until(() => intentStates(r, scan.id).length > 1)
     await until(() => !intentStates(r, scan.id).includes('running'))
     r.cancel(scan.id)
     await r.idle()
@@ -866,7 +1027,7 @@ describe('ScanRunner', () => {
         const first = r.store.nodesOf(scanId, 'intent')[0]
         expect(r.rerunIntent(scanId, first?.id ?? 0)).toBe(true)
       }
-      return fauxAssistantMessage([fauxToolCall('done', { reason: 'enough' })], { stopReason: 'toolUse' })
+      return fauxAssistantMessage([fauxText('enough')])
     }
     faux.setResponses(Array.from({ length: 40 }, () => scripted(planner)))
     r = runner(10, 3)
@@ -981,7 +1142,7 @@ describe('ScanRunner', () => {
     const prompts: string[] = []
     faux.setResponses(
       Array.from({ length: 10 }, () => (context: Context) => {
-        if (context.systemPrompt?.startsWith('You plan')) throw new Error('planner should not run')
+        if (context.systemPrompt?.startsWith('You are the "planner"')) throw new Error('planner should not run')
         prompts.push(`${context.systemPrompt}\n${userText(context)}`)
         return finishMessage()
       })
@@ -1150,10 +1311,8 @@ function lastRole(context: Context): string | undefined {
 
 function scripted(planner?: FauxResponseFactory): FauxResponseFactory {
   return (context, options, state, model) => {
-    if (context.systemPrompt?.startsWith('You plan')) {
-      return planner
-        ? planner(context, options, state, model)
-        : fauxAssistantMessage([fauxToolCall('done', { reason: 'nothing more' })], { stopReason: 'toolUse' })
+    if (context.systemPrompt?.startsWith('You are the "planner"')) {
+      return planner ? planner(context, options, state, model) : fauxAssistantMessage([fauxText('nothing more')])
     }
     if (lastRole(context) === 'user') {
       return fauxAssistantMessage([fauxToolCall('curl', { url: 'https://app.example.com/' })], {

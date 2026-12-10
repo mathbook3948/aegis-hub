@@ -29,6 +29,7 @@ export interface WorkerContext {
 
 export interface WorkerOutcome {
   summary: string | null
+  wrappingUp: boolean
 }
 
 const BODY_FOR_MODEL = 8 * 1024
@@ -42,9 +43,36 @@ const curlParams = Type.Object({
   followRedirects: Type.Optional(Type.Boolean({ description: 'Follow same-host redirects. Defaults to true.' }))
 })
 
+const factFields = {
+  summary: Type.String({
+    description: 'One sentence that sums up the conclusion of this exploration. It summarizes detail.'
+  }),
+  detail: Type.Optional(
+    Type.String({ description: 'The details of this fact: put every observation of this exploration here.' })
+  ),
+  evidence: Type.Optional(
+    Type.String({
+      description:
+        'One line of key evidence: the request and the one or two lines of output that best prove the conclusion. Keep it short; details go in detail.'
+    })
+  ),
+  confidence: Type.Optional(
+    Type.Union([Type.Literal('observed'), Type.Literal('inferred')], {
+      description:
+        'observed when you saw it directly in the output, inferred when you deduced it from symptoms. Mark negative conclusions honestly.'
+    })
+  )
+}
+
 const factParams = Type.Object({
-  title: Type.String({ description: 'One line stating what was observed.' }),
-  detail: Type.Optional(Type.String({ description: 'Evidence such as URLs, headers or response snippets.' }))
+  ...factFields,
+  summary: Type.Optional(factFields.summary),
+  facts: Type.Optional(
+    Type.Array(Type.Object(factFields), {
+      description:
+        'Use only when you have several different conclusions: an array of facts with the same fields as the top level. The returned ids match its order.'
+    })
+  )
 })
 
 const findingParams = Type.Object({
@@ -57,20 +85,25 @@ const findingParams = Type.Object({
     Type.Literal('info')
   ]),
   category: Type.String({ description: 'OWASP Top 10 or OWASP LLM Top 10 id, for example A05 or LLM01.' }),
-  evidence: Type.String({ description: 'The request and the part of the response that proves it.' }),
+  evidence: Type.String({
+    description: 'Evidence and PoC: the requests and the parts of the responses or tool output that prove it, verbatim.'
+  }),
   detail: Type.String({ description: 'Impact and how to fix it.' }),
   basedOn: Type.Optional(
     Type.Array(Type.Integer(), {
       description:
-        'Ids of the facts that support this finding, such as facts you recorded with add_fact or facts this check is based on. Pass every one that the finding rests on.'
+        'Ids of the facts that support this finding, such as facts you recorded with record_fact or facts your intent is based on. Pass every one that the finding rests on.'
     })
   )
 })
 
 const verificationParams = Type.Object({
-  result: Type.Union([Type.Literal('reproduced'), Type.Literal('not_reproduced')]),
-  steps: Type.String({ description: 'Numbered steps another tester can follow to reproduce it.' }),
-  evidence: Type.String({ description: 'The request sent and the part of the response that shows the result.' })
+  result: Type.Union([Type.Literal('reproduced'), Type.Literal('not_reproduced'), Type.Literal('inconclusive')]),
+  steps: Type.String({ description: 'Numbered re-test steps another tester can follow.' }),
+  evidence: Type.String({
+    description:
+      'Markdown with the requests actually sent, what was observed, how it differs from the original evidence and why this verdict follows.'
+  })
 })
 
 const nmapParams = Type.Object({
@@ -100,7 +133,7 @@ const playwrightParams = Type.Object({
 })
 
 const finishParams = Type.Object({
-  summary: Type.String({ description: 'What was checked and what was found, in a few sentences.' })
+  summary: Type.String({ description: 'One sentence on what you did and which facts you wrote back.' })
 })
 
 export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTool[] {
@@ -112,6 +145,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
     excerpt: (result: T) => string
   ): Promise<T> {
     signal?.throwIfAborted()
+    if (outcome.wrappingUp) throw new AppError(message('scan.wrapping_up'))
     const started = Date.now()
     try {
       const result = await run()
@@ -246,26 +280,44 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
   }
 
   const factTool: AgentTool<typeof factParams> = {
-    name: 'add_fact',
-    label: 'Add fact',
-    description: 'Record something observed about the target that later checks can use.',
+    name: 'record_fact',
+    label: 'Record fact',
+    description: [
+      'Write exploration facts and conclusions to the exploration graph, linked to your intent. Use it for exploration results: positive conclusions such as fingerprints or enumerations, and negative ones such as "port closed", "parameter not injectable" or "no login entry found".',
+      'Merge the observations of one exploration into one fact instead of splitting them: summary is one sentence that sums up the conclusion, detail holds the specifics (it can hold several items). For a fingerprint intent write one fact such as {summary: "Identified the stack and response traits of the site", detail: "nginx 1.25 / Vue 3 / 200 / title=... / body_len=..."}, not one fact each for the status, the fingerprint and the title. One intent usually yields one fact; splitting too finely bloats the graph.',
+      'The facts array writes several different conclusions at once. The returned ids match its order.',
+      'Write only conclusions you actually saw in tool output; never fill gaps with guesses. evidence and confidence keep inaccurate conclusions out of the graph. A negative conclusion states only what you saw and a tentative reading; whether the direction is dropped is for the planner to decide. Always give evidence for it, and mark it inferred when the means were not exhausted or the evidence is weak (probed once, only looks like), observed only when exhausted and seen directly.'
+    ].join('\n'),
     parameters: factParams,
     execute: async (_id, params) => {
-      const id = ctx.store.addNode(ctx.scanId, {
-        kind: 'fact',
-        state: 'confirmed',
-        title: params.title,
-        detail: params.detail
+      const items = [
+        ...(params.summary === undefined ? [] : [{ ...params, summary: params.summary }]),
+        ...(params.facts ?? [])
+      ]
+      if (items.length === 0) throw new AppError(message('scan.fact_empty'))
+      const ids = items.map((item) => {
+        const id = ctx.store.addNode(ctx.scanId, {
+          kind: 'fact',
+          state: 'confirmed',
+          title: item.summary,
+          detail: [item.detail, item.evidence === undefined ? undefined : `Evidence: ${item.evidence}`]
+            .filter((part) => part !== undefined && part.length > 0)
+            .join('\n\n'),
+          payload: item.confidence === undefined ? {} : { confidence: item.confidence }
+        })
+        ctx.store.link(ctx.intentId, 'yields', id)
+        return id
       })
-      ctx.store.link(ctx.intentId, 'yields', id)
-      return { content: [{ type: 'text', text: `fact ${id} recorded` }], details: { id } }
+      ctx.onAdd?.()
+      return { content: [{ type: 'text', text: `facts recorded: ${ids.join(', ')}` }], details: { ids } }
     }
   }
 
   const findingTool: AgentTool<typeof findingParams> = {
-    name: 'record_finding',
-    label: 'Record finding',
-    description: 'Record a vulnerability that the evidence shows. Only record what a response actually proves.',
+    name: 'report_finding',
+    label: 'Report finding',
+    description:
+      'Record a confirmed vulnerability with its PoC. Use it only when you actually triggered it in this run and have reproducible evidence (the request and response or tool output). Every finding gets an automatic re-test.',
     parameters: findingParams,
     execute: async (_id, params) => {
       const support = ctx.store.evidence(ctx.scanId, params.basedOn ?? [], true)
@@ -299,7 +351,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
   const verificationTool: AgentTool<typeof verificationParams> = {
     name: 'record_verification',
     label: 'Record verification',
-    description: 'Record whether the finding was reproduced, with the steps and the proving request and response.',
+    description: 'Save the one verdict of this re-test with its steps and evidence.',
     parameters: verificationParams,
     execute: async (_id, params) => {
       ctx.store.setVerdict(ctx.intentId, {
@@ -314,7 +366,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome): AgentTo
   const finishTool: AgentTool<typeof finishParams> = {
     name: 'finish',
     label: 'Finish',
-    description: 'Call once when this checklist is done.',
+    description: 'Call once when your intent is done. Its sentence is shown to the user as the result of this run.',
     parameters: finishParams,
     execute: async (_id, params) => {
       outcome.summary = params.summary

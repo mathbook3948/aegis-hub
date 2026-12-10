@@ -22,13 +22,14 @@
 - CSV는 Excel이 UTF-8로 읽도록 BOM을 붙이고, `=`, `+`, `-`, `@`, 탭, CR로 시작하는 칸은 앞에 작은따옴표를 붙여 수식으로 실행되지 않게 한다.
 - finding이 기록되면 같은 그래프에 그 finding을 재현하는 확인 intent를 바로 만들고, finding에서 derived_from으로 잇는다.
 - 확인 intent는 payload의 verifies에 finding id를 두고, 재현 확인 역할의 모델로 돈다.
-- 확인 worker는 record_finding 대신 record_verification만 쓸 수 있고, 재현 여부와 재현 단계, 근거 요청과 응답을 intent의 verdict에 남긴다.
-- 확인 intent는 지시를 먼저 두고, 원래 근거는 recorded-data 구획 안에 데이터로만 넣는다.
+- 확인 worker는 report_finding 대신 record_verification만 쓸 수 있고, 판정(reproduced, not_reproduced, inconclusive)과 단계, 근거를 intent의 verdict에 남긴다.
+- 로그인 상태가 없거나 대상이 응답하지 않는 등 근거가 부족하면 inconclusive이고, 요청 한 번이 실패했다고 not_reproduced로 보지 않는다.
+- 확인 intent의 설명에는 짧은 지시와 recorded-data 구획만 두고, 원래 근거는 그 안에 데이터로만 넣으며, 재테스트 규칙은 재현 확인 시스템 프롬프트에 둔다.
 - 확인 worker도 guard 안에서 읽기 요청만 보내고, 익스플로잇 코드나 쓰기 요청은 만들지 않는다.
-- finding의 재현 상태는 가장 최근 확인 intent로 정하며, 열려 있거나 돌면 checking, verdict가 있으면 reproduced 또는 not_reproduced, 없으면 inconclusive다.
+- finding의 재현 상태는 가장 최근 확인 intent로 정하며, 열려 있거나 돌면 checking, verdict가 있으면 그 판정, 없으면 inconclusive다.
 - 사용자는 finding을 다시 확인할 수 있고, 작업이 멈춰 있으면 planner 없이 확인 intent만 돈다.
 - 사용자가 누른 다시 확인은 payload에 retest를 두고, 그 verdict로 상태를 바꾼다.
-- not_reproduced면 open, in_progress, accepted를 fixed로, reproduced면 fixed를 open으로 바꾸고, false_positive는 그대로 둔다.
+- not_reproduced면 open, in_progress, accepted를 fixed로, reproduced면 fixed를 open으로 바꾸고, inconclusive와 false_positive는 상태를 그대로 둔다.
 - finding이 기록된 직후 자동으로 도는 확인은 상태를 바꾸지 않는다.
 - 다시 확인이 상태를 바꾸면 그 확인 intent와 시각을 `finding_triage`의 retest_id, retest_at에 남기고, 사용자가 상태를 손으로 바꾸면 지운다.
 

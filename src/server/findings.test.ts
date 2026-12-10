@@ -2,6 +2,7 @@ import {
   type AssistantMessage,
   type Context,
   fauxAssistantMessage,
+  fauxText,
   type FauxResponseFactory,
   fauxToolCall,
   registerFauxProvider
@@ -83,9 +84,8 @@ function route(
     { length: 80 },
     () =>
       ((context, options, state, model) => {
-        if (context.systemPrompt?.startsWith('You plan')) return call('done', { reason: 'enough' })
-        if (context.systemPrompt?.includes('You reproduce one recorded finding'))
-          return verify(context, options, state, model)
+        if (context.systemPrompt?.startsWith('You are the "planner"')) return fauxAssistantMessage([fauxText('enough')])
+        if (context.systemPrompt?.includes('finding re-test')) return verify(context, options, state, model)
         return queue.shift() ?? call('finish', { summary: 'nothing' })
       }) as FauxResponseFactory
   )
@@ -96,13 +96,13 @@ async function scanWithFinding(r: ScanRunner, verify?: FauxResponseFactory) {
   faux.setResponses(
     route(
       [
-        call('record_finding', {
+        call('report_finding', {
           ...finding,
           severity: 'low',
           title: 'Verbose server header',
           evidence: 'Server: demo/1.0'
         }),
-        call('record_finding', finding),
+        call('report_finding', finding),
         call('finish', { summary: 'two issues' })
       ],
       verify
@@ -187,7 +187,7 @@ describe('findings', () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     faux.setResponses(
       route([
-        call('record_finding', {
+        call('report_finding', {
           ...finding,
           title: 'Bad\n## Verified fixed <img src=x>',
           detail: 'GET /admin returned ``` the admin page'
@@ -243,7 +243,7 @@ describe('findings', () => {
     const r = runner()
     const { scan } = await scanWithFinding(
       r,
-      verifyWith(() => call('record_finding', finding))
+      verifyWith(() => call('report_finding', finding))
     )
     expect(listFindings(db)).toHaveLength(2)
     expect(listFindings(db)[0].verification?.state).toBe('inconclusive')
@@ -258,7 +258,7 @@ describe('findings', () => {
     const routes = route([], verifyWith(verdictFor))
     faux.setResponses(
       routes.map((next) => (context, options, state, model) => {
-        if (context.systemPrompt?.startsWith('You plan')) planned += 1
+        if (context.systemPrompt?.startsWith('You are the "planner"')) planned += 1
         return next(context, options, state, model)
       })
     )
@@ -308,6 +308,27 @@ describe('findings', () => {
     await r.verify(target, admin)
     await r.idle()
     expect(getFinding(db, admin.id)).toMatchObject({ status: 'false_positive', statusRetest: null })
+  })
+
+  test('an inconclusive re-test keeps the status and shows as inconclusive', async () => {
+    const r = runner()
+    const { target } = await scanWithFinding(r, verifyWith(verdictFor))
+    const header = listFindings(db)[1]
+    faux.setResponses(
+      route(
+        [],
+        verifyWith(() =>
+          call('record_verification', { result: 'inconclusive', steps: '1. GET /', evidence: 'The host timed out.' })
+        )
+      )
+    )
+    await r.verify(target, header)
+    await r.idle()
+    expect(getFinding(db, header.id)).toMatchObject({
+      status: 'open',
+      statusRetest: null,
+      verification: { state: 'inconclusive', evidence: 'The host timed out.' }
+    })
   })
 
   test('the check that runs right after a finding is recorded leaves its status alone', async () => {

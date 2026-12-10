@@ -15,26 +15,36 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - 노드 사이의 관계는 spawns(goal에서 intent로), derived_from(fact나 finding에서 intent로), yields(intent에서 fact로), proves(fact에서 finding으로) 네 가지다.
 - 노드 하나는 부모를 여럿 가질 수 있어서, 여러 fact가 한 intent나 한 finding을 함께 가리킬 수 있다.
 - 처음 시작하면 goal과 정찰 체크리스트 intent 하나만 만들고, 다시 시작하면 있는 goal을 다시 열고 노드는 그대로 둔다.
-- 나머지 체크리스트는 planner 프롬프트의 메뉴로 들어가고, planner가 정찰 결과에 맞는 항목만 골라 intent로 만든다.
-- 메뉴 항목으로 만든 intent는 planner가 쓴 설명 뒤에 체크리스트 본문을 붙이고, 같은 항목은 스캔당 한 번만 고를 수 있다.
+- planner, worker, 재현 확인 프롬프트는 Artex의 planner, worker, 재테스트 프롬프트를 영어로 옮기고, 도구 이름, 등록 호스트와 읽기 위주 범위, 앱 언어 출력 규칙만 바꿨다.
+- intent는 정해진 메뉴가 아니라 planner가 한 문장으로 쓰는 열린 탐색 방향이다.
+- 나머지 체크리스트는 planner 프롬프트의 참고 목록으로 들어가고, planner가 intent에 그 id를 주면 체크리스트 본문을 설명 뒤에 붙이며, 같은 항목은 스캔당 한 번만 붙일 수 있다.
 - 에이전트 루프와 LLM 호출은 pi(`@mariozechner/pi-agent-core`, `@mariozechner/pi-ai`)를 쓴다.
 - planner 하나가 intent를 더하거나 complete_goal로 goal을 닫는다.
+- planner 도구는 add_intent, complete_goal, node_detail, list_facts, list_findings, get_worker_output, get_worker_trace, steer_work, kill_work, todo_write다.
+- planner는 steer_work로 도는 worker에게 방향 수정을 보내고, kill_work로 도는 worker를 멈출 수 있다.
+- planner의 todo 목록은 실행이 도는 동안 라운드를 넘어 유지되고 다음 입력에 붙는다.
 - planner는 intent가 끝날 때마다, worker가 도는 동안 10분마다, 그리고 열린 intent가 없을 때 깨어난다.
 - complete_goal은 열리거나 도는 intent가 있으면 거절한다.
 - goal이 met이 되면 실행을 끝낸다.
 - 진행 표시는 숫자 비율 대신 goal 상태와 상태별 intent 수로 보여 준다.
 - 열린 intent가 없는데 planner가 두 라운드 연속 아무것도 더하지 않으면 goal을 연 채로 실행을 끝낸다.
 - 깨어난 뒤 1.5초를 기다려 그 사이에 끝난 intent를 한 번에 묶어 본다.
-- planner 입력은 지난 라운드 이후 바뀐 노드를 먼저 보여 주고, 그 뒤에 전체 그래프를 짧게 보여 준다.
+- planner 입력은 이번 라운드를 깨운 변화(끝난 intent와 그 결론, 새 fact와 finding id, 새 finding, 소유자 힌트)를 먼저 보여 주고, 그 뒤에 그래프 요약 JSON을 붙인다.
+- 변화가 없는 라운드는 정기 점검으로 알리고, 열리거나 도는 intent도 없으면 새 intent를 반드시 내라고 알린다.
+- 그래프 요약은 열린 intent 30개, 도는 intent, 최근 끝난 intent 12개, finding 10개, 최근 fact 20개와 각 수, 그리고 intent의 parents와 yields를 담는다.
+- 끝난 intent는 요약에서 done, exhausted(턴 예산을 다 씀), blocked 중 하나로 보인다.
 - planner는 열리거나 도는 intent가 없고 goal이 열려 있으면 intent를 적어도 하나 더하거나 complete_goal을 불러야 한다.
-- planner는 한 번에 intent를 5개까지 더하고, 실행 한 번에 20번까지 돈다.
-- planner와 worker는 노드 제목, 설명, 요약을 앱 언어로 쓰고, URL, 헤더, 요청과 응답, 도구 인자는 그대로 둔다.
-- planner는 intent를 더할 때 근거가 된 fact와 finding의 id를 basedOn으로 여럿 넘길 수 있고, 각각에서 derived_from으로 잇는다.
-- basedOn이 비어 있으면 goal에서 spawns로 잇고, 이 그래프의 fact나 finding이 아닌 id가 섞이면 intent를 만들지 않고 거절한다.
+- planner는 한 번에 intent를 4개까지 더하고, 실행 한 번에 20번까지 돌며, 라운드마다 16턴 뒤에 마무리 지시를 받고 4턴 더 돈다.
+- planner와 worker는 노드 제목, 설명, 요약을 앱 언어로 쓰고, 명령, 페이로드, URL, 요청과 응답 원문, 도구 인자는 그대로 둔다.
+- planner는 intent를 더할 때 근거가 된 fact와 finding의 id를 parent_ids로 여럿 넘길 수 있고, 각각에서 derived_from으로 잇는다.
+- parent_ids가 비어 있으면 goal에서 spawns로 잇고, 이 그래프의 fact나 finding이 아닌 id가 섞이면 그 intent는 만들지 않고 거절한다.
 - worker는 시작할 때 맡은 intent가 근거로 삼은 노드의 id, 제목, 설명을 받는다.
 - 확인 intent의 worker는 이 근거 목록을 받지 않는다.
 - worker는 finding을 기록할 때 근거가 된 fact의 id를 basedOn으로 여럿 넘길 수 있고, 증거 fact와 함께 각각 proves로 잇는다.
 - worker 하나는 intent 하나를 맡아 실행한다.
+- worker는 첫 입력으로 맡은 intent와 그래프 요약을 받고, 요약은 중복을 피하고 단서를 fact로 넘기기 위한 참고로만 쓴다.
+- worker는 record_fact로 관찰을 한 건의 fact(요약, 상세, 근거 한 줄, observed 또는 inferred)로 묶어 남기고, 직접 재현한 취약점만 report_finding으로 남긴다.
+- worker가 턴 예산을 다 쓰면 요청 도구를 막고 마무리 지시를 보낸 뒤 10턴 안에 기록과 finish를 하게 하며, 그 안에 끝내면 intent는 exhausted로 남는다.
 - 동시에 도는 worker 수는 설정값으로 제한하고 기본값은 3이다.
 - 동시에 도는 worker들은 스캔의 guard 하나를 함께 써서 요청 간격과 요청 상한을 나눠 쓴다.
 - 실행 한 번에 planner가 더하는 intent 수(기본 20, 확인 intent 제외), worker당 최대 턴 수(기본 40), 전체 제한 시간(기본 1시간)을 둔다.
