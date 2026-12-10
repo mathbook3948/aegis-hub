@@ -511,7 +511,8 @@ describe('ScanRunner', () => {
     expect(listFindings(db)[0]?.evidence).toBe('Set-Cookie: sid=1')
     const verifyPrompt = workerPrompts.find((p) => p.includes('Title: Session cookie can leak'))
     expect(verifyPrompt).toBeDefined()
-    expect(verifyPrompt).not.toContain('## Nodes this intent is based on')
+    expect(verifyPrompt).toContain(`#${tls} [fact] TLS 1.0 accepted`)
+    expect(verifyPrompt).toContain(`#${cookie} [fact] Session cookie lacks Secure`)
     const hijack = detail.nodes.find((n) => n.title === 'Session hijack')
     const parents = detail.edges.filter((e) => e.dstId === hijack?.id)
     expect(parents).toEqual([

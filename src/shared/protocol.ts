@@ -44,12 +44,21 @@ export type SecretReply =
 
 export const SERVER_FATAL_EXIT_CODE = 78
 
-export type BrowseAction = { type: 'click'; selector: string } | { type: 'fill'; selector: string; value: string }
+export type BrowseAction =
+  | { type: 'click'; selector: string }
+  | { type: 'fill'; selector: string; value: string }
+  | { type: 'evaluate'; expression: string }
+
+export interface BrowseCookie {
+  name: string
+  value: string
+}
 
 export interface BrowseJob {
   scope: Scope
   url: string
   actions: BrowseAction[]
+  cookies: BrowseCookie[]
   maxRequests: number
   allowWriteMethods: boolean
   proxyPort: number
@@ -73,6 +82,8 @@ export interface BrowseResult {
   requests: number
   blocked: string[]
   actionErrors: string[]
+  evaluations: string[]
+  cookies: BrowseCookie[]
   error: string | null
 }
 

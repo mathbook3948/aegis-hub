@@ -20,12 +20,15 @@
 - 내보내기 버튼은 Findings 화면과 대상 상세의 취약점 탭에 있고, 취약점 탭에서는 그 대상의 finding만 내보낸다.
 - 스캔 전체를 정리한 보고서는 두지 않으며, 결과 공유는 finding 내보내기로 한다.
 - CSV는 Excel이 UTF-8로 읽도록 BOM을 붙이고, `=`, `+`, `-`, `@`, 탭, CR로 시작하는 칸은 앞에 작은따옴표를 붙여 수식으로 실행되지 않게 한다.
+- report_finding은 같은 엔드포인트에 이미 finding이 있으면 거절하고 그 finding을 알려 주며, worker가 다른 취약점이라며 distinct_from에 그 id를 넣을 때만 기록한다.
 - finding이 기록되면 같은 그래프에 그 finding을 재현하는 확인 intent를 바로 만들고, finding에서 derived_from으로 잇는다.
 - 확인 intent는 payload의 verifies에 finding id를 두고, 재현 확인 역할의 모델로 돈다.
 - 확인 worker는 report_finding 대신 record_verification만 쓸 수 있고, 판정(reproduced, not_reproduced, inconclusive)과 단계, 근거를 intent의 verdict에 남긴다.
-- 로그인 상태가 없거나 대상이 응답하지 않는 등 근거가 부족하면 inconclusive이고, 요청 한 번이 실패했다고 not_reproduced로 보지 않는다.
+- 확인 worker는 로그인이 필요하면 기록된 근거의 자격 증명과 단계로 스스로 다시 로그인한다.
+- 다시 로그인해도 세션을 얻지 못하거나 대상이 응답하지 않는 등 근거가 부족하면 inconclusive이고, 요청 한 번이 실패했다고 not_reproduced로 보지 않는다.
+- 확인 worker는 finding을 proves로 가리키는 fact를 근거 목록으로 받는다.
 - 확인 intent의 설명에는 짧은 지시와 recorded-data 구획만 두고, 원래 근거는 그 안에 데이터로만 넣으며, 재테스트 규칙은 재현 확인 시스템 프롬프트에 둔다.
-- 확인 worker도 guard 안에서 읽기 요청만 보내고, 익스플로잇 코드나 쓰기 요청은 만들지 않는다.
+- 확인 worker도 guard 안에서 읽기 요청만 보내고, 익스플로잇 코드는 만들지 않으며, 쓰기 요청은 이미 저장된 값을 그대로 다시 쓰는 경우만 보낸다.
 - finding의 재현 상태는 가장 최근 확인 intent로 정하며, 열려 있거나 돌면 checking, verdict가 있으면 그 판정, 없으면 inconclusive다.
 - 사용자는 finding을 다시 확인할 수 있고, 작업이 멈춰 있으면 planner 없이 확인 intent만 돈다.
 - 사용자가 누른 다시 확인은 payload에 retest를 두고, 그 verdict로 상태를 바꾼다.
