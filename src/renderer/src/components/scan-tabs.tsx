@@ -1,8 +1,16 @@
-import { type ReactNode, useCallback, useState } from 'react'
+import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { Bot, Flag, MessageSquare, Play, RotateCcw, Wrench } from 'lucide-react'
-import type { ScanDetail, ScanNode, Severity, TimelineEvent } from '@shared/api'
+import type {
+  Finding,
+  Page,
+  PageParams,
+  ScanDetail,
+  ScanNode,
+  TimelineEvent,
+  ToolCallPage,
+  ToolCallSummary
+} from '@shared/api'
 import {
-  EmptyRow,
   ErrorText,
   FindingStatus,
   LinkRow,
@@ -15,9 +23,10 @@ import {
 import { describeOutcome } from '@renderer/components/node-sheet'
 import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-graph'
 import { Badge } from '@renderer/components/ui/badge'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
+import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
+import { TAB_HEIGHT, VirtualList, VirtualTable } from '@renderer/components/virtual-list'
 import { type Locale, useI18n } from '@renderer/i18n'
-import { usePolling, useQuery } from '@renderer/lib/hooks'
+import { staticList, useCursorList, usePolling, useQuery } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
 import { parseMarkdown } from '@renderer/lib/markdown'
 import { cn } from '@renderer/lib/utils'
@@ -27,49 +36,52 @@ const POLL_MS = 2000
 export function ChecksTable({ detail, onSelect }: { detail: ScanDetail; onSelect: (id: number) => void }) {
   const { t, say } = useI18n()
   const title = useNodeTitle()
-  const intents = detail.nodes.filter((n) => n.kind === 'intent')
+  const intents = useMemo(() => staticList(detail.nodes.filter((n) => n.kind === 'intent')), [detail.nodes])
   const yields = (id: number) => detail.edges.filter((e) => e.srcId === id && e.rel === 'yields').length
   return (
-    <Table>
-      <TableHeader>
+    <VirtualTable
+      list={intents}
+      colSpan={4}
+      maxHeight="20rem"
+      empty={t.scans.noNodes}
+      getKey={(node) => node.id}
+      head={
         <TableRow>
           <TableHead className="w-2/5 pl-4">{t.scans.check}</TableHead>
           <TableHead>{t.scans.state}</TableHead>
           <TableHead className="w-3/5">{t.scans.result}</TableHead>
           <TableHead className="pr-4 text-right">{t.scans.facts}</TableHead>
         </TableRow>
-      </TableHeader>
-      <TableBody>
-        {intents.length === 0 ? (
-          <EmptyRow colSpan={4} text={t.scans.noNodes} />
-        ) : (
-          intents.map((node) => {
-            const outcome = describeOutcome(node.payload.outcome, say)
-            return (
-              <LinkRow key={node.id} open={() => onSelect(node.id)} label={t.scans.openNode(title(node))}>
-                <TableCell className="max-w-0 truncate pl-4 font-medium" title={title(node)}>
-                  {title(node)}
-                </TableCell>
-                <TableCell>
-                  <NodeBadge node={node} />
-                </TableCell>
-                <TableCell className="max-w-0 truncate text-xs text-muted-foreground" title={outcome}>
-                  {outcome || '-'}
-                </TableCell>
-                <TableCell className="pr-4 text-right text-xs tabular-nums">{yields(node.id)}</TableCell>
-              </LinkRow>
-            )
-          })
-        )}
-      </TableBody>
-    </Table>
+      }
+      renderRow={(node, measure) => {
+        const outcome = describeOutcome(node.payload.outcome, say)
+        return (
+          <LinkRow key={node.id} measure={measure} open={() => onSelect(node.id)} label={t.scans.openNode(title(node))}>
+            <TableCell className="max-w-0 truncate pl-4 font-medium" title={title(node)}>
+              {title(node)}
+            </TableCell>
+            <TableCell>
+              <NodeBadge node={node} />
+            </TableCell>
+            <TableCell className="max-w-0 truncate text-xs text-muted-foreground" title={outcome}>
+              {outcome || '-'}
+            </TableCell>
+            <TableCell className="pr-4 text-right text-xs tabular-nums">{yields(node.id)}</TableCell>
+          </LinkRow>
+        )
+      }}
+    />
   )
 }
 
-function useLive<T>(load: () => Promise<T>, active: boolean) {
-  const query = useQuery(load, 'scan.updated')
-  usePolling(query.reload, active, POLL_MS)
-  return query
+function useLive<T, P extends Page<T>>(load: (params: PageParams) => Promise<P>, active: boolean) {
+  const list = useCursorList<T, P>(load, 'scan.updated')
+  usePolling(list.reload, active, POLL_MS)
+  return list
+}
+
+function eventKey(event: TimelineEvent): string {
+  return `${event.kind}-${'id' in event ? event.id : 'nodeId' in event ? event.nodeId : ''}-${event.at}`
 }
 
 export function Timeline({
@@ -84,11 +96,10 @@ export function Timeline({
   const { t, time, locale } = useI18n()
   const title = useNodeTitle()
   const scanId = detail.scan.id
-  const load = useCallback(() => server.call('scan.timeline', { scanId }), [scanId])
-  const events = useLive(load, active)
+  const load = useCallback((params: PageParams) => server.call('scan.timeline', { scanId, ...params }), [scanId])
+  const events = useLive<TimelineEvent, Page<TimelineEvent>>(load, active)
   const byId = new Map(detail.nodes.map((n) => [n.id, n]))
   const goal = detail.nodes.find((n) => n.kind === 'goal')
-  const list = events.data ?? []
 
   const row = (event: TimelineEvent): { icon: ReactNode; text: ReactNode; node: ScanNode | undefined } => {
     if (event.kind === 'scan') {
@@ -165,40 +176,40 @@ export function Timeline({
   }
 
   return (
-    <div>
-      <ErrorText error={events.error} />
-      {events.data && list.length === 0 && (
-        <p className="p-6 text-center text-muted-foreground text-sm">{t.scans.noTimeline}</p>
-      )}
-      <ol className="divide-y">
-        {list.map((event, i) => {
-          const { icon, text, node } = row(event)
-          const key = `${event.kind}-${'id' in event ? event.id : 'nodeId' in event ? event.nodeId : i}-${event.at}`
-          const body = (
-            <>
-              <span className="w-36 shrink-0 text-muted-foreground text-xs tabular-nums">{time(event.at)}</span>
-              <span className="shrink-0">{icon}</span>
-              <span className="min-w-0 flex-1 text-sm">{text}</span>
-            </>
-          )
-          return (
-            <li key={key}>
-              {node ? (
-                <button
-                  type="button"
-                  className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
-                  onClick={() => onSelect(node.id)}
-                >
-                  {body}
-                </button>
-              ) : (
-                <div className="flex items-center gap-3 px-4 py-2">{body}</div>
-              )}
-            </li>
-          )
-        })}
-      </ol>
-    </div>
+    <VirtualList
+      list={events}
+      empty={t.scans.noTimeline}
+      getKey={eventKey}
+      gap={0}
+      estimate={37}
+      maxHeight={TAB_HEIGHT}
+      className="[&_ol]:divide-y"
+      renderItem={(event, measure) => {
+        const { icon, text, node } = row(event)
+        const body = (
+          <>
+            <span className="w-36 shrink-0 text-muted-foreground text-xs tabular-nums">{time(event.at)}</span>
+            <span className="shrink-0">{icon}</span>
+            <span className="min-w-0 flex-1 text-sm">{text}</span>
+          </>
+        )
+        return (
+          <li key={eventKey(event)} {...measure}>
+            {node ? (
+              <button
+                type="button"
+                className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+                onClick={() => onSelect(node.id)}
+              >
+                {body}
+              </button>
+            ) : (
+              <div className="flex items-center gap-3 px-4 py-2">{body}</div>
+            )}
+          </li>
+        )
+      }}
+    />
   )
 }
 
@@ -214,17 +225,17 @@ export function ToolCalls({
   const { t, time } = useI18n()
   const title = useNodeTitle()
   const scanId = detail.scan.id
-  const load = useCallback(() => server.call('scan.toolCalls', { scanId }), [scanId])
-  const calls = useLive(load, active)
   const [tool, setTool] = useState('all')
+  const load = useCallback(
+    (params: PageParams) => server.call('scan.toolCalls', { scanId, ...params, ...(tool === 'all' ? {} : { tool }) }),
+    [scanId, tool]
+  )
+  const calls = useLive<ToolCallSummary, ToolCallPage>(load, active)
   const byId = new Map(detail.nodes.map((n) => [n.id, n]))
-  const all = calls.data?.items ?? []
-  const tools = [...new Set(all.map((c) => c.tool))].sort()
-  const visible = tool === 'all' ? all : all.filter((c) => c.tool === tool)
+  const tools = calls.page?.tools ?? []
 
   return (
     <div>
-      <ErrorText error={calls.error} />
       <div className="flex items-center gap-3 border-b p-3">
         <SelectField
           label={t.scans.toolFilter}
@@ -234,8 +245,13 @@ export function ToolCalls({
           className="w-40"
         />
       </div>
-      <Table>
-        <TableHeader>
+      <VirtualTable
+        list={calls}
+        colSpan={5}
+        maxHeight="max(16rem, calc(100svh - 35rem))"
+        empty={t.scans.noCalls}
+        getKey={(call) => call.id}
+        head={
           <TableRow>
             <TableHead className="pl-4">{t.scans.time}</TableHead>
             <TableHead>{t.scans.tool}</TableHead>
@@ -243,59 +259,50 @@ export function ToolCalls({
             <TableHead className="hidden w-2/5 lg:table-cell">{t.scans.check}</TableHead>
             <TableHead className="pr-4 text-right">{t.scans.elapsed}</TableHead>
           </TableRow>
-        </TableHeader>
-        <TableBody>
-          {visible.length === 0 ? (
-            <EmptyRow colSpan={5} text={t.scans.noCalls} />
+        }
+        renderRow={(call, measure) => {
+          const node = call.nodeId === null ? undefined : byId.get(call.nodeId)
+          const summary = call.summary
+          const cells = (
+            <>
+              <TableCell className="pl-4 text-xs text-muted-foreground tabular-nums">{time(call.createdAt)}</TableCell>
+              <TableCell>
+                <Badge variant="secondary" className="font-mono">
+                  {call.tool}
+                </Badge>
+              </TableCell>
+              <TableCell className="max-w-0 truncate font-mono text-xs" title={summary}>
+                {call.error && <span className="mr-2 font-sans text-destructive">{t.scans.error}</span>}
+                {summary}
+              </TableCell>
+              <TableCell className="hidden max-w-0 truncate text-xs lg:table-cell">
+                {node ? title(node) : '-'}
+              </TableCell>
+              <TableCell className="pr-4 text-right text-xs text-muted-foreground tabular-nums">
+                {t.scans.duration(call.durationMs)}
+              </TableCell>
+            </>
+          )
+          return node ? (
+            <LinkRow key={call.id} measure={measure} open={() => onSelect(node.id)} label={t.scans.openNode(summary)}>
+              {cells}
+            </LinkRow>
           ) : (
-            visible.map((call) => {
-              const node = call.nodeId === null ? undefined : byId.get(call.nodeId)
-              const summary = call.summary
-              const cells = (
-                <>
-                  <TableCell className="pl-4 text-xs text-muted-foreground tabular-nums">
-                    {time(call.createdAt)}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant="secondary" className="font-mono">
-                      {call.tool}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="max-w-0 truncate font-mono text-xs" title={summary}>
-                    {call.error && <span className="mr-2 font-sans text-destructive">{t.scans.error}</span>}
-                    {summary}
-                  </TableCell>
-                  <TableCell className="hidden max-w-0 truncate text-xs lg:table-cell">
-                    {node ? title(node) : '-'}
-                  </TableCell>
-                  <TableCell className="pr-4 text-right text-xs text-muted-foreground tabular-nums">
-                    {t.scans.duration(call.durationMs)}
-                  </TableCell>
-                </>
-              )
-              return node ? (
-                <LinkRow key={call.id} open={() => onSelect(node.id)} label={t.scans.openNode(summary)}>
-                  {cells}
-                </LinkRow>
-              ) : (
-                <TableRow key={call.id}>{cells}</TableRow>
-              )
-            })
-          )}
-        </TableBody>
-      </Table>
+            <TableRow key={call.id} {...measure}>
+              {cells}
+            </TableRow>
+          )
+        }}
+      />
     </div>
   )
 }
 
-export function ScanFindings({ detail, onSelect }: { detail: ScanDetail; onSelect: (id: number) => void }) {
+export function ScanFindings({ targetId, onSelect }: { targetId: number; onSelect: (id: number) => void }) {
   const { t, time, locale } = useI18n()
-  const targetId = detail.scan.targetId
-  const load = useCallback(() => server.call('finding.list', { targetId }), [targetId])
-  const findings = useQuery(load, 'scan.updated')
+  const load = useCallback((params: PageParams) => server.call('finding.page', { targetId, ...params }), [targetId])
+  const findings = useCursorList<Finding>(load, 'scan.updated')
   const [error, setError] = useState<unknown>(null)
-  const known = new Map((findings.data ?? []).map((f) => [f.id, f]))
-  const list = detail.nodes.filter((n) => n.kind === 'finding')
 
   const retest = async (id: number) => {
     setError(null)
@@ -309,9 +316,13 @@ export function ScanFindings({ detail, onSelect }: { detail: ScanDetail; onSelec
 
   return (
     <div>
-      <ErrorText error={error ?? findings.error} />
-      <Table>
-        <TableHeader>
+      <ErrorText error={error} />
+      <VirtualTable
+        list={findings}
+        colSpan={5}
+        empty={t.scans.noScanFindings}
+        getKey={(f) => f.id}
+        head={
           <TableRow>
             <TableHead className="pl-4">{t.scans.severity}</TableHead>
             <TableHead className="w-full">{t.findings.finding}</TableHead>
@@ -319,51 +330,37 @@ export function ScanFindings({ detail, onSelect }: { detail: ScanDetail; onSelec
             <TableHead className="hidden lg:table-cell">{t.findings.found}</TableHead>
             <TableHead className="pr-4 text-right">{t.common.actions}</TableHead>
           </TableRow>
-        </TableHeader>
-        <TableBody>
-          {list.length === 0 ? (
-            <EmptyRow colSpan={5} text={t.scans.noScanFindings} />
-          ) : (
-            list.map((node) => {
-              const f = known.get(node.id)
-              return (
-                <LinkRow key={node.id} open={() => onSelect(node.id)} label={t.findings.detailsLabel(node.title)}>
-                  <TableCell className="pl-4">
-                    <SeverityBadge severity={f?.severity ?? severityOf(node)} />
-                  </TableCell>
-                  <TableCell className="max-w-0 truncate font-medium" title={node.title}>
-                    {node.title}
-                  </TableCell>
-                  <TableCell>{f ? <FindingStatus finding={f} /> : <NodeBadge node={node} />}</TableCell>
-                  <TableCell className="hidden text-xs text-muted-foreground tabular-nums lg:table-cell">
-                    {time(node.createdAt)}
-                  </TableCell>
-                  <RowActions>
-                    {f?.state === 'confirmed' && (
-                      <IconAction
-                        icon={RotateCcw}
-                        tip={t.findings.retest}
-                        label={t.findings.retestLabel(f.title)}
-                        disabled={f.verification?.state === 'checking'}
-                        onClick={() => void retest(f.id)}
-                      />
-                    )}
-                  </RowActions>
-                </LinkRow>
-              )
-            })
-          )}
-        </TableBody>
-      </Table>
+        }
+        renderRow={(f, measure) => (
+          <LinkRow key={f.id} measure={measure} open={() => onSelect(f.id)} label={t.findings.detailsLabel(f.title)}>
+            <TableCell className="pl-4">
+              <SeverityBadge severity={f.severity} />
+            </TableCell>
+            <TableCell className="max-w-0 truncate font-medium" title={f.title}>
+              {f.title}
+            </TableCell>
+            <TableCell>
+              <FindingStatus finding={f} />
+            </TableCell>
+            <TableCell className="hidden text-xs text-muted-foreground tabular-nums lg:table-cell">
+              {time(f.createdAt)}
+            </TableCell>
+            <RowActions>
+              {f.state === 'confirmed' && (
+                <IconAction
+                  icon={RotateCcw}
+                  tip={t.findings.retest}
+                  label={t.findings.retestLabel(f.title)}
+                  disabled={f.verification?.state === 'checking'}
+                  onClick={() => void retest(f.id)}
+                />
+              )}
+            </RowActions>
+          </LinkRow>
+        )}
+      />
     </div>
   )
-}
-
-const SEVERITY_SET = new Set<string>(['critical', 'high', 'medium', 'low', 'info'])
-
-function severityOf(node: ScanNode): Severity {
-  const value = node.payload.severity
-  return typeof value === 'string' && SEVERITY_SET.has(value) ? (value as Severity) : 'info'
 }
 
 export function ReportView({ scanId, locale }: { scanId: number; locale: Locale }) {

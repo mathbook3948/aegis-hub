@@ -25,6 +25,7 @@ export const codesKo: MessageCatalog = {
   'scan.interrupted': () => '앱이 다시 시작되어 중단되었습니다.',
   'scan.nothing_finished': ({ reason }, render) => `끝난 점검이 없습니다: ${render(reason)}`,
   'scan.planner_failed': () => '플래너 모델에 연결하지 못했습니다.',
+  'page.bad_cursor': () => '목록 위치가 올바르지 않습니다. 목록을 다시 불러오세요.',
   'scan.nothing_ran': () => '실행된 점검이 없습니다.',
   'scan.goal': ({ host }) => `${host}의 취약점 찾기`,
   'scan.verify_intent': ({ title }) => `재현 확인: ${title}`,

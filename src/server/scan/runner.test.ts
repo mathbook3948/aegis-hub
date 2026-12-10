@@ -10,7 +10,7 @@ import {
 import type { ScanStatus } from '@shared/api'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { checklists } from '../checklists'
-import { listAssets } from '../assets'
+import { pageAssets } from '../assets'
 import { openDatabase, type AegisDb } from '../db'
 import { createTarget, getTarget } from '../targets'
 import { ScanRunner } from './runner'
@@ -74,7 +74,7 @@ function respond(worker: AssistantMessage[] = [], planner: FauxResponseFactory =
 }
 
 const workerMessages = (r: ScanRunner, scanId: number) =>
-  r.store.timeline(scanId).filter((e) => e.kind === 'message' && e.agent === 'worker')
+  r.store.timeline(scanId, { limit: 200 }).items.filter((e) => e.kind === 'message' && e.agent === 'worker')
 
 beforeEach(() => {
   db = openDatabase(':memory:')
@@ -129,10 +129,10 @@ describe('ScanRunner', () => {
     expect(detail.edges.some((e) => e.rel === 'proves' && e.dstId === finding?.id)).toBe(true)
     expect(r.store.countAttempts(scan.id)).toBe(1)
     const recon = detail.nodes.find((n) => n.kind === 'intent' && n.payload.checklist === checklists[0]?.id)
-    expect(r.store.attemptsOf(scan.id, recon?.id ?? 0)).toMatchObject([
+    expect(r.store.attemptsOf(scan.id, recon?.id ?? 0).items).toMatchObject([
       { tool: 'curl', request: { url: 'https://app.example.com/admin' }, error: null }
     ])
-    const transcript = r.store.messagesOf(scan.id, recon?.id ?? 0)
+    const transcript = r.store.messagesOf(scan.id, recon?.id ?? 0).items
     expect(transcript.map((m) => m.toolCalls.map((c) => c.name))).toEqual([['curl'], ['record_finding'], ['finish']])
     expect(transcript[0]).toMatchObject({ agent: 'worker', stopReason: 'toolUse' })
     expect(JSON.parse(transcript[0]?.toolCalls[0]?.args ?? '{}')).toEqual({ url: 'https://app.example.com/admin' })
@@ -145,19 +145,35 @@ describe('ScanRunner', () => {
     expect(planned.map((n) => n.payload.checklist)).toEqual(checklists.slice(1).map((c) => c.id))
     expect(planned.every((n) => n.detail.startsWith('From the menu.\n\n# '))).toBe(true)
     expect(r.store.toolCallsOf(scan.id)).toMatchObject({
-      total: 1,
+      tools: ['curl'],
+      next: null,
       items: [{ tool: 'curl', nodeId: recon?.id, summary: 'https://app.example.com/admin', error: false }]
     })
-    const timeline = r.store.timeline(scan.id)
-    expect(timeline[0]).toMatchObject({ kind: 'scan', phase: 'started' })
-    expect(timeline.at(-1)).toMatchObject({ kind: 'scan', phase: 'finished' })
+    const timeline = r.store.timeline(scan.id, { limit: 200 }).items
+    expect(timeline.at(-1)).toMatchObject({ kind: 'scan', phase: 'started' })
+    expect(timeline[0]).toMatchObject({ kind: 'scan', phase: 'finished' })
     expect(timeline.filter((e) => e.kind === 'node')).toHaveLength(detail.nodes.length)
     expect(timeline.filter((e) => e.kind === 'message' && e.agent === 'planner').length).toBeGreaterThan(0)
     const call = timeline.findIndex((e) => e.kind === 'attempt')
     const asked = timeline.findIndex((e) => e.kind === 'message' && e.tools.includes('curl'))
     expect(asked).toBeGreaterThan(-1)
-    expect(call).toBeGreaterThan(asked)
-    expect(timeline.map((e) => e.at)).toEqual(timeline.map((e) => e.at).toSorted())
+    expect(call).toBeLessThan(asked)
+    expect(timeline.map((e) => e.at)).toEqual(
+      timeline
+        .map((e) => e.at)
+        .toSorted()
+        .toReversed()
+    )
+    const paged: typeof timeline = []
+    let cursor: string | null = null
+    do {
+      const page = r.store.timeline(scan.id, { cursor, limit: 3 })
+      paged.push(...page.items)
+      cursor = page.next
+    } while (cursor !== null)
+    expect(paged).toEqual(timeline)
+    const calls = r.store.toolCallsOf(scan.id, { tool: 'nmap' })
+    expect(calls).toMatchObject({ items: [], tools: ['curl'] })
     expect(updates.at(-1)).toBe('done')
   })
 
@@ -342,7 +358,7 @@ describe('ScanRunner', () => {
     expect(intents).toHaveLength(2)
     const added = intents.at(-1)
     expect(added).toMatchObject({ title: 'Check the exposed Redis', state: 'done', payload: { priority: 'high' } })
-    expect(r.store.messagesOf(scan.id, null).map((m) => m.agent)).toContain('planner')
+    expect(r.store.messagesOf(scan.id, null).items.map((m) => m.agent)).toContain('planner')
     const goal = detail.nodes.find((n) => n.kind === 'goal')
     expect(detail.edges).toContainEqual({ srcId: goal?.id, dstId: added?.id, rel: 'spawns' })
   })
@@ -432,8 +448,8 @@ describe('ScanRunner', () => {
     expect(intents.filter((n) => n.payload.checklist === checklists[0]?.id)).toHaveLength(1)
     expect(intents.map((n) => n.title)).toContain('Look at cookies')
     expect(workers[0]).toContain('in Korean')
-    expect(r.store.runsOf(first.id).map((run) => run.status)).toEqual(['done', 'done'])
-    expect(r.store.timeline(first.id).filter((e) => e.kind === 'scan')).toHaveLength(4)
+    expect(r.store.runsOf(first.id).items.map((run) => run.status)).toEqual(['done', 'done'])
+    expect(r.store.timeline(first.id).items.filter((e) => e.kind === 'scan')).toHaveLength(4)
   })
 
   test('the scan starts with recon and the planner picks menu items from what changed', async () => {
@@ -527,7 +543,7 @@ describe('ScanRunner', () => {
     await until(() => intentStates(r, scan.id)[0] === 'done')
     expect(r.pause(scan.id)).toBe(true)
     await new Promise((resolve) => setTimeout(resolve, 150))
-    expect(r.store.messagesOf(scan.id, null)).toEqual([])
+    expect(r.store.messagesOf(scan.id, null).items).toEqual([])
     expect(r.resume(scan.id)).toBe(true)
     await r.idle()
     expect(intentStates(r, scan.id)).toEqual(checklists.map(() => 'done'))
@@ -581,8 +597,8 @@ describe('ScanRunner', () => {
     await r.idle()
     expect(seen.at(-1)).toContain('Please look at /api/v2 too.')
     expect(r.store.ownerMessages(scan.id)[0]?.deliveredAt).not.toBeNull()
-    expect(r.store.messagesOf(scan.id, recon?.id ?? 0)).toHaveLength(2)
-    expect(r.store.timeline(scan.id).some((e) => e.kind === 'owner' && e.nodeId === recon?.id)).toBe(true)
+    expect(r.store.messagesOf(scan.id, recon?.id ?? 0).items).toHaveLength(2)
+    expect(r.store.timeline(scan.id).items.some((e) => e.kind === 'owner' && e.nodeId === recon?.id)).toBe(true)
     expect(() => r.message(scan.id, recon?.id ?? 0, 'too late')).toThrow(/only be sent while/)
   })
 
@@ -611,7 +627,7 @@ describe('ScanRunner', () => {
     r.resume(scan.id)
     await r.idle()
     expect(prompts.filter((p) => p.includes('The login form is at /account/signin.'))).toHaveLength(1)
-    expect(r.store.messagesOf(scan.id, recon?.id ?? 0)).toHaveLength(2)
+    expect(r.store.messagesOf(scan.id, recon?.id ?? 0).items).toHaveLength(2)
     expect(intentStates(r, scan.id)).toEqual(checklists.map(() => 'done'))
   })
 
@@ -663,7 +679,7 @@ describe('ScanRunner', () => {
     await until(() => intentStates(r, scan.id).filter((s) => s === 'done').length === 1)
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect(intentStates(r, scan.id)).toEqual(['done'])
-    expect(r.store.messagesOf(scan.id, null)).toEqual([])
+    expect(r.store.messagesOf(scan.id, null).items).toEqual([])
     expect(r.store.getScan(scan.id)).toMatchObject({ status: 'running', pausedAt: expect.any(String) })
     expect(r.resume(scan.id)).toBe(true)
     await r.idle()
@@ -775,7 +791,7 @@ describe('ScanRunner', () => {
     r.resume(scan.id)
     await r.idle()
     expect(intentStates(r, scan.id).every((s) => s === 'done')).toBe(true)
-    expect(r.store.messagesOf(scan.id, first?.id ?? 0)).toHaveLength(2)
+    expect(r.store.messagesOf(scan.id, first?.id ?? 0).items).toHaveLength(2)
     expect(r.rerunIntent(scan.id, first?.id ?? 0)).toBe(false)
   })
 
@@ -799,7 +815,7 @@ describe('ScanRunner', () => {
     await r.idle()
     expect(probed).toEqual(['app.example.com:22', 'app.example.com:6379'])
     expect(r.store.countAttempts(scan.id)).toBe(1)
-    expect(listAssets(db, target.id).ports).toMatchObject([{ scanId: scan.id, detail: { port: 6379 } }])
+    expect(pageAssets(db, target.id, 'port').items).toMatchObject([{ scanId: scan.id, detail: { port: 6379 } }])
     expect(r.store.summaryOf(target.id)?.stats).toMatchObject({ attempts: 1 })
   })
 
@@ -815,7 +831,7 @@ describe('ScanRunner', () => {
       state: 'blocked',
       payload: { outcome: { kind: 'stopped', reason: { code: 'scan.interrupted' } } }
     })
-    expect(store.runsOf(id)).toMatchObject([{ status: 'failed' }])
+    expect(store.runsOf(id).items).toMatchObject([{ status: 'failed' }])
   })
 
   test('does not start without a usable model', async () => {

@@ -95,6 +95,7 @@ export const en = {
     allStatuses: 'All statuses',
     all: 'All',
     viewAll: 'View all',
+    loadingMore: 'Loading more',
     refresh: 'Refresh',
     save: 'Save'
   },

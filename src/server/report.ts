@@ -31,7 +31,7 @@ export function buildReport(db: AegisDb, store: ScanStore, scanId: number, local
     `- ${r.target}: ${inline(target.value)}`,
     `- ${r.goal}: ${ui.goalState[scan.goal]}`,
     `- ${r.status}: ${ui.scanStatus[scan.status]}${scan.error ? ` (${inline(say(scan.error))})` : ''}`,
-    `- ${r.runs}: ${store.runsOf(scanId).length}`,
+    `- ${r.runs}: ${store.countRuns(scanId)}`,
     `- ${r.started}: ${scan.startedAt ?? '-'}`,
     `- ${r.finished}: ${scan.finishedAt ?? '-'}`,
     `- ${r.toolCalls}: ${store.countAttempts(scan.id)}`,

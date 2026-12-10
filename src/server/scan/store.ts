@@ -1,5 +1,7 @@
 import type {
   OwnerMessage,
+  Page,
+  PageParams,
   AgentMessage,
   AgentName,
   AgentToolCall,
@@ -26,6 +28,7 @@ import type { AegisDb } from '../db'
 import { AppError } from '@shared/i18n/errors'
 import { isAppMessage, message } from '@shared/i18n/messages'
 import { addUsage } from '../usage'
+import { decodeCursor, pageLimit, toPage } from '../paging'
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
 
@@ -140,12 +143,21 @@ export class ScanStore {
     return stats
   }
 
-  runsOf(scanId: number): ScanRun[] {
+  runsOf(scanId: number, params: PageParams = {}): Page<ScanRun> {
     this.getScan(scanId)
+    const limit = pageLimit(params)
+    const after = decodeCursor(params.cursor, ['number'])
     const rows = this.db
-      .prepare(`SELECT * FROM scan_run WHERE scan_id = ? ORDER BY id DESC LIMIT ${MAX_LISTED}`)
-      .all(scanId) as unknown as RunRow[]
-    return rows.map(toRun)
+      .prepare(
+        `SELECT run.*, (SELECT COUNT(*) FROM scan_run prior WHERE prior.scan_id = run.scan_id AND prior.id <= run.id) AS number
+         FROM scan_run run WHERE run.scan_id = ? AND run.id < ? ORDER BY run.id DESC LIMIT ?`
+      )
+      .all(scanId, after?.[0] ?? Number.MAX_SAFE_INTEGER, limit + 1) as unknown as RunRow[]
+    return toPage(rows, limit, toRun, (r) => [r.id])
+  }
+
+  countRuns(scanId: number): number {
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM scan_run WHERE scan_id = ?').get(scanId) as { n: number }).n
   }
 
   markRunning(id: number): void {
@@ -246,26 +258,35 @@ export class ScanStore {
     })
   }
 
-  messagesOf(scanId: number, nodeId: number | null): AgentMessage[] {
+  messagesOf(scanId: number, nodeId: number | null, params: PageParams = {}): Page<AgentMessage> {
+    const limit = pageLimit(params)
+    const after = Number(decodeCursor(params.cursor, ['number'])?.[0] ?? 0)
     const rows = this.db
       .prepare(
         nodeId === null
-          ? `SELECT * FROM agent_message WHERE scan_id = ? AND agent = 'planner' ORDER BY id LIMIT ${MAX_MESSAGES_SHOWN}`
-          : `SELECT * FROM agent_message WHERE scan_id = ? AND node_id = ? ORDER BY id LIMIT ${MAX_MESSAGES_SHOWN}`
+          ? `SELECT * FROM agent_message WHERE scan_id = ? AND agent = 'planner' AND id > ? ORDER BY id LIMIT ?`
+          : `SELECT * FROM agent_message WHERE scan_id = ? AND node_id = ? AND id > ? ORDER BY id LIMIT ?`
       )
-      .all(...(nodeId === null ? [scanId] : [scanId, nodeId])) as unknown as AgentMessageRow[]
-    return rows.map((r) => ({
-      id: r.id,
-      agent: r.agent,
-      model: r.model,
-      text: r.text,
-      toolCalls: JSON.parse(r.tool_calls_json) as AgentToolCall[],
-      stopReason: r.stop_reason,
-      inputTokens: r.input_tokens,
-      outputTokens: r.output_tokens,
-      cacheReadTokens: r.cache_read_tokens,
-      createdAt: r.created_at
-    }))
+      .all(
+        ...(nodeId === null ? [scanId, after, limit + 1] : [scanId, nodeId, after, limit + 1])
+      ) as unknown as AgentMessageRow[]
+    return toPage(
+      rows,
+      limit,
+      (r) => ({
+        id: r.id,
+        agent: r.agent,
+        model: r.model,
+        text: r.text,
+        toolCalls: JSON.parse(r.tool_calls_json) as AgentToolCall[],
+        stopReason: r.stop_reason,
+        inputTokens: r.input_tokens,
+        outputTokens: r.output_tokens,
+        cacheReadTokens: r.cache_read_tokens,
+        createdAt: r.created_at
+      }),
+      (r) => [r.id]
+    )
   }
 
   usageOf(scanId: number): TokenUsage {
@@ -363,27 +384,27 @@ export class ScanStore {
       )
   }
 
-  attemptsOf(scanId: number, nodeId: number): ScanAttempt[] {
+  attemptsOf(scanId: number, nodeId: number, params: PageParams = {}): Page<ScanAttempt> {
     this.getScan(scanId)
-    return this.db
-      .prepare('SELECT * FROM attempt WHERE scan_id = ? AND node_id = ? ORDER BY id')
-      .all(scanId, nodeId)
-      .map((row) => toAttempt(row as unknown as AttemptRow))
+    const limit = pageLimit(params)
+    const after = Number(decodeCursor(params.cursor, ['number'])?.[0] ?? 0)
+    const rows = this.db
+      .prepare('SELECT * FROM attempt WHERE scan_id = ? AND node_id = ? AND id > ? ORDER BY id LIMIT ?')
+      .all(scanId, nodeId, after, limit + 1) as unknown as AttemptRow[]
+    return toPage(rows, limit, toAttempt, (r) => [r.id])
   }
 
-  toolCallsOf(scanId: number): ToolCallPage {
+  toolCallsOf(scanId: number, params: PageParams & { tool?: string } = {}): ToolCallPage {
     this.getScan(scanId)
+    const limit = pageLimit(params)
+    const before = Number(decodeCursor(params.cursor, ['number'])?.[0] ?? Number.MAX_SAFE_INTEGER)
+    const tool = typeof params.tool === 'string' && params.tool !== '' ? params.tool : null
     const rows = this.db
       .prepare(
-        `SELECT id, node_id, tool, error IS NOT NULL AS failed, duration_ms, created_at,
-           substr(trim(
-             COALESCE(json_extract(request_json, '$.method'), '') || ' ' ||
-             COALESCE(json_extract(request_json, '$.url'), json_extract(request_json, '$.host'),
-                      json_extract(request_json, '$.target'), substr(request_json, 1, ${SUMMARY_CHARS}))
-           ), 1, ${SUMMARY_CHARS}) AS summary
-         FROM (SELECT * FROM attempt WHERE scan_id = ? ORDER BY id DESC LIMIT ${MAX_LISTED}) ORDER BY id`
+        `SELECT id, node_id, tool, error IS NOT NULL AS failed, duration_ms, created_at, ${ATTEMPT_SUMMARY} AS summary
+         FROM attempt WHERE scan_id = ? AND id < ? AND (? IS NULL OR tool = ?) ORDER BY id DESC LIMIT ?`
       )
-      .all(scanId) as {
+      .all(scanId, before, tool, tool, limit + 1) as {
       id: number
       node_id: number | null
       tool: string
@@ -392,17 +413,27 @@ export class ScanStore {
       created_at: string
       summary: string
     }[]
+    const tools = (
+      this.db.prepare('SELECT DISTINCT tool FROM attempt WHERE scan_id = ? ORDER BY tool').all(scanId) as {
+        tool: string
+      }[]
+    ).map((r) => r.tool)
     return {
-      items: rows.map((r) => ({
-        id: r.id,
-        nodeId: r.node_id,
-        tool: r.tool,
-        summary: r.summary,
-        error: r.failed === 1,
-        durationMs: r.duration_ms,
-        createdAt: r.created_at
-      })),
-      total: this.countAttempts(scanId)
+      ...toPage(
+        rows,
+        limit,
+        (r) => ({
+          id: r.id,
+          nodeId: r.node_id,
+          tool: r.tool,
+          summary: r.summary,
+          error: r.failed === 1,
+          durationMs: r.duration_ms,
+          createdAt: r.created_at
+        }),
+        (r) => [r.id]
+      ),
+      tools
     }
   }
 
@@ -446,56 +477,42 @@ export class ScanStore {
     for (const id of ids) mark.run(id)
   }
 
-  timeline(scanId: number): TimelineEvent[] {
-    const runs = this.runsOf(scanId)
-    const events: TimelineEvent[] = runs.map((run) => ({
-      kind: 'scan',
-      at: run.startedAt,
-      phase: 'started',
-      runId: run.id
-    }))
-    const messages = this.db
+  timeline(scanId: number, params: PageParams = {}): Page<TimelineEvent> {
+    this.getScan(scanId)
+    const limit = pageLimit(params)
+    const after = decodeCursor(params.cursor, ['string', 'number', 'number'])
+    const rows = this.db
       .prepare(
-        `SELECT * FROM (SELECT * FROM agent_message WHERE scan_id = ? ORDER BY id DESC LIMIT ${MAX_LISTED}) ORDER BY id`
+        `SELECT * FROM (
+           SELECT 'started' AS k, 0 AS r, id, started_at AS at, NULL AS node_id, NULL AS a, NULL AS b, NULL AS c, 0 AS n1, 0 AS n2
+             FROM scan_run WHERE scan_id = $scan
+           UNION ALL
+           SELECT 'node', 1, id, created_at, id, NULL, NULL, NULL, 0, 0 FROM node WHERE scan_id = $scan
+           UNION ALL
+           SELECT 'owner', 2, id, created_at, node_id, NULL, text, NULL, 0, 0 FROM owner_message WHERE scan_id = $scan
+           UNION ALL
+           SELECT 'message', 3, id, created_at, node_id, agent, substr(text, 1, ${TIMELINE_TEXT}), tool_calls_json,
+                  input_tokens + cache_read_tokens + output_tokens, 0
+             FROM agent_message WHERE scan_id = $scan
+           UNION ALL
+           SELECT 'attempt', 4, id, created_at, node_id, tool, ${ATTEMPT_SUMMARY}, NULL, error IS NOT NULL, duration_ms
+             FROM attempt WHERE scan_id = $scan
+           UNION ALL
+           SELECT 'finished', 5, id, finished_at, NULL, NULL, NULL, NULL, 0, 0
+             FROM scan_run WHERE scan_id = $scan AND finished_at IS NOT NULL
+         )
+         WHERE $at IS NULL OR (at, r, id) < ($at, $r, $id)
+         ORDER BY at DESC, r DESC, id DESC
+         LIMIT $limit`
       )
-      .all(scanId) as unknown as (AgentMessageRow & { node_id: number | null })[]
-    for (const m of messages) {
-      events.push({
-        kind: 'message',
-        at: m.created_at,
-        id: m.id,
-        nodeId: m.node_id,
-        agent: m.agent,
-        text: m.text.slice(0, TIMELINE_TEXT),
-        tools: (JSON.parse(m.tool_calls_json) as AgentToolCall[]).map((c) => c.name),
-        tokens: m.input_tokens + m.cache_read_tokens + m.output_tokens
-      })
-    }
-    for (const a of this.toolCallsOf(scanId).items) {
-      events.push({
-        kind: 'attempt',
-        at: a.createdAt,
-        id: a.id,
-        nodeId: a.nodeId,
-        tool: a.tool,
-        summary: a.summary,
-        error: a.error,
-        durationMs: a.durationMs
-      })
-    }
-    const nodes = this.db.prepare('SELECT id, created_at FROM node WHERE scan_id = ?').all(scanId) as {
-      id: number
-      created_at: string
-    }[]
-    for (const n of nodes) events.push({ kind: 'node', at: n.created_at, nodeId: n.id })
-    for (const m of this.ownerMessages(scanId))
-      events.push({ kind: 'owner', at: m.createdAt, id: m.id, nodeId: m.nodeId, text: m.text })
-    for (const run of runs)
-      if (run.finishedAt) events.push({ kind: 'scan', at: run.finishedAt, phase: 'finished', runId: run.id })
-    return events
-      .map((event, order) => ({ event, order }))
-      .sort((x, y) => (x.event.at < y.event.at ? -1 : x.event.at > y.event.at ? 1 : x.order - y.order))
-      .map(({ event }) => event)
+      .all({
+        scan: scanId,
+        at: after === null ? null : String(after[0]),
+        r: after === null ? 0 : Number(after[1]),
+        id: after === null ? 0 : Number(after[2]),
+        limit: limit + 1
+      }) as unknown as TimelineRow[]
+    return toPage(rows, limit, toEvent, (row) => [row.at, row.r, row.id])
   }
 
   recordAsset(scanId: number, kind: AssetKind, key: string, detail: object): void {
@@ -557,10 +574,60 @@ function emptyStats(): ScanStats {
 const MAX_ASSETS_PER_KIND = 1000
 const MAX_MESSAGE_TEXT = 8000
 const MAX_MESSAGES_PER_RUN = 1500
-const MAX_MESSAGES_SHOWN = 300
-const MAX_LISTED = 2000
 const TIMELINE_TEXT = 240
 const SUMMARY_CHARS = 300
+const ATTEMPT_SUMMARY = `substr(trim(
+  COALESCE(json_extract(request_json, '$.method'), '') || ' ' ||
+  COALESCE(json_extract(request_json, '$.url'), json_extract(request_json, '$.host'),
+           json_extract(request_json, '$.target'), substr(request_json, 1, ${SUMMARY_CHARS}))
+), 1, ${SUMMARY_CHARS})`
+
+interface TimelineRow {
+  k: 'started' | 'node' | 'owner' | 'message' | 'attempt' | 'finished'
+  r: number
+  id: number
+  at: string
+  node_id: number | null
+  a: string | null
+  b: string | null
+  c: string | null
+  n1: number
+  n2: number
+}
+
+function toEvent(row: TimelineRow): TimelineEvent {
+  switch (row.k) {
+    case 'started':
+    case 'finished':
+      return { kind: 'scan', at: row.at, phase: row.k, runId: row.id }
+    case 'node':
+      return { kind: 'node', at: row.at, nodeId: row.id }
+    case 'owner':
+      return { kind: 'owner', at: row.at, id: row.id, nodeId: row.node_id ?? 0, text: row.b ?? '' }
+    case 'message':
+      return {
+        kind: 'message',
+        at: row.at,
+        id: row.id,
+        nodeId: row.node_id,
+        agent: row.a === 'planner' ? 'planner' : 'worker',
+        text: row.b ?? '',
+        tools: (JSON.parse(row.c ?? '[]') as AgentToolCall[]).map((c) => c.name),
+        tokens: row.n1
+      }
+    case 'attempt':
+      return {
+        kind: 'attempt',
+        at: row.at,
+        id: row.id,
+        nodeId: row.node_id,
+        tool: row.a ?? '',
+        summary: row.b ?? '',
+        error: row.n1 === 1,
+        durationMs: row.n2
+      }
+  }
+}
 const MAX_TOOL_CALLS = 20
 const MAX_TOOL_ARGS = 2000
 
@@ -631,6 +698,7 @@ function toScan(row: ScanRow): Scan {
 
 interface RunRow {
   id: number
+  number: number
   status: ScanRun['status']
   error: string | null
   started_at: string
@@ -640,6 +708,7 @@ interface RunRow {
 function toRun(row: RunRow): ScanRun {
   return {
     id: row.id,
+    number: row.number,
     status: row.status,
     error: row.error === null ? null : parseMessage(row.error),
     startedAt: row.started_at,

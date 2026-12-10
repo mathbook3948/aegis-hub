@@ -1,11 +1,9 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { Bug, Coins, Flag, ListChecks } from 'lucide-react'
-import type { ScanDetail, ScanNode, ScanSummary } from '@shared/api'
+import type { Page, PageParams, ScanDetail, ScanNode, ScanRun, ScanSummary } from '@shared/api'
 import {
   CheckCounts,
   Duration,
-  EmptyRow,
-  ErrorText,
   GoalBadge,
   LinkRow,
   ScanStatusBadge,
@@ -16,9 +14,10 @@ import {
 } from '@renderer/components/page'
 import { NodeBadge } from '@renderer/components/scan-graph'
 import { Badge } from '@renderer/components/ui/badge'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
+import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
+import { VirtualTable } from '@renderer/components/virtual-list'
 import { type Locale, useI18n } from '@renderer/i18n'
-import { useQuery } from '@renderer/lib/hooks'
+import { staticList, useCursorList } from '@renderer/lib/hooks'
 import { server } from '@renderer/lib/server'
 
 export function WorkStats({ summary, detail }: { summary: ScanSummary | null; detail: ScanDetail | null }) {
@@ -63,53 +62,51 @@ export function WorkStats({ summary, detail }: { summary: ScanSummary | null; de
   )
 }
 
+const NO_RUNS: Page<ScanRun> = { items: [], next: null }
+
 export function RunsTable({ scanId }: { scanId: number | null }) {
   const { t, time, say } = useI18n()
   const load = useCallback(
-    () => (scanId === null ? Promise.resolve([]) : server.call('scan.runs', { scanId })),
+    (params: PageParams) =>
+      scanId === null ? Promise.resolve(NO_RUNS) : server.call('scan.runs', { ...params, scanId }),
     [scanId]
   )
-  const runs = useQuery(load, 'scan.updated')
-  const list = runs.data ?? []
+  const runs = useCursorList<ScanRun>(load, 'scan.updated')
   return (
-    <>
-      <ErrorText error={runs.error} />
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="pl-4">{t.targets.run}</TableHead>
-            <TableHead className="w-full">{t.scans.statusColumn}</TableHead>
-            <TableHead>{t.scans.elapsed}</TableHead>
-            <TableHead className="pr-4">{t.targets.started}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {list.length === 0 ? (
-            <EmptyRow colSpan={4} text={t.targets.noRuns} />
-          ) : (
-            list.map((run, i) => (
-              <TableRow key={run.id}>
-                <TableCell className="pl-4 font-mono text-xs text-muted-foreground">{list.length - i}</TableCell>
-                <TableCell className="max-w-0">
-                  <span className="flex items-center gap-2">
-                    <ScanStatusBadge status={run.status} />
-                    {run.error && (
-                      <span className="truncate text-xs text-muted-foreground" title={say(run.error)}>
-                        {say(run.error)}
-                      </span>
-                    )}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <Duration seconds={runSeconds(run.startedAt, run.finishedAt)} />
-                </TableCell>
-                <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">{time(run.startedAt)}</TableCell>
-              </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
-    </>
+    <VirtualTable
+      list={runs}
+      colSpan={4}
+      empty={t.targets.noRuns}
+      getKey={(run) => run.id}
+      maxHeight="20rem"
+      head={
+        <TableRow>
+          <TableHead className="pl-4">{t.targets.run}</TableHead>
+          <TableHead className="w-full">{t.scans.statusColumn}</TableHead>
+          <TableHead>{t.scans.elapsed}</TableHead>
+          <TableHead className="pr-4">{t.targets.started}</TableHead>
+        </TableRow>
+      }
+      renderRow={(run, measure) => (
+        <TableRow key={run.id} {...measure}>
+          <TableCell className="pl-4 font-mono text-xs text-muted-foreground">{run.number}</TableCell>
+          <TableCell className="max-w-0">
+            <span className="flex items-center gap-2">
+              <ScanStatusBadge status={run.status} />
+              {run.error && (
+                <span className="truncate text-xs text-muted-foreground" title={say(run.error)}>
+                  {say(run.error)}
+                </span>
+              )}
+            </span>
+          </TableCell>
+          <TableCell>
+            <Duration seconds={runSeconds(run.startedAt, run.finishedAt)} />
+          </TableCell>
+          <TableCell className="pr-4 text-xs text-muted-foreground tabular-nums">{time(run.startedAt)}</TableCell>
+        </TableRow>
+      )}
+    />
   )
 }
 
@@ -121,35 +118,39 @@ function runSeconds(startedAt: string, finishedAt: string | null): number | null
 export function NodeTable({ detail, onSelect }: { detail: ScanDetail; onSelect: (id: number) => void }) {
   const { t } = useI18n()
   const title = useNodeTitle()
+  const rows = useMemo(() => staticList(flatten(detail)), [detail])
   return (
-    <Table>
-      <TableHeader>
+    <VirtualTable
+      list={rows}
+      colSpan={3}
+      empty={t.scans.noNodes}
+      getKey={({ node }) => node.id}
+      head={
         <TableRow>
           <TableHead className="w-28 pl-4">{t.scans.kind}</TableHead>
           <TableHead className="w-full">{t.scans.nodeTitle}</TableHead>
           <TableHead className="pr-4">{t.scans.state}</TableHead>
         </TableRow>
-      </TableHeader>
-      <TableBody>
-        {flatten(detail).map(({ node, depth }) => (
-          <LinkRow
-            key={node.id}
-            open={() => onSelect(node.id)}
-            label={t.scans.nodeLabel(t.nodeKind[node.kind], title(node))}
-          >
-            <TableCell className="pl-4">
-              <Badge variant="outline">{t.nodeKind[node.kind]}</Badge>
-            </TableCell>
-            <TableCell className="whitespace-normal" style={{ paddingLeft: `${depth * 1.25 + 0.5}rem` }}>
-              <span className={node.kind === 'finding' ? 'font-medium' : ''}>{title(node)}</span>
-            </TableCell>
-            <TableCell className="pr-4">
-              <NodeBadge node={node} />
-            </TableCell>
-          </LinkRow>
-        ))}
-      </TableBody>
-    </Table>
+      }
+      renderRow={({ node, depth }, measure) => (
+        <LinkRow
+          key={node.id}
+          measure={measure}
+          open={() => onSelect(node.id)}
+          label={t.scans.nodeLabel(t.nodeKind[node.kind], title(node))}
+        >
+          <TableCell className="pl-4">
+            <Badge variant="outline">{t.nodeKind[node.kind]}</Badge>
+          </TableCell>
+          <TableCell className="whitespace-normal" style={{ paddingLeft: `${depth * 1.25 + 0.5}rem` }}>
+            <span className={node.kind === 'finding' ? 'font-medium' : ''}>{title(node)}</span>
+          </TableCell>
+          <TableCell className="pr-4">
+            <NodeBadge node={node} />
+          </TableCell>
+        </LinkRow>
+      )}
+    />
   )
 }
 

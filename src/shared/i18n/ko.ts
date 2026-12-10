@@ -84,6 +84,7 @@ export const ko: Messages = {
     allStatuses: '모든 상태',
     all: '전체',
     viewAll: '전체 보기',
+    loadingMore: '더 불러오는 중',
     refresh: '새로고침',
     save: '저장'
   },

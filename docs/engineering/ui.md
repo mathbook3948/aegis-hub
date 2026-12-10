@@ -13,13 +13,17 @@ renderer 화면을 어떤 컴포넌트와 스타일로 만드는지 정한다.
 - 색과 반경은 `src/renderer/src/assets/main.css`의 CSS 변수로만 정한다.
 - 다크 모드는 운영체제 설정을 따른다.
 - 화면 틀은 shadcn Sidebar의 inset 레이아웃이다.
-- 왼쪽 사이드바는 Features(Dashboard, Targets, Scans, Findings)와 System(Model, Settings) 두 묶음으로 나눈다.
+- 왼쪽 사이드바는 Features(Dashboard, Targets, Findings)와 System(Model, Settings) 두 묶음으로 나눈다.
 - 한 번에 한 페이지만 보여 주고, 페이지는 `src/renderer/src/pages/`에 하나씩 둔다.
 - 페이지는 제목과 설명, 필요하면 숫자 카드 한 줄, 그 아래 테이블 순서로 짠다.
 - 목록은 카드를 나열하지 않고 shadcn Table로 보여 준다.
 - 행을 누르면 그 항목의 상세가 열리고, 따로 열기 버튼을 두지 않는다.
 - 행 끝의 동작 버튼은 `RowActions`에 넣어 눌러도 행이 열리지 않게 한다.
 - 테이블은 가로로 넘치지 않게 긴 열 하나가 남는 폭을 차지하고 말줄임하며, 덜 중요한 열은 좁은 창에서 숨긴다.
+- 목록은 한꺼번에 가져오지 않고 서버에서 커서 기반으로 한 페이지(기본 50개)씩 받아 끝에 가까워지면 다음 페이지를 더 받는다.
+- 목록은 `src/renderer/src/components/virtual-list.tsx`의 `VirtualTable`이나 `VirtualList`로 그리며, shadcn ScrollArea 안에서 보이는 행만 그린다.
+- 목록 데이터는 `useCursorList`로 받고, 새로고침할 때는 이미 불러온 만큼을 다시 받는다.
+- 검색과 필터는 서버 쿼리로 걸고, 개수 카드는 서버 요약(`finding.summary`, `target.summary`)으로 채운다.
 - 페이지끼리 같이 쓰는 조합은 `src/renderer/src/components/page.tsx`에 둔다.
 - 설정 화면은 `FormSection` 하나에 `FormRow`를 쌓아 왼쪽에 이름과 설명, 오른쪽에 입력을 두고, 저장 버튼은 섹션 아래에 하나만 둔다.
 - 서버 연결 상태는 따로 페이지를 두지 않고 헤더 오른쪽에 작게 보여 준다.

@@ -21,6 +21,7 @@ export interface MessageParams {
   'scan.interrupted': Record<string, never>
   'scan.nothing_finished': { reason: AppMessage }
   'scan.planner_failed': Record<string, never>
+  'page.bad_cursor': Record<string, never>
   'scan.nothing_ran': Record<string, never>
   'scan.goal': { host: string }
   'scan.verify_intent': { title: string }

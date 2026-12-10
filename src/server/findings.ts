@@ -1,6 +1,17 @@
-import type { Finding, FindingState, FindingStatus, FindingUpdate, Severity, Verification } from '@shared/api'
+import type {
+  Finding,
+  FindingQuery,
+  FindingState,
+  FindingStatus,
+  FindingSummary,
+  FindingUpdate,
+  Page,
+  Severity,
+  Verification
+} from '@shared/api'
 import { FINDING_STATUSES } from '@shared/api'
 import type { AegisDb } from './db'
+import { decodeCursor, pageLimit, toPage } from './paging'
 import { AppError } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
 
@@ -41,6 +52,59 @@ const SELECT = `
   WHERE n.kind = 'finding'`
 
 export class FindingNotFoundError extends AppError {}
+
+const RANKED = `
+  SELECT * FROM (
+    SELECT base.*,
+      CASE COALESCE(base.severity_override, json_extract(base.payload_json, '$.severity'))
+        WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END AS rank,
+      COALESCE(base.status, CASE base.state WHEN 'dismissed' THEN 'false_positive' ELSE 'open' END) AS effective_status
+    FROM (${SELECT}) AS base
+  )`
+
+export function pageFindings(db: AegisDb, params: FindingQuery): Page<Finding> {
+  const limit = pageLimit(params)
+  const after = decodeCursor(params.cursor, ['number', 'number'])
+  const needle = typeof params.query === 'string' ? params.query.trim().toLowerCase() : ''
+  const severity = params.severity && params.severity !== 'all' ? SEVERITIES.indexOf(params.severity) : -1
+  const status = typeof params.status === 'string' ? params.status : 'all'
+  const rows = db
+    .prepare(
+      `${RANKED}
+       WHERE ($target IS NULL OR target_id = $target)
+         AND ($severity < 0 OR rank = $severity)
+         AND ($status = 'all' OR ($status = 'unresolved' AND effective_status IN ('open', 'in_progress')) OR effective_status = $status)
+         AND ($needle = '' OR instr(lower(title || ' ' || detail || ' ' || target || ' ' || COALESCE(json_extract(payload_json, '$.category'), '') || ' ' || COALESCE(note, '')), $needle) > 0)
+         AND ($rank IS NULL OR rank > $rank OR (rank = $rank AND id < $id))
+       ORDER BY rank, id DESC
+       LIMIT $limit`
+    )
+    .all({
+      target: params.targetId ?? null,
+      severity,
+      status,
+      needle,
+      rank: after === null ? null : Number(after[0]),
+      id: after === null ? 0 : Number(after[1]),
+      limit: limit + 1
+    }) as unknown as (FindingRow & { rank: number })[]
+  return toPage(rows, limit, toFinding, (r) => [r.rank, r.id])
+}
+
+export function summarizeFindings(db: AegisDb, targetId?: number): FindingSummary {
+  const rows = db
+    .prepare(`${RANKED} WHERE ($target IS NULL OR target_id = $target)`)
+    .all({ target: targetId ?? null }) as unknown as (FindingRow & { rank: number; effective_status: string })[]
+  const unresolved: Record<Severity, number> = { critical: 0, high: 0, medium: 0, low: 0, info: 0 }
+  let reproduced = 0
+  for (const row of rows) {
+    if (row.state !== 'confirmed') continue
+    if (row.effective_status === 'open' || row.effective_status === 'in_progress')
+      unresolved[SEVERITIES[row.rank] ?? 'info'] += 1
+    if (verificationOf(row)?.state === 'reproduced') reproduced += 1
+  }
+  return { unresolved, reproduced, total: rows.length }
+}
 
 export function listFindings(db: AegisDb, targetId?: number): Finding[] {
   const rows = (targetId === undefined

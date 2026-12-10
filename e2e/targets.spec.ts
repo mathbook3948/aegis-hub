@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { addTarget, expect, goTo, test } from './fixture.ts'
+import { addTarget, expect, goTo, invoke, test } from './fixture.ts'
 
 let site: Server
 let origin: string
@@ -67,4 +67,28 @@ test('target settings save limits and excluded paths, and reject a bad value', a
   await expect(page.getByText('staging only')).toBeVisible()
   await page.getByRole('tab', { name: 'Discovered assets' }).click()
   await expect(page.getByText('No open ports found yet.')).toBeVisible()
+})
+
+test('a long target list loads more rows as it scrolls and only draws the visible ones', async ({ page }) => {
+  for (let i = 0; i < 120; i += 1) {
+    const value = `host-${String(i).padStart(3, '0')}.example.com`
+    const created = await invoke(page, 'target.create', { kind: 'host', value, ownerConfirmed: true })
+    expect(created.ok).toBe(true)
+  }
+  await goTo(page, 'Dashboard')
+  await goTo(page, 'Targets')
+  await expect(page.getByRole('cell', { name: 'host-000.example.com', exact: true })).toBeVisible()
+  const rows = page.locator('tbody tr[data-index]')
+  expect(await rows.count()).toBeLessThan(60)
+  const viewport = page.locator('[data-slot="scroll-area-viewport"]').first()
+  for (let i = 0; i < 20; i += 1) {
+    await viewport.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
+    if (await page.getByRole('cell', { name: 'host-119.example.com', exact: true }).isVisible()) break
+    await page.waitForTimeout(200)
+  }
+  await expect(page.getByRole('cell', { name: 'host-119.example.com', exact: true })).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'host-000.example.com', exact: true })).toHaveCount(0)
+  expect(await rows.count()).toBeLessThan(60)
 })
