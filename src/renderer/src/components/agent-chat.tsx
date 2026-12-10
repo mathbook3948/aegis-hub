@@ -29,6 +29,7 @@ import { ErrorText, useNodeTitle } from '@renderer/components/page'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import { Button } from '@renderer/components/ui/button'
 import { Textarea } from '@renderer/components/ui/textarea'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { type RowMeasure, VirtualList } from '@renderer/components/virtual-list'
 import { useI18n } from '@renderer/i18n'
 import { type CursorList, staticList, useCursorList, usePolling } from '@renderer/lib/hooks'
@@ -215,7 +216,6 @@ function ChatPane({
   live: AgentActivity | undefined
   active: boolean
 }) {
-  const { t } = useI18n()
   const load = useCallback(
     (params: PageParams) => server.call('scan.chat', { ...params, scanId, nodeId }),
     [scanId, nodeId]
@@ -223,11 +223,8 @@ function ChatPane({
   const list = useCursorList<ChatEntry>(load, CHAT_EVENTS)
   usePolling(list.reload, active, POLL_MS)
   const working = live !== undefined && live.phase !== 'idle'
-  const [cancelError, setCancelError] = useState<unknown>(null)
-  const cancel = (id: number) => {
-    setCancelError(null)
-    server.call('scan.cancelIntent', { scanId, nodeId: id }).catch(setCancelError)
-  }
+  const cancellable = active && node !== undefined && (node.state === 'open' || node.state === 'running')
+  const cancel = node && cancellable ? () => server.call('scan.cancelIntent', { scanId, nodeId: node.id }) : undefined
   return (
     <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card">
       <div className="flex min-w-0 items-center gap-2 border-b px-4 py-3">
@@ -235,26 +232,9 @@ function ChatPane({
         <h3 className="min-w-0 flex-1 truncate text-sm font-medium" title={name}>
           {name}
         </h3>
-        {working && live && (
-          <span className="flex shrink-0 items-center gap-1.5 text-xs text-info">
-            <LoaderCircle className="size-3.5 animate-spin" />
-            {t.scans.agentPhase[live.phase]}
-          </span>
-        )}
-        {active && node && (node.state === 'open' || node.state === 'running') && (
-          <Button variant="outline" size="sm" onClick={() => cancel(node.id)}>
-            <Square />
-            {t.scans.cancelIntent}
-          </Button>
-        )}
       </div>
-      {cancelError !== null && (
-        <div className="px-4 pt-2">
-          <ErrorText error={cancelError} />
-        </div>
-      )}
       <ChatLog list={list} live={working ? live : undefined} />
-      <Composer scanId={scanId} nodeId={nodeId} name={name} active={active} onSent={list.reload} />
+      <Composer scanId={scanId} nodeId={nodeId} name={name} active={active} onSent={list.reload} onCancel={cancel} />
     </section>
   )
 }
@@ -503,19 +483,34 @@ function Composer({
   nodeId,
   name,
   active,
-  onSent
+  onSent,
+  onCancel
 }: {
   scanId: number
   nodeId: number | null
   name: string
   active: boolean
   onSent: () => Promise<void>
+  onCancel: (() => Promise<unknown>) | undefined
 }) {
   const { t } = useI18n()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const trimmed = text.trim()
+  const stopMode = onCancel !== undefined && trimmed === ''
+  const stop = async () => {
+    if (!onCancel || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await onCancel()
+    } catch (err) {
+      setError(err)
+    } finally {
+      setBusy(false)
+    }
+  }
   const send = async () => {
     if (!trimmed || busy || !active) return
     setBusy(true)
@@ -558,9 +553,34 @@ function Composer({
             }
           }}
         />
-        <Button type="submit" size="icon" aria-label={t.scans.sendMessage} disabled={busy || !trimmed || !active}>
-          <SendHorizontal />
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="inline-flex">
+              {stopMode ? (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="destructive"
+                  aria-label={t.scans.cancelIntent}
+                  disabled={busy}
+                  onClick={() => void stop()}
+                >
+                  {busy ? <LoaderCircle className="animate-spin" /> : <Square className="fill-current" />}
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  size="icon"
+                  aria-label={t.scans.sendMessage}
+                  disabled={busy || !trimmed || !active}
+                >
+                  <SendHorizontal />
+                </Button>
+              )}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{stopMode ? t.scans.cancelIntent : t.scans.sendMessage}</TooltipContent>
+        </Tooltip>
       </div>
       <ErrorText error={error} />
     </form>
