@@ -66,6 +66,8 @@ export interface MessageParams {
   'tool.jq_failed': { detail: string }
   'tool.jq_timeout': { seconds: number }
   'tool.data_too_long': { max: number }
+  'tool.curl_raw_header': { header: string }
+  'tool.fetch_failed': { detail: string }
   'tool.whois_no_domain': { host: string }
   'scan.bad_message': { max: number }
   'scan.message_not_running': Record<string, never>

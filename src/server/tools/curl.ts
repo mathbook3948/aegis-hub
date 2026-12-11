@@ -1,5 +1,7 @@
 import type { CurlResult } from '@shared/api'
 import { GuardError, type Guard } from '../guard/guard'
+import { AppError } from '@shared/i18n/errors'
+import { message } from '@shared/i18n/messages'
 
 export interface CurlInput {
   url: string
@@ -20,6 +22,7 @@ export const MAX_BODY_BYTES = 1024 * 1024
 const DEFAULT_TIMEOUT_MS = 15_000
 const MAX_TIMEOUT_MS = 60_000
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+const RAW_ONLY_HEADERS = new Set(['upgrade', 'transfer-encoding', 'keep-alive', 'expect'])
 
 export async function curl(
   input: CurlInput,
@@ -35,6 +38,8 @@ export async function curl(
   let method = (input.method ?? 'GET').toUpperCase()
   let body = input.body
   let url = guard.check(input.url, method)
+  const rawOnly = Object.keys(input.headers ?? {}).find((name) => RAW_ONLY_HEADERS.has(name.toLowerCase()))
+  if (rawOnly !== undefined) throw new AppError(message('tool.curl_raw_header', { header: rawOnly }))
 
   for (;;) {
     await guard.acquire(signal)
@@ -45,6 +50,9 @@ export async function curl(
       body: method === 'GET' || method === 'HEAD' ? undefined : body,
       redirect: 'manual',
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs)
+    }).catch((error: unknown) => {
+      const cause = error instanceof TypeError && error.cause instanceof Error ? error.cause.message : null
+      throw cause === null ? error : new AppError(message('tool.fetch_failed', { detail: cause }))
     })
     if (useJar) storeCookies(jar, response.headers.getSetCookie())
     const location = response.headers.get('location')

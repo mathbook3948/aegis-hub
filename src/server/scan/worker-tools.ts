@@ -333,7 +333,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
     name: 'curl',
     label: 'curl',
     description:
-      'Send one HTTP request inside the authorized scope, like curl -i. Requests outside it are refused. Returns the status line, the headers and the body as text.',
+      'Send one HTTP request inside the authorized scope, like curl -i. Requests outside it are refused. Returns the status line, the headers and the body as text. It cannot send the Upgrade, Transfer-Encoding, Keep-Alive or Expect headers; write such requests (WebSocket handshakes, chunked or smuggling probes) by hand with nc.',
     parameters: curlParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {

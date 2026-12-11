@@ -103,6 +103,25 @@ describe('curl', () => {
     expect(result.truncated).toBe(true)
   })
 
+  test('names a header fetch cannot send instead of a bare fetch failure, before using the budget', async () => {
+    const g = guard(1)
+    await expect(curl({ url: `${origin}/ws`, headers: { Upgrade: 'websocket' } }, g)).rejects.toThrow(
+      'curl cannot send the Upgrade header. Write the request by hand with nc'
+    )
+    await expect(curl({ url: `${origin}/`, headers: { 'transfer-encoding': 'chunked' } }, g)).rejects.toThrow(
+      'transfer-encoding header'
+    )
+    expect(g.requestsUsed).toBe(0)
+  })
+
+  test('reports why a request failed to connect', async () => {
+    const closed = createServer()
+    await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve))
+    const { port } = closed.address() as AddressInfo
+    await new Promise<void>((resolve) => closed.close(() => resolve()))
+    await expect(curl({ url: `http://127.0.0.1:${port}/` }, guard())).rejects.toThrow(/^The request failed: .*ECONNREFUSED/)
+  })
+
   test('refuses a host other than the target before sending', async () => {
     await expect(curl({ url: 'http://elsewhere.test/' }, guard())).rejects.toThrow(GuardError)
   })

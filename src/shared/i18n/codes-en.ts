@@ -71,6 +71,9 @@ export const codesEn: MessageCatalog = {
   'tool.jq_failed': ({ detail }) => `jq failed: ${detail}`,
   'tool.jq_timeout': ({ seconds }) => `jq did not finish within ${seconds} seconds.`,
   'tool.data_too_long': ({ max }) => `At most ${max} characters can be sent per call.`,
+  'tool.curl_raw_header': ({ header }) =>
+    `curl cannot send the ${header} header. Write the request by hand with nc to send it.`,
+  'tool.fetch_failed': ({ detail }) => `The request failed: ${detail}`,
   'tool.whois_no_domain': ({ host }) => `${host} has no registered domain to look up.`,
   'scan.bad_message': ({ max }) => `A message must be 1 to ${max} characters.`,
   'scan.message_not_running': () => 'Messages can only be sent while the scan runs.',
