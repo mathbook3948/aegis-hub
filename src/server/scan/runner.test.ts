@@ -354,6 +354,33 @@ describe('ScanRunner', () => {
     expect(prompts.some((p) => p.includes('Note from the host owner'))).toBe(false)
   })
 
+  test('a target with write methods tells the planner and workers writes are allowed', async () => {
+    const created = createTarget(db, { kind: 'url', value: 'https://app.example.com/', ownerConfirmed: true })
+    const target = updateTarget(db, {
+      id: created.id,
+      ratePerMin: created.ratePerMin,
+      allowWriteMethods: true,
+      note: ''
+    })
+    const prompts = new Map<string, string>()
+    faux.setResponses(
+      Array.from({ length: 80 }, () => (context: Context) => {
+        const system = context.systemPrompt ?? ''
+        prompts.set(system.slice(0, system.indexOf('"', 13)), system)
+        if (system.startsWith('You are the "planner"')) return fauxAssistantMessage([fauxText('done')])
+        return finishMessage()
+      })
+    )
+    const r = runner()
+    await r.start(target)
+    await r.idle()
+
+    expect(prompts.get('You are the "planner')).toContain('The owner enabled write methods for this target')
+    expect(prompts.get('You are the "planner')).toContain('write-dependent directions')
+    expect(prompts.get('You are the "executor')).toContain('The owner enabled write methods for this target')
+    expect(prompts.get('You are the "executor')).not.toContain('Stay read-mostly')
+  })
+
   test('refuses a second scan of the same target while one runs', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     faux.setResponses(respond())
