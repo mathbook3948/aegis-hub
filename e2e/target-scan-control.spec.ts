@@ -81,3 +81,31 @@ test('a target cannot be removed while its scan is running', async ({ page }) =>
   await page.getByRole('button', { name: 'Cancel scan' }).click()
   await expect(remove).toBeEnabled()
 })
+
+test('target settings are locked with a notice while the scan is running', async ({ page }) => {
+  test.setTimeout(60_000)
+  const target = 'https://locked.example.com/'
+  await goTo(page, 'Model')
+  await page.getByRole('button', { name: 'Add connection' }).click()
+  await pick(page, 'Provider', 'OpenAI-compatible')
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('Base URL').fill(baseUrl)
+  await sheet.getByLabel('Model id').fill('slow-model')
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(sheet).toHaveCount(0)
+
+  await goTo(page, 'Targets')
+  await addTarget(page, target)
+  await page.getByRole('button', { name: `Start testing ${target}` }).click()
+  await expect(page.getByRole('heading', { level: 2, name: target })).toBeVisible()
+  await page.getByRole('tab', { name: 'Settings' }).click()
+
+  const notice = page.getByRole('alert')
+  await expect(notice).toContainText('Settings are locked while a scan is running')
+  await expect(page.getByLabel('Requests per minute')).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
+
+  await page.getByRole('button', { name: 'Cancel scan' }).click()
+  await expect(notice).toHaveCount(0)
+  await expect(page.getByLabel('Requests per minute')).toBeEnabled()
+})

@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, CircleAlert, type LucideIcon } from 'lucide-react'
 import type {
   AppMessage,
   Finding,
@@ -15,6 +15,7 @@ import { isAppMessage } from '@shared/i18n/messages'
 import { useI18n } from '@renderer/i18n'
 import { usePolling } from '@renderer/lib/hooks'
 import { cn } from '@renderer/lib/utils'
+import { Alert, AlertDescription } from './ui/alert'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
@@ -102,10 +103,15 @@ export function Panel({
   )
 }
 
-export function ErrorText({ error }: { error: unknown }) {
+export function ErrorText({ error, className }: { error: unknown; className?: string }) {
   const { sayError } = useI18n()
   if (error === null || error === undefined || error === '') return null
-  return <p className="mb-4 text-sm text-destructive">{sayError(error)}</p>
+  return (
+    <Alert variant="destructive" className={cn('border-destructive/30 bg-destructive/10', className)}>
+      <CircleAlert />
+      <AlertDescription className="text-destructive">{sayError(error)}</AlertDescription>
+    </Alert>
+  )
 }
 
 export function LinkRow({
@@ -351,15 +357,17 @@ export function SaveButton({
   dirty,
   saving,
   saved,
+  locked = false,
   className
 }: {
   dirty: boolean
   saving: boolean
   saved: boolean
+  locked?: boolean
   className?: string
 }) {
   const { t } = useI18n()
-  if (dirty || saving) {
+  if ((dirty || saving) && !locked) {
     return (
       <Button type="submit" className={className} disabled={saving}>
         {t.common.save}
@@ -370,11 +378,11 @@ export function SaveButton({
     <Button
       type="submit"
       variant="ghost"
-      className={cn('disabled:opacity-100', saved ? 'text-success' : 'text-muted-foreground/60', className)}
+      className={cn('disabled:opacity-100', saved && !locked ? 'text-success' : 'text-muted-foreground/60', className)}
       disabled
     >
-      {saved && <Check />}
-      {saved ? t.common.saved : t.common.save}
+      {saved && !locked && <Check />}
+      {saved && !locked ? t.common.saved : t.common.save}
     </Button>
   )
 }

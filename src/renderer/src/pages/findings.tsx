@@ -97,7 +97,7 @@ function FindingList({ navigate }: { navigate: Navigate }) {
         <StatCard label={t.severity.medium} value={bySeverity('medium')} icon={AlertTriangle} tone="warning" />
         <StatCard label={t.severity.low} value={bySeverity('low')} icon={Info} tone="info" />
       </div>
-      <ErrorText error={error ?? summary.error ?? targets.error} />
+      <ErrorText className="mb-4" error={error ?? summary.error ?? targets.error} />
       <Panel fill>
         <div className="flex flex-wrap items-center gap-3 border-b p-3">
           <div className="relative w-64">
@@ -264,7 +264,7 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
           )
         }
       />
-      <ErrorText error={error ?? (f ? null : finding.error)} />
+      <ErrorText className="mb-4" error={error ?? (f ? null : finding.error)} />
       {f && (
         <div className="grid gap-4 xl:min-h-[32rem] xl:flex-1 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-rows-[auto_minmax(0,1fr)]">
           <Panel title={t.findings.description2}>
@@ -370,10 +370,10 @@ function TriageForm({
         className="min-h-0 flex-1"
         title={t.findings.triage}
         footer={
-          <>
+          <div className="flex w-full flex-col gap-3">
             <ErrorText error={error} />
-            <SaveButton className="ml-auto" dirty={dirty} saving={saving} saved={saved} />
-          </>
+            <SaveButton className="self-end" dirty={dirty} saving={saving} saved={saved} />
+          </div>
         }
       >
         <div className="grid grid-cols-2">
