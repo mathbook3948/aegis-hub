@@ -43,6 +43,7 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - planner는 한 라운드에 intent를 4개까지 더하고, 라운드마다 16턴 뒤에 마무리 지시를 받고 4턴 더 돈다.
 - 실행 한 번에 planner가 도는 라운드 수와 더하는 intent 수에는 상한이 없다.
 - 대상 설정의 메모는 planner, worker, 재검증 에이전트의 시스템 프롬프트에 소유자 입력으로 들어가고, 범위와 제한을 넓히지 못한다고 함께 알린다.
+- target에서 쓰기 메서드를 켜면 worker와 planner에게 작고 되돌릴 수 있는 쓰기를 허용한다고 알리고, 끈 대상은 읽기 위주만 허용한다.
 - planner와 worker는 노드 제목, 설명, 요약을 앱 언어로 쓰고, 명령, 페이로드, URL, 요청과 응답 원문, 도구 인자는 그대로 둔다.
 - planner는 intent를 더할 때 근거가 된 fact와 finding의 id를 parent_ids로 여럿 넘길 수 있고, 각각에서 derived_from으로 잇는다.
 - parent_ids가 비어 있으면 goal에서 spawns로 잇고, 이 그래프의 fact나 finding이 아닌 id가 섞이면 그 intent는 만들지 않고 거절한다.

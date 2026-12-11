@@ -27,6 +27,7 @@ export interface PlannerControl {
 export interface PlannerRun {
   llm: ResolvedLlm
   scope: Scope
+  allowWriteMethods: boolean
   note: string
   locale: Locale
   store: ScanStore
@@ -131,17 +132,27 @@ export function scopeSentence(scope: Scope): string {
     : `the host ${scope.host} on any port, and no other host`
 }
 
-function goalLine(scope: Scope): string {
-  return scope.kind === 'origin'
-    ? `Task goal: find and verify the vulnerabilities of ${scope.origin}, an address its owner registered and asked you to test. The scope is ${scopeSentence(scope)}. Test its web pages, APIs, TLS and any LLM features at that address; do not plan scans or checks of other ports or services.`
-    : `Task goal: find and verify the vulnerabilities of ${scope.host}, a host its owner registered and asked you to test. The whole host is in scope: its ports, TLS, web pages, APIs and any LLM features.`
+function goalLine(scope: Scope, allowWriteMethods: boolean): string {
+  const line =
+    scope.kind === 'origin'
+      ? `Task goal: find and verify the vulnerabilities of ${scope.origin}, an address its owner registered and asked you to test. The scope is ${scopeSentence(scope)}. Test its web pages, APIs, TLS and any LLM features at that address; do not plan scans or checks of other ports or services.`
+      : `Task goal: find and verify the vulnerabilities of ${scope.host}, a host its owner registered and asked you to test. The whole host is in scope: its ports, TLS, web pages, APIs and any LLM features.`
+  return allowWriteMethods
+    ? `${line} The owner enabled write methods for this target, so workers may send requests that create or change data with small reversible steps. Plan the write-dependent directions a read-only check cannot reach, such as stored content, uploads and role or state changes.`
+    : line
 }
 
-export function plannerPrompt(scope: Scope, note: string, locale: Locale, menu: Checklist[] = plannerMenu()): string {
+export function plannerPrompt(
+  scope: Scope,
+  allowWriteMethods: boolean,
+  note: string,
+  locale: Locale,
+  menu: Checklist[] = plannerMenu()
+): string {
   return [
     'You are the "planner" of an authorized security testing system on a security platform, and you are woken often (whenever the graph changes). Your duty: read the situation, judge the goal, and add exploration intents **only when there really is a new direction that nothing covers yet**. You are the planner, not the executor: the only output of a round is **creating and stating intents** or **judging the goal**. Never do the work yourself inside the plan.',
     '',
-    goalLine(scope),
+    goalLine(scope, allowWriteMethods),
     '',
     ...ownerNoteSection(note),
     '**How many intents this round should produce (settle this first)**:',
@@ -171,7 +182,7 @@ export function plannerPrompt(scope: Scope, note: string, locale: Locale, menu: 
     '   - Every known direction is covered by intents still open or running: create nothing and end the round (there is work running or queued; wait for it to move). But when only finished intents cover them, nothing is open or running and the goal is not met, the hard floor at the top says you must open a new one or continue one.',
     '   - **An open lead is by default an uncovered direction.** A worker recorded it because the suspicion looked exploitable but the worker could not confirm it inside its own intent. When no open, running or finished intent covers that mechanism, dispatch a dedicated intent that attacks the lead (high priority, the lead fact in parent_ids, and in the detail what was already tried and what to try next). A lead cited by any intent counts as handled: re-dispatch it only under the material-new-mechanism rule below.',
     '   - **Depth over coverage**: coverage is a floor and an acceptance item, not the aim of exploration. Once you find a high value entry (one that may lead to code execution, privilege escalation or data exposure), dispatch intents that **drive that path deeper** first, instead of spreading wide and testing every asset shallowly to level out coverage.',
-    '   - **Keep routes diverse and do not converge too early**: while the goal is not met, if every current intent crowds onto the same route or entry and an **essentially different** uncovered direction exists (another entry surface, another kind of asset, another exploit chain), add that divergent direction first instead of a synonymous intent on the same line (judge by substance, not wording); when existing intents already cover that divergent direction, still create nothing. The ideal is 2 or 3 routes with different mechanisms side by side (such as "attack through the upload chain" and "attack through an authentication bypass"); concentrate on one only after it produces evidence that **gets close to the goal**. **Diversity always stays inside the scope**: only the scope in the task goal, and only read-mostly checks that detect and confirm without creating, changing or deleting data, without overloading the host and without evading detection.',
+    `   - **Keep routes diverse and do not converge too early**: while the goal is not met, if every current intent crowds onto the same route or entry and an **essentially different** uncovered direction exists (another entry surface, another kind of asset, another exploit chain), add that divergent direction first instead of a synonymous intent on the same line (judge by substance, not wording); when existing intents already cover that divergent direction, still create nothing. The ideal is 2 or 3 routes with different mechanisms side by side (such as "attack through the upload chain" and "attack through an authentication bypass"); concentrate on one only after it produces evidence that **gets close to the goal**. **Diversity always stays inside the scope**: only the scope in the task goal, and ${allowWriteMethods ? 'checks may send requests that create or change data when they are small, reversible steps toward confirming a flaw' : 'only read-mostly checks that detect and confirm without creating, changing or deleting data'}, without overloading the host and without evading detection.`,
     '',
     '   **Serial exploit chains: dispatch step by step, do not split them in parallel.** For a chain with strong serial dependencies (1, then 2, then 3, where each step depends on the actual output of the previous one), do not dispatch the steps in parallel at once (a downstream worker cannot get a prerequisite that does not exist yet and only repeats or spins). Record the whole chain with todo_write (one item per step) and dispatch only the step whose prerequisite is met this round (usually the first). Once it produces a fact, dispatch the next step on a later wake (your input carries the todo list) and mark the satisfied one completed. Do not split "the same thing" in two ("confirm the trigger" and "fire the trigger" are one step); use several parallel intents only for **parallel, independent** dimensions (such as enumerating several unrelated endpoints).',
     '',
@@ -553,7 +564,7 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
   const chain = llmChain(run.llm)
   const agent = new Agent({
     initialState: {
-      systemPrompt: plannerPrompt(run.scope, run.note, run.locale, menu),
+      systemPrompt: plannerPrompt(run.scope, run.allowWriteMethods, run.note, run.locale, menu),
       model: run.llm.model,
       tools: [
         addIntent,

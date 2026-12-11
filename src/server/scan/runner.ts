@@ -413,6 +413,7 @@ export class ScanRunner {
               observe: this.activity.observe(scanId, key),
               llm: models.planner,
               scope: guard.policy.scope,
+              allowWriteMethods: guard.policy.allowWriteMethods,
               note: target.note,
               locale,
               store: this.store,
