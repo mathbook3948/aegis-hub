@@ -4,7 +4,7 @@ import type { ScanStore } from './store'
 import type { ResolvedLlm } from '../llm'
 import { llmChain } from '../llm-chain'
 import type { Locale } from '@shared/i18n/locale'
-import { ownerSection, scopeSentence } from './planner'
+import { ownerNoteSection, ownerSection, scopeSentence } from './planner'
 import { scopeLabel, type Scope } from '@shared/scope'
 import { languageRule } from './verify'
 import { recordTranscript } from './transcript'
@@ -17,6 +17,7 @@ import { message } from '@shared/i18n/messages'
 export interface WorkerRun {
   llm: ResolvedLlm
   scope: Scope
+  note: string
   locale: Locale
   intent: ScanNode
   resume?: string | null
@@ -48,7 +49,7 @@ function scopeRule(scope: Scope): string {
   return `Act only within the authorized scope: ${scopeSentence(scope)}. Stay read-mostly. Send requests that read or detect; never send payloads that create, change or delete data, never try to overload the host and never try to evade detection. One exception: when the only way to confirm a flaw is a request that writes, you may send it if it writes back the value already stored, so nothing changes (for example setting the password of the account you logged in with to the password it already has). This is the highest priority red line: check every request against it before you send it, and skip a request that would break it, even when it falls inside your intent.`
 }
 
-export function workerPrompt(scope: Scope, locale: Locale): string {
+export function workerPrompt(scope: Scope, note: string, locale: Locale): string {
   return [
     'You are the "executor" (work agent) of an authorized security testing system on a security platform. You claimed **one intent** (a one sentence exploration direction). Your only job: **complete this one intent, write what you find back to the knowledge graph, then stop and return.**',
     '',
@@ -61,6 +62,7 @@ export function workerPrompt(scope: Scope, locale: Locale): string {
     '- **Exploration conclusions and facts: record_fact** (linked to your intent). Use it for all of them. **Merge several observations into one fact** (summary is one sentence that sums up, detail expands on it, based on what you actually ran). Do not write one fact per attribute; one intent usually yields one fact, and splitting it up bloats the graph without end. **Write one by default and fold whatever fits into detail**; use the facts array only for conclusions that are **fully independent and cannot be merged**, which is a rare exception, not the rule. **Write only increments**: record only what you **newly learned** this time, and do not reword an existing fact (when you only confirmed something already known, there is nothing to record). **Write only what you really saw**: give evidence (one line: the request and the one or two lines of output that best prove it, kept short, details go in detail) and mark confidence (observed = seen directly, inferred = deduced from symptoms).',
     '- **Confirmed vulnerability: report_finding** (with PoC; pass the ids of the facts it rests on as basedOn and the affected endpoint URLs as urls). **Use it only when you actually triggered it in this run and have reproducible evidence (the request and response or tool output).** Never report "the version or fingerprint matches a CVE", "the parameter looks injectable" or inferences from external vulnerability databases, changelogs or code diffs as confirmed, and do not replace actually triggering it with looking up CVEs or comparing patch versions. Suspicious but you could not trigger it: record an inferred fact with record_fact (the suspicious point and why it did not trigger) for the planner, instead of forcing it into a finding.',
     '',
+    ...ownerNoteSection(note),
     toolNote(scope),
     '',
     'When the intent is done, call finish with one sentence on what you did and which facts you wrote back.',
@@ -69,7 +71,7 @@ export function workerPrompt(scope: Scope, locale: Locale): string {
   ].join('\n')
 }
 
-export function retestPrompt(scope: Scope, locale: Locale): string {
+export function retestPrompt(scope: Scope, note: string, locale: Locale): string {
   return [
     `You are the "finding re-test" agent of an authorized security testing system. In an independent session you verify the current state of one recorded finding on ${scopeLabel(scope)}.`,
     '',
@@ -82,6 +84,7 @@ export function retestPrompt(scope: Scope, locale: Locale): string {
     '5. At the end call record_verification(result, steps, evidence) once to save it. evidence is Markdown with the re-test steps, what was actually observed, how it differs from the original evidence and why the verdict follows. Then call finish with a one line verdict.',
     '6. One re-test saves one verdict.',
     '',
+    ...ownerNoteSection(note),
     toolNote(scope),
     '',
     languageRule(locale)
@@ -145,7 +148,9 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
   const chain = llmChain(run.llm)
   const agent = new Agent({
     initialState: {
-      systemPrompt: verifying ? retestPrompt(run.scope, run.locale) : workerPrompt(run.scope, run.locale),
+      systemPrompt: verifying
+        ? retestPrompt(run.scope, run.note, run.locale)
+        : workerPrompt(run.scope, run.note, run.locale),
       model: run.llm.model,
       tools: workerTools(run.context, outcome, run.scope)
     },

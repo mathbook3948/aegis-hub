@@ -195,8 +195,9 @@ export const en = {
     ratePerMinHint: 'The guard waits between requests so this rate is never exceeded.',
     allowWrite: 'Allow write methods',
     allowWriteHint: 'Allows POST, PUT, DELETE and more. Off for production.',
-    otherSection: 'Other',
-    noteHint: 'Owner, test window and so on.'
+    agentSection: 'Passed to the agents',
+    noteHint:
+      'The planner and workers read it in every scan. Add test accounts, areas to focus on or leave alone, and so on.'
   },
   scans: {
     checksSummary: (running: number, open: number, done: number) => `${running} running, ${open} waiting, ${done} done`,
