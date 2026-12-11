@@ -49,7 +49,7 @@ test('the dashboard charts token usage per day and model', async () => {
   }
 })
 
-test('many models scroll inside the usage panel instead of the dashboard page', async () => {
+test('the dashboard fits the window without a page scrollbar', async () => {
   test.setTimeout(60_000)
   const profile = mkdtempSync(join(tmpdir(), 'aegis-e2e-'))
   try {
@@ -67,11 +67,20 @@ test('many models scroll inside the usage panel instead of the dashboard page', 
     const app = await launchApp(profile)
     try {
       const page = await app.firstWindow()
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900))
       await page.locator('[data-sidebar="menu-button"]', { hasText: 'Dashboard' }).click()
       await expect(page.getByText('Model calls: 8')).toBeVisible()
       const main = page.locator('main main')
-      expect(await main.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+      for (const [width, height] of [
+        [1440, 900],
+        [1200, 760]
+      ] as const) {
+        await app.evaluate(
+          ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0]?.setContentSize(w, h),
+          [width, height]
+        )
+        await expect.poll(() => main.evaluate((el) => el.clientHeight)).toBe(height - 64)
+        expect(await main.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+      }
     } finally {
       await app.close()
     }
