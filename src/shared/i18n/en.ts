@@ -211,13 +211,8 @@ export const en = {
     facts: 'Facts',
     findings: 'Findings',
     graph: 'Node graph',
-    kind: 'Kind',
-    nodeTitle: 'Title',
     state: 'State',
     noNodes: 'No nodes yet.',
-    graphView: 'Graph',
-    listView: 'List',
-    viewMode: 'View',
     legend: 'Legend',
     rel: { spawns: 'Spawns', derived_from: 'Derived from', yields: 'Yields', proves: 'Proves' } satisfies Record<
       EdgeRel,

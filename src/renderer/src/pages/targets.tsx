@@ -25,7 +25,7 @@ import {
 import { ScanGraph } from '@renderer/components/scan-graph'
 import { TargetAssets } from '@renderer/components/target-assets'
 import { ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
-import { NodeTable, WorkStats } from '@renderer/components/target-work'
+import { WorkStats } from '@renderer/components/target-work'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
@@ -42,7 +42,6 @@ import { Input } from '@renderer/components/ui/input'
 import { Label } from '@renderer/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import { Textarea } from '@renderer/components/ui/textarea'
-import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
 import { TableCell, TableHead, TableRow } from '@renderer/components/ui/table'
 import { type RowMeasure, VirtualTable } from '@renderer/components/virtual-list'
 import { useI18n } from '@renderer/i18n'
@@ -266,7 +265,6 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
   const actions = useTargetActions(back)
   const [error, setError] = useState<unknown>(null)
   const [selected, setSelected] = useState<number | null>(nodeId)
-  const [view, setView] = useState<'graph' | 'list'>('graph')
   const [tab, setTab] = useState<TargetTab>('agents')
   const target = targets.data ?? undefined
   const missing = isNotFound(targets.error)
@@ -360,31 +358,13 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               <TabsTrigger value="settings">{t.targets.settingsTab}</TabsTrigger>
             </TabsList>
             <TabsContent value="graph" className="mt-2 flex min-h-0 flex-col">
-              <Panel
-                fill
-                title={t.scans.graph}
-                actions={
-                  <ToggleGroup
-                    type="single"
-                    variant="outline"
-                    size="sm"
-                    value={view}
-                    onValueChange={(v) => v && setView(v as 'graph' | 'list')}
-                    aria-label={t.scans.viewMode}
-                  >
-                    <ToggleGroupItem value="graph">{t.scans.graphView}</ToggleGroupItem>
-                    <ToggleGroupItem value="list">{t.scans.listView}</ToggleGroupItem>
-                  </ToggleGroup>
-                }
-              >
+              <Panel fill title={t.scans.graph}>
                 {!work ? (
                   <PanelEmpty text={t.scans.notStarted} />
                 ) : work.nodes.length === 0 ? (
                   <PanelEmpty text={t.scans.noNodes} />
-                ) : view === 'graph' ? (
-                  <ScanGraph detail={work} selectedId={selected} onSelect={setSelected} />
                 ) : (
-                  <NodeTable detail={work} onSelect={setSelected} />
+                  <ScanGraph detail={work} selectedId={selected} onSelect={setSelected} />
                 )}
               </Panel>
             </TabsContent>
