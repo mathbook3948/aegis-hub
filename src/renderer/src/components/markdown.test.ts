@@ -37,6 +37,11 @@ describe('Markdown', () => {
     expect(html('```http\nGET / HTTP/1.1\n```')).toContain('<pre')
   })
 
+  it('keeps single line breaks and task list styling', () => {
+    expect(html('line one\nline two')).toContain('<br/>')
+    expect(html('- [ ] todo')).toMatch(/class="list-disc[^"]*contains-task-list"/)
+  })
+
   it('closes unfinished emphasis while streaming', () => {
     expect(html('**#620 (hi', true)).toContain('<strong')
   })
