@@ -14,7 +14,7 @@ export interface CrawlPage {
 
 export interface CrawlRoute {
   method: string
-  path: string
+  url: string
   params: string[]
 }
 
@@ -23,6 +23,8 @@ export interface CrawlResult {
   routes: CrawlRoute[]
   scripts: string[]
   skipped: number
+  avoided: number
+  failed: number
   budgetExhausted: boolean
 }
 
@@ -35,6 +37,7 @@ const PAGE_BYTES = 200 * 1024
 const DEFAULT_TIMEOUT_MS = 15_000
 const MAX_TIMEOUT_MS = 60_000
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+const UNSAFE_LINK = /(?:^|[/_-])(?:log-?out|sign-?out|logoff|delete|remove|destroy|unsubscribe|reset)(?:$|[/_.-])/i
 
 export function scopeRoot(guard: Guard): string {
   const { scope } = guard.policy
@@ -56,10 +59,13 @@ export async function crawl(
   const routeParams = new Map<string, Set<string>>()
   const scripts: string[] = []
   let skipped = 0
+  let avoided = 0
+  let failed = 0
   let budgetExhausted = false
+  const outside = new Set<string>()
 
-  const addRoute = (method: string, path: string, params: string[] = []) => {
-    const key = `${method} ${path}`
+  const addRoute = (method: string, url: URL, params: string[] = []) => {
+    const key = `${method} ${url.origin}${url.pathname}`
     let known = routeParams.get(key)
     if (!known) {
       known = new Set()
@@ -77,6 +83,7 @@ export async function crawl(
     let current = url
     let status = 0
     let body = ''
+    let duplicate = false
     try {
       for (let hop = 0; ; hop++) {
         await guard.acquire(signal)
@@ -87,16 +94,20 @@ export async function crawl(
         })
         status = response.status
         const location = response.headers.get('location')
-        if (REDIRECT_STATUSES.has(response.status) && location && hop < MAX_REDIRECTS) {
-          const next = new URL(location, current)
-          try {
-            current = guard.check(next.href, 'GET')
-          } catch (error) {
-            if (!(error instanceof GuardError)) throw error
-            await response.body?.cancel()
+        const next = location && hop < MAX_REDIRECTS ? resolve(current, location) : null
+        if (REDIRECT_STATUSES.has(response.status) && next !== null) {
+          await response.body?.cancel()
+          const target = stripQuery(next)
+          if (!inScope(guard, target)) {
+            skipped += 1
             break
           }
-          await response.body?.cancel()
+          current = target
+          if (seen.has(current.href)) {
+            duplicate = true
+            break
+          }
+          seen.add(current.href)
           continue
         }
         body = await readCapped(response, PAGE_BYTES)
@@ -111,20 +122,30 @@ export async function crawl(
         skipped += 1
         continue
       }
-      throw error
+      if (signal?.aborted) throw error
+      failed += 1
+      continue
     }
+    if (duplicate) continue
     const title = titleOf(body)
     pages.push({ url: current.href, status, title })
-    addRoute('GET', current.pathname)
+    addRoute('GET', current)
     for (const href of matchAttr(body, 'a', 'href')) {
       const resolved = resolve(current, href)
       if (resolved === null) continue
-      if (!inScope(guard, resolved)) {
+      const bare = stripQuery(resolved)
+      if (seen.has(bare.href) || outside.has(bare.href) || queue.some((queued) => queued.href === bare.href)) continue
+      if (!inScope(guard, bare)) {
+        outside.add(bare.href)
         skipped += 1
         continue
       }
-      const bare = stripQuery(resolved)
-      if (!seen.has(bare.href)) queue.push(bare)
+      if (UNSAFE_LINK.test(bare.pathname)) {
+        seen.add(bare.href)
+        avoided += 1
+        continue
+      }
+      queue.push(bare)
     }
     for (const form of formsOf(body)) {
       const target = resolve(current, form.action === '' ? current.href : form.action)
@@ -133,8 +154,9 @@ export async function crawl(
         skipped += 1
         continue
       }
-      addRoute(form.method, target.pathname, form.params)
-      if (form.method === 'GET' && !seen.has(stripQuery(target).href)) queue.push(stripQuery(target))
+      addRoute(form.method, target, form.params)
+      const bare = stripQuery(target)
+      if (form.method === 'GET' && !seen.has(bare.href) && !UNSAFE_LINK.test(bare.pathname)) queue.push(bare)
     }
     for (const src of matchAttr(body, 'script', 'src')) {
       const resolved = resolve(current, src)
@@ -143,9 +165,9 @@ export async function crawl(
   }
   const routes: CrawlRoute[] = [...routeParams.entries()].map(([key, names]) => {
     const space = key.indexOf(' ')
-    return { method: key.slice(0, space), path: key.slice(space + 1), params: [...names] }
+    return { method: key.slice(0, space), url: key.slice(space + 1), params: [...names] }
   })
-  return { pages, routes, scripts, skipped, budgetExhausted }
+  return { pages, routes, scripts, skipped, avoided, failed, budgetExhausted }
 }
 
 function stripQuery(url: URL): URL {
@@ -170,8 +192,10 @@ function resolve(base: URL, raw: string): URL | null {
 }
 
 function matchAttr(body: string, tag: string, attr: string): string[] {
-  const pattern = new RegExp(`<${tag}\\b[^>]*\\b${attr}=["']([^"'#]+)["']`, 'gi')
-  return [...body.matchAll(pattern)].map((match) => match[1]?.trim() ?? '').filter((value) => value !== '')
+  const pattern = new RegExp(`<${tag}\\b[^>]*\\s${attr}\\s*=\\s*["']([^"']+)["']`, 'gi')
+  return [...body.matchAll(pattern)]
+    .map((match) => (match[1] ?? '').split('#')[0]?.trim() ?? '')
+    .filter((value) => value !== '')
 }
 
 interface FormInfo {

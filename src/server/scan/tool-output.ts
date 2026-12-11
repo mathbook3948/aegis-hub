@@ -122,6 +122,8 @@ export function crawlText(r: CrawlResult & { budgetExhausted: boolean }): string
   return [
     `crawled ${r.pages.length} page(s)${r.budgetExhausted ? ' (request budget used up)' : ''}`,
     ...(r.skipped > 0 ? [`skipped ${r.skipped} link(s) outside the scope`] : []),
+    ...(r.avoided > 0 ? [`did not follow ${r.avoided} link(s) that look like they log out or change data`] : []),
+    ...(r.failed > 0 ? [`${r.failed} page(s) failed with a timeout or network error`] : []),
     ...section(
       'pages',
       r.pages.map((page) => `${page.status} ${page.url}${page.title ? ` [${page.title}]` : ''}`)
@@ -129,7 +131,7 @@ export function crawlText(r: CrawlResult & { budgetExhausted: boolean }): string
     ...section(
       'routes',
       r.routes.map(
-        (route) => `${route.method} ${route.path}${route.params.length ? ` (${route.params.join(', ')})` : ''}`
+        (route) => `${route.method} ${route.url}${route.params.length ? ` (${route.params.join(', ')})` : ''}`
       )
     ),
     ...section('scripts', r.scripts)
@@ -146,6 +148,10 @@ export function pathsText(r: PathsResult & { budgetExhausted: boolean }): string
       : [
           `an unknown path answers ${r.catchAll.status} with ${r.catchAll.bytes}B, so ${r.catchAll.matched} answer(s) that looked the same were left out as catch-all`
         ]),
+    ...(r.catchAllUnchecked
+      ? ['the request for a random unknown path failed, so catch-all answers could not be told apart and may be listed']
+      : []),
+    ...(r.failed > 0 ? [`${r.failed} probe(s) failed with a timeout or network error`] : []),
     ...(r.refused > 0 ? [`refused ${r.refused} name(s) that resolve outside the scope`] : []),
     ...r.hits.map(
       (hit) =>

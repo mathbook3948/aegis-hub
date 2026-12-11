@@ -21,8 +21,10 @@ export interface PathsResult {
   base: string
   probed: number
   missing: number
+  failed: number
   refused: number
   catchAll: CatchAll | null
+  catchAllUnchecked: boolean
   hits: PathHit[]
   budgetExhausted: boolean
 }
@@ -134,13 +136,15 @@ export const COMMON_PATHS: string[] = [
 ]
 
 const MAX_NAMES = 100
-const PEEK_BYTES = 4096
+const PEEK_BYTES = 64 * 1024
+const LOOSE_MATCH_CHARS = 512
 const DEFAULT_TIMEOUT_MS = 15_000
 const MAX_TIMEOUT_MS = 60_000
 
 interface Answer {
   status: number
   location: string | null
+  bytes: number
   body: string
 }
 
@@ -150,7 +154,8 @@ export async function paths(
   fetchImpl: Fetch = fetch,
   signal?: AbortSignal
 ): Promise<PathsResult> {
-  const base = guard.check(input.base ?? scopeRoot(guard), 'GET')
+  const given = guard.check(input.base ?? scopeRoot(guard), 'GET')
+  const base = given.pathname.endsWith('/') ? given : new URL(`${given.pathname}/`, given)
   const timeoutMs = Math.min(Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1), MAX_TIMEOUT_MS)
   const names = (input.names ?? COMMON_PATHS)
     .map((raw) => raw.trim().replace(/^\/+/, ''))
@@ -159,38 +164,44 @@ export async function paths(
   const unique = [...new Set(names)]
   const hits: PathHit[] = []
   let missing = 0
+  let failed = 0
   let refused = 0
+  let catchAllUnchecked = false
   let probed = 0
   let baseline: { path: string; answer: Answer } | null = null
   let matched = 0
 
   const probe = async (url: URL): Promise<Answer | null> => {
     await guard.acquire(signal)
-    let response: Response
     try {
-      response = await fetchImpl(url, {
+      const response = await fetchImpl(url, {
         method: 'GET',
         redirect: 'manual',
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs)
       })
-    } catch {
+      if (response.status === 404) {
+        await response.body?.cancel()
+        return { status: 404, location: null, bytes: 0, body: '' }
+      }
+      const body = await readCapped(response, PEEK_BYTES)
+      const length = Number(response.headers.get('content-length'))
+      return {
+        status: response.status,
+        location: response.headers.get('location'),
+        bytes: Number.isFinite(length) && length > body.length ? length : body.length,
+        body
+      }
+    } catch (error) {
+      if (signal?.aborted) throw error
       return null
-    }
-    if (response.status === 404) {
-      await response.body?.cancel()
-      return { status: 404, location: null, body: '' }
-    }
-    return {
-      status: response.status,
-      location: response.headers.get('location'),
-      body: await readCapped(response, PEEK_BYTES)
     }
   }
 
   try {
     const unknown = new URL(`aegis-${randomUUID()}`, base)
     const reference = await probe(unknown)
-    if (reference !== null && reference.status !== 404) baseline = { path: unknown.pathname, answer: reference }
+    if (reference === null) catchAllUnchecked = true
+    else if (reference.status !== 404) baseline = { path: unknown.pathname, answer: reference }
     for (const name of unique) {
       let url: URL
       try {
@@ -202,7 +213,11 @@ export async function paths(
       }
       const answer = await probe(url)
       probed += 1
-      if (answer === null || answer.status === 404) {
+      if (answer === null) {
+        failed += 1
+        continue
+      }
+      if (answer.status === 404) {
         missing += 1
         continue
       }
@@ -214,7 +229,7 @@ export async function paths(
         path: url.pathname,
         url: url.href,
         status: answer.status,
-        bytes: answer.body.length,
+        bytes: answer.bytes,
         location: answer.location,
         title: titleOf(answer.body)
       })
@@ -227,8 +242,8 @@ export async function paths(
 
   function result(budgetExhausted: boolean): PathsResult {
     const catchAll =
-      baseline === null ? null : { status: baseline.answer.status, bytes: baseline.answer.body.length, matched }
-    return { base: base.href, probed, missing, refused, catchAll, hits, budgetExhausted }
+      baseline === null ? null : { status: baseline.answer.status, bytes: baseline.answer.bytes, matched }
+    return { base: base.href, probed, missing, failed, refused, catchAll, catchAllUnchecked, hits, budgetExhausted }
   }
 }
 
@@ -239,7 +254,7 @@ function sameAnswer(answer: Answer, path: string, baseline: Answer, baselinePath
   const body = mask(answer.body, path)
   const reference = mask(baseline.body, baselinePath)
   if (body === reference) return true
-  const title = titleOf(reference)
+  if (reference.length < LOOSE_MATCH_CHARS) return false
   const slack = Math.max(32, reference.length * 0.02)
-  return title !== '' && titleOf(body) === title && Math.abs(body.length - reference.length) <= slack
+  return titleOf(body) === titleOf(reference) && Math.abs(body.length - reference.length) <= slack
 }

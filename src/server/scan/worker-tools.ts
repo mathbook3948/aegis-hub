@@ -8,7 +8,7 @@ import { MAX_ACTIONS, playwright } from '../tools/playwright'
 import { DNS_TYPES, dig, type DnsLookup } from '../tools/dig'
 import { whois, whoisText } from '../tools/whois'
 import { MAX_SEND_CHARS, nc, ncText, type NcProbe } from '../tools/nc'
-import { crawl, scopeRoot } from '../tools/crawl'
+import { crawl } from '../tools/crawl'
 import { paths } from '../tools/paths'
 import { jq, MAX_FILTER } from '../tools/jq'
 import type { Browse } from '../browser'
@@ -396,7 +396,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
     name: 'crawl',
     label: 'crawl',
     description:
-      'Walk the in-scope pages of the target starting from one URL, the scope root by default, following same-scope links and forms up to a page limit. Returns the pages with their titles, every route with the form field names it takes, and the script URLs. Every page fetched counts as one request against the rate limit.',
+      'Walk the in-scope pages of the target starting from one URL, the scope root by default, following same-scope links and forms up to a page limit. It sends no cookies, and it does not follow links that look like they log out or change data (logout, delete, remove and the like); open those yourself with curl when a check needs them. Returns the pages with their titles, every route with the form field names it takes, and the script URLs. Every request, redirects included, counts against the rate limit.',
     parameters: crawlParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
@@ -407,10 +407,9 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
         async () => exhausted(await crawl(params, ctx.guard, ctx.fetchImpl, signal)),
         crawlText
       )
-      const root = result.pages[0]?.url ?? scopeRoot(ctx.guard)
       for (const page of result.pages) recordUrl(ctx, page.url, 'GET', page.status, 'crawl')
       for (const route of result.routes) {
-        if (route.method === 'POST') recordUrl(ctx, new URL(route.path, root).href, 'POST', null, 'crawl')
+        if (route.method === 'POST') recordUrl(ctx, route.url, 'POST', null, 'crawl')
       }
       return { content: [{ type: 'text', text }], details: {} }
     }

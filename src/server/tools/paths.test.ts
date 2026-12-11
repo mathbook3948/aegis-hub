@@ -20,6 +20,11 @@ beforeAll(async () => {
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   spa = createServer((req, res) => {
     if (req.url === '/.env') return res.end('SECRET_KEY=hunter2')
+    if (req.url?.startsWith('/big/')) {
+      const shell = `<html><body>${'<p>shared layout</p>'.repeat(400)}`
+      if (req.url === '/big/report') return res.end(`${shell}<table>${'<tr><td>row</td></tr>'.repeat(200)}</table>`)
+      return res.end(`${shell}<script nonce="${Math.random()}"></script></body></html>`)
+    }
     if (req.url?.startsWith('/bare/')) return res.end(req.url === '/bare/.env' ? 'TOKEN=abc' : 'ok')
     if (req.url === '/admin') return res.writeHead(302, { location: '/login' }).end()
     res.end(`<html><head><title>App</title></head><body><div id="root"></div><!-- ${req.url} --></body></html>`)
@@ -85,6 +90,33 @@ describe('paths', () => {
     const result = await paths({ base: `${spaOrigin}/bare/`, names: ['.env', 'admin'] }, guard(1000, spaOrigin))
     expect(result.catchAll).toMatchObject({ status: 200, matched: 1 })
     expect(result.hits.map((hit) => hit.path)).toEqual(['/bare/.env'])
+  })
+
+  test('compares past the shared head of large pages without a title', async () => {
+    const result = await paths(
+      { base: `${spaOrigin}/big/`, names: ['report', 'nothing', 'else'] },
+      guard(1000, spaOrigin)
+    )
+    expect(result.catchAll).toMatchObject({ status: 200, matched: 2 })
+    expect(result.hits.map((hit) => hit.path)).toEqual(['/big/report'])
+  })
+
+  test('resolves names under a base without a trailing slash', async () => {
+    const result = await paths({ base: `${spaOrigin}/bare`, names: ['.env'] }, guard(1000, spaOrigin))
+    expect(result.base).toBe(`${spaOrigin}/bare/`)
+    expect(result.hits.map((hit) => hit.url)).toEqual([`${spaOrigin}/bare/.env`])
+  })
+
+  test('counts failed probes apart from missing paths and says when the catch-all check failed', async () => {
+    const fetchImpl: typeof fetch = async (input, init) => {
+      if (String(input).includes('/aegis-') || String(input).endsWith('/slow')) throw new TypeError('fetch failed')
+      return fetch(input, init)
+    }
+    const result = await paths({ names: ['admin', 'slow', 'nope'] }, guard(), fetchImpl)
+    expect(result.catchAllUnchecked).toBe(true)
+    expect(result.failed).toBe(1)
+    expect(result.missing).toBe(1)
+    expect(result.hits.map((hit) => hit.path)).toEqual(['/admin'])
   })
 
   test('refuses names that resolve outside the scope', async () => {
