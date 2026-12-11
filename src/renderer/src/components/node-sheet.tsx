@@ -12,6 +12,7 @@ import {
   type ScanNode
 } from '@shared/api'
 import { isAppMessage } from '@shared/i18n/messages'
+import { Markdown } from '@renderer/components/markdown'
 import { ErrorText, ToneBadge, useNodeTitle } from '@renderer/components/page'
 import { KIND_COLOR, KIND_ICON, NodeBadge } from '@renderer/components/scan-graph'
 import { Badge } from '@renderer/components/ui/badge'
@@ -114,12 +115,12 @@ function NodeBody({
       <div className="flex flex-col gap-5 px-4 pb-6">
         {node.detail.trim() !== '' && typeof node.payload.verifies !== 'number' && (
           <Section title={t.scans.nodeDescription}>
-            <p className="whitespace-pre-wrap break-words text-sm">{node.detail}</p>
+            <Markdown text={node.detail} className="text-sm" />
           </Section>
         )}
         {outcomeText !== '' && (
           <Section title={t.scans.outcome}>
-            <p className="whitespace-pre-wrap break-words text-sm">{outcomeText}</p>
+            <Markdown text={outcomeText} className="text-sm" />
           </Section>
         )}
         <Links title={t.scans.from} links={from} onSelect={onSelect} />
@@ -201,7 +202,7 @@ function MessageItem({ message, measure }: { message: AgentMessage; measure: Row
           <span className="text-muted-foreground text-xs">
             {time(message.createdAt)} {message.model}
           </span>
-          {message.text.trim() !== '' && <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>}
+          {message.text.trim() !== '' && <Markdown text={message.text} className="text-sm" />}
           {message.toolCalls.map((call, i) => (
             <Code key={`${call.name}-${i}`} label={call.name} text={pretty(call.args)} />
           ))}

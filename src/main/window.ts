@@ -31,7 +31,7 @@ export function createMainWindow(): BrowserWindow {
   if (!app.commandLine.hasSwitch('hidden-window')) win.once('ready-to-show', () => win.show())
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url)
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
 
