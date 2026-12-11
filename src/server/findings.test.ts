@@ -13,6 +13,7 @@ import { csvCell, exportFindings } from './finding-export'
 import { pageAssets } from './assets'
 import { getFinding, listFindings, pageFindings, updateFinding } from './findings'
 import { ScanStore } from './scan/store'
+import { openWithRecon } from './scan/opening-fixture'
 import { ScanRunner } from './scan/runner'
 import { createTarget } from './targets'
 
@@ -38,6 +39,7 @@ const finding = {
 beforeEach(() => {
   db = openDatabase(':memory:')
   faux = registerFauxProvider()
+  openWithRecon(faux)
 })
 
 afterEach(() => {

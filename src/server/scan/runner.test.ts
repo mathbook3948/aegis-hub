@@ -9,11 +9,11 @@ import {
 } from '@mariozechner/pi-ai'
 import type { ScanStatus } from '@shared/api'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { checklists } from '../checklists'
 import { pageAssets } from '../assets'
 import { openDatabase, type AegisDb } from '../db'
 import { createTarget, getTarget, updateTarget } from '../targets'
 import { listFindings } from '../findings'
+import { openWithRecon } from './opening-fixture'
 import { ScanRunner } from './runner'
 
 let db: AegisDb
@@ -45,6 +45,16 @@ function runner(maxTurns = 10, concurrency = 1, plannerDelayMs = 0): ScanRunner 
 const finishMessage = () =>
   fauxAssistantMessage([fauxToolCall('finish', { summary: 'nothing found' })], { stopReason: 'toolUse' })
 
+const checklists = [
+  'Recon',
+  'Configuration',
+  'Authentication and access control',
+  'Input handling',
+  'LLM features',
+  'Network services and TLS',
+  'Business logic'
+].map((title) => ({ title }))
+
 function planMenu(before?: () => void): FauxResponseFactory {
   let next = 0
   const menu = checklists.slice(1)
@@ -56,7 +66,7 @@ function planMenu(before?: () => void): FauxResponseFactory {
       return fauxAssistantMessage(
         [
           fauxToolCall('add_intent', {
-            intents: batch.map((c) => ({ summary: c.title, detail: 'From the reference.', reference: c.id }))
+            intents: batch.map((c) => ({ summary: c.title, detail: 'From the reference.' }))
           })
         ],
         { stopReason: 'toolUse' }
@@ -81,9 +91,12 @@ function respond(worker: AssistantMessage[] = [], planner: FauxResponseFactory =
 const workerMessages = (r: ScanRunner, scanId: number) =>
   r.store.timeline(scanId, { limit: 200 }).items.filter((e) => e.kind === 'message' && e.agent === 'worker')
 
+let rawResponses: ReturnType<typeof registerFauxProvider>['setResponses']
+
 beforeEach(() => {
   db = openDatabase(':memory:')
   faux = registerFauxProvider()
+  rawResponses = openWithRecon(faux)
   requested.length = 0
   updates.length = 0
 })
@@ -133,7 +146,7 @@ describe('ScanRunner', () => {
     })
     expect(detail.edges.some((e) => e.rel === 'proves' && e.dstId === finding?.id)).toBe(true)
     expect(r.store.countAttempts(scan.id)).toBe(1)
-    const recon = detail.nodes.find((n) => n.kind === 'intent' && n.payload.checklist === checklists[0]?.id)
+    const recon = detail.nodes.find((n) => n.kind === 'intent' && n.title === checklists[0]?.title)
     expect(r.store.attemptsOf(scan.id, recon?.id ?? 0).items).toMatchObject([
       { tool: 'curl', request: { url: 'https://app.example.com/admin' }, error: null }
     ])
@@ -147,8 +160,8 @@ describe('ScanRunner', () => {
     const planned = detail.nodes.filter(
       (n) => n.kind === 'intent' && n.id !== recon?.id && n.payload.verifies === undefined
     )
-    expect(planned.map((n) => n.payload.checklist)).toEqual(checklists.slice(1).map((c) => c.id))
-    expect(planned.every((n) => n.detail.startsWith('From the reference.\n\n# '))).toBe(true)
+    expect(planned.map((n) => n.title)).toEqual(checklists.slice(1).map((c) => c.title))
+    expect(planned.every((n) => n.detail === 'From the reference.')).toBe(true)
     expect(r.store.toolCallsOf(scan.id)).toMatchObject({
       tools: ['curl'],
       next: null,
@@ -757,69 +770,109 @@ describe('ScanRunner', () => {
     expect(second.id).toBe(first.id)
     expect(r.store.nodesOf(first.id, 'goal')).toHaveLength(1)
     const intents = r.store.nodesOf(first.id, 'intent')
-    expect(intents.filter((n) => n.payload.checklist === checklists[0]?.id)).toHaveLength(1)
+    expect(intents.filter((n) => n.title === checklists[0]?.title)).toHaveLength(1)
     expect(intents.map((n) => n.title)).toContain('Look at cookies')
     expect(workers[0]).toContain('in Korean')
     expect(r.store.runsOf(first.id).items.map((run) => run.status)).toEqual(['done', 'done'])
     expect(r.store.timeline(first.id).items.filter((e) => e.kind === 'scan')).toHaveLength(4)
   })
 
-  test('the scan starts with recon and the planner picks menu items from what changed', async () => {
+  test('a planner that never adds a check cannot close the goal, and the scan fails', async () => {
     const target = fastTarget()
-    const prompts: string[] = []
-    const systems: string[] = []
-    const menu = planMenu()
-    const planner: FauxResponseFactory = (context, options, state, model) => {
-      if (lastRole(context) === 'user') {
-        prompts.push(userText(context))
-        systems.push(context.systemPrompt ?? '')
-      }
-      return menu(context, options, state, model)
-    }
-    faux.setResponses(Array.from({ length: 60 }, () => scripted(planner)))
-    const r = runner(10, 3)
-    const scan = await r.start(target)
-    expect(r.store.nodesOf(scan.id, 'intent').map((n) => n.payload.checklist)).toEqual([checklists[0]?.id])
-    await r.idle()
-    expect(systems[0]).toContain('## Reference: surfaces often worth testing')
-    expect(systems[0]).toContain(`- ${checklists[1]?.id}: ${checklists[1]?.title}.`)
-    expect(systems[0]).not.toContain(`- ${checklists[0]?.id}:`)
-    expect(prompts[0]?.startsWith('Something concrete just changed')).toBe(true)
-    expect(prompts[0]).toContain(`The worker of intent #2 (${checklists[0]?.title}) ended as done. Its output: checked`)
-    expect(prompts[0]).toContain(`"summary":"${checklists[0]?.title}","state":"done"`)
-    expect(prompts.length).toBeGreaterThan(1)
-    expect(prompts[1]).toContain('## What changed and triggered this round')
-    expect(prompts[1]).not.toContain(`intent #2 (`)
-    expect(intentStates(r, scan.id)).toEqual(checklists.map(() => 'done'))
-  })
-
-  test('the planner cannot add an unknown menu item or the same item twice', async () => {
-    const target = fastTarget()
-    let tried = false
     const results: string[] = []
-    const planner: FauxResponseFactory = (context) => {
-      if (!tried) {
-        tried = true
-        return fauxAssistantMessage(
-          [
-            fauxToolCall('add_intent', { summary: 'Made up', detail: 'x', reference: 'nope' }),
-            fauxToolCall('add_intent', { summary: 'Config', detail: 'x', reference: checklists[1]?.id ?? '' }),
-            fauxToolCall('add_intent', { summary: 'Config again', detail: 'x', reference: checklists[1]?.id ?? '' })
-          ],
-          { stopReason: 'toolUse' }
-        )
-      }
-      results.push(JSON.stringify(context.messages.slice(-3)))
-      return fauxAssistantMessage([fauxText('enough')])
-    }
-    faux.setResponses(Array.from({ length: 20 }, () => scripted(planner)))
+    rawResponses(
+      Array.from({ length: 20 }, () => (context: Context) => {
+        if (lastRole(context) === 'user')
+          return fauxAssistantMessage([fauxToolCall('complete_goal', { summary: 'Nothing to test.' })], {
+            stopReason: 'toolUse'
+          })
+        results.push(JSON.stringify(context.messages.at(-1)))
+        return fauxAssistantMessage([fauxText('nothing')])
+      })
+    )
     const r = runner(10, 1)
     const scan = await r.start(target)
     await r.idle()
-    expect(tried).toBe(true)
-    expect(results[0]).toContain('There is no reference item nope.')
-    expect(results[0]).toContain(`Reference item ${checklists[1]?.id} already has a check.`)
-    expect(r.store.nodesOf(scan.id, 'intent').map((n) => n.title)).toEqual([checklists[0]?.title, 'Config'])
+    expect(results[0]).toContain('No check exists yet.')
+    expect(r.store.goalOf(scan.id)?.state).not.toBe('met')
+    expect(r.store.getScan(scan.id)).toMatchObject({
+      status: 'failed',
+      error: { code: 'scan.nothing_finished', params: { reason: { code: 'scan.no_checks' } } }
+    })
+  })
+
+  test('the scan starts with the planner, which may probe the target only before any fact', async () => {
+    const target = fastTarget()
+    const systems: string[] = []
+    const results: string[] = []
+    const probe = (url: string) => fauxToolCall('curl', { url })
+    let round = 0
+    const planner: FauxResponseFactory = (context) => {
+      if (lastRole(context) === 'user') {
+        round += 1
+        systems.push(context.systemPrompt ?? '')
+        if (round === 1)
+          return fauxAssistantMessage(
+            [
+              probe('https://app.example.com/'),
+              probe('https://app.example.com/login'),
+              probe('https://app.example.com/api'),
+              probe('https://app.example.com/admin')
+            ],
+            { stopReason: 'toolUse' }
+          )
+        if (round === 2) return fauxAssistantMessage([probe('https://app.example.com/')], { stopReason: 'toolUse' })
+        return fauxAssistantMessage([fauxText('enough')])
+      }
+      results.push(JSON.stringify(context.messages.filter((m) => m.role === 'toolResult')))
+      if (round === 1 && !context.messages.some((m) => m.role === 'toolResult' && m.toolName === 'add_intent'))
+        return fauxAssistantMessage(
+          [fauxToolCall('add_intent', { summary: 'Map the login form of https://app.example.com/login' })],
+          { stopReason: 'toolUse' }
+        )
+      return fauxAssistantMessage([fauxText('enough')])
+    }
+    const worker = [
+      fauxAssistantMessage(
+        [
+          fauxToolCall('record_fact', {
+            summary: 'The login form posts to /api/session',
+            detail: 'It sends a JSON body with email and password.',
+            evidence: 'GET /login showed form action /api/session',
+            confidence: 'observed'
+          })
+        ],
+        { stopReason: 'toolUse' }
+      ),
+      finishMessage()
+    ]
+    rawResponses(
+      Array.from(
+        { length: 30 },
+        () => (context: Context) =>
+          context.systemPrompt?.startsWith('You are the "planner"')
+            ? planner(context, {} as never, {} as never, faux.getModel())
+            : (worker.shift() ?? finishMessage())
+      )
+    )
+    const r = runner(10, 1)
+    const scan = await r.start(target)
+    expect(r.store.nodesOf(scan.id, 'intent')).toEqual([])
+    await r.idle()
+
+    expect(systems[0]).not.toContain('Reference')
+    expect(systems[0]).toContain('Probe to understand')
+    expect(requested).toEqual([
+      'https://app.example.com/',
+      'https://app.example.com/login',
+      'https://app.example.com/api'
+    ])
+    expect(results[0]).toContain('The planner sends at most 3 requests a round.')
+    expect(results.some((text) => text.includes('Facts are already recorded'))).toBe(true)
+    expect(r.store.toolCallsOf(scan.id).items.filter((c) => c.nodeId === null)).toHaveLength(3)
+    expect(r.store.nodesOf(scan.id, 'intent').map((n) => n.title)).toEqual([
+      'Map the login form of https://app.example.com/login'
+    ])
     expect(r.store.getScan(scan.id).status).toBe('done')
   })
 
@@ -854,9 +907,10 @@ describe('ScanRunner', () => {
     })
     const scan = await r.start(target)
     await until(() => intentStates(r, scan.id)[0] === 'done')
+    const opening = r.store.messagesOf(scan.id, null).items.length
     expect(r.pause(scan.id)).toBe(true)
     await new Promise((resolve) => setTimeout(resolve, 150))
-    expect(r.store.messagesOf(scan.id, null).items).toEqual([])
+    expect(r.store.messagesOf(scan.id, null).items).toHaveLength(opening)
     expect(r.resume(scan.id)).toBe(true)
     await r.idle()
     expect(intentStates(r, scan.id)).toEqual(checklists.map(() => 'done'))
@@ -1096,7 +1150,7 @@ describe('ScanRunner', () => {
     await r.idle()
     expect(plannerPrompts.some((p) => p.includes('Focus on the admin pages.'))).toBe(true)
     const planner = r.store.chat(scan.id, null).items
-    expect(planner[planner.length - 1]).toMatchObject({
+    expect(planner.find((e) => e.kind === 'owner')).toMatchObject({
       kind: 'owner',
       text: 'Focus on the admin pages.',
       delivered: true
@@ -1208,6 +1262,7 @@ describe('ScanRunner', () => {
     const r = runner()
     const scan = await r.start(target)
     await until(() => calls === 2)
+    const opening = r.store.messagesOf(scan.id, null).items.length
     expect(r.pause(scan.id)).toBe(true)
     expect(r.pause(scan.id)).toBe(false)
     await until(() => intentStates(r, scan.id)[0] === 'open')
@@ -1217,7 +1272,7 @@ describe('ScanRunner', () => {
     expect(intentStates(r, scan.id)).toEqual(['open'])
     expect(r.store.nodesOf(scan.id, 'intent')[0]?.payload).toMatchObject({ resume: true })
     expect(r.agents(scan.id)).toEqual([])
-    expect(r.store.messagesOf(scan.id, null).items).toEqual([])
+    expect(r.store.messagesOf(scan.id, null).items).toHaveLength(opening)
     expect(r.store.getScan(scan.id)).toMatchObject({ status: 'running', pausedAt: expect.any(String) })
     expect(r.resume(scan.id)).toBe(true)
     await r.idle()
@@ -1263,11 +1318,21 @@ describe('ScanRunner', () => {
 
   test('cancelling a scan while it is paused ends it', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
-    faux.setResponses(respond())
+    let paused = false
+    let pause = () => {}
+    faux.setResponses(
+      Array.from({ length: 20 }, () => (context: Context) => {
+        if (!context.systemPrompt?.startsWith('You are the "planner"') && !paused) {
+          paused = true
+          pause()
+        }
+        return finishMessage()
+      })
+    )
     const r = runner()
     const scan = await r.start(target)
-    r.pause(scan.id)
-    await until(() => !intentStates(r, scan.id).includes('running'))
+    pause = () => r.pause(scan.id)
+    await until(() => paused && !intentStates(r, scan.id).includes('running'))
     r.cancel(scan.id)
     await r.idle()
     expect(r.store.getScan(scan.id)).toMatchObject({ status: 'cancelled', pausedAt: null })

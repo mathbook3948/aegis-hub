@@ -75,8 +75,10 @@ export interface MessageParams {
   'scan.message_no_planner': Record<string, never>
   'scan.too_many_messages': { max: number }
   'planner.too_many_checks': { max: number }
-  'planner.unknown_checklist': { id: string }
-  'planner.checklist_used': { id: string }
+  'planner.probe_after_facts': Record<string, never>
+  'planner.nothing_checked': Record<string, never>
+  'scan.no_checks': Record<string, never>
+  'planner.probe_limit': { max: number }
   'planner.checks_pending': { count: number }
   'planner.no_intents': Record<string, never>
   'planner.goal_met': Record<string, never>

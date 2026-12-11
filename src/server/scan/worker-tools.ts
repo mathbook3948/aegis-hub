@@ -11,6 +11,7 @@ import { MAX_SEND_CHARS, nc, ncText, type NcProbe } from '../tools/nc'
 import { jq, MAX_FILTER } from '../tools/jq'
 import type { Browse } from '../browser'
 import { BudgetExhaustedError, type Guard } from '../guard/guard'
+import type { PlannerProbe } from './planner'
 import type { ScanStore } from './store'
 import { addVerifyIntent } from './verify'
 import { AppError, englishText } from '@shared/i18n/errors'
@@ -357,7 +358,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
         () => curl(params, ctx.guard, ctx.fetchImpl, signal, jar),
         curlText
       )
-      recordUrl(ctx, result.url, result.method, result.status, 'curl')
+      recordUrl(ctx.store, ctx.scanId, ctx.guard.policy.scope, result.url, result.method, result.status, 'curl')
       return { content: [{ type: 'text', text }], details: { status: result.status } }
     }
   }
@@ -421,7 +422,8 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
         async () => exhausted(await playwright(params, ctx.guard, browse, signal, jar)),
         playwrightText
       )
-      if (result.finalUrl) recordUrl(ctx, result.finalUrl, 'GET', result.status, 'playwright')
+      if (result.finalUrl)
+        recordUrl(ctx.store, ctx.scanId, ctx.guard.policy.scope, result.finalUrl, 'GET', result.status, 'playwright')
       return { content: [{ type: 'text', text }], details: { status: result.status } }
     }
   }
@@ -566,7 +568,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
       'Record a confirmed vulnerability with its PoC. Use it only when you actually triggered it in this run and have reproducible evidence (the request and response or tool output). Every finding gets an automatic re-test. When a finding is already recorded on one of the same endpoints, the call is refused and lists it: do not report the same vulnerability again (record what is new with record_fact), and pass the ids in distinct_from only when yours is a different vulnerability.',
     parameters: findingParams,
     execute: async (_id, params) => {
-      const urls = [...new Set((params.urls ?? []).flatMap((raw) => endpointOf(ctx, raw) ?? []))]
+      const urls = [...new Set((params.urls ?? []).flatMap((raw) => endpointOf(ctx.guard.policy.scope, raw) ?? []))]
       const distinct = new Set(params.distinct_from ?? [])
       const overlapping = ctx.store
         .nodesOf(ctx.scanId, 'finding')
@@ -673,28 +675,67 @@ function endpointsOf(finding: ScanNode): string[] {
   return Array.isArray(urls) ? urls.filter((url) => typeof url === 'string') : []
 }
 
-function endpointOf(ctx: WorkerContext, raw: string): string | null {
+function endpointOf(scope: Scope, raw: string): string | null {
   let url: URL
   try {
     url = new URL(raw)
   } catch {
     return null
   }
-  if (!inScope(url, ctx.guard.policy.scope)) return null
+  if (!inScope(url, scope)) return null
   return `${url.origin}${url.pathname}`
 }
 
 function recordUrl(
-  ctx: WorkerContext,
+  store: ScanStore,
+  scanId: number,
+  scope: Scope,
   raw: string,
   method: string,
   status: number | null,
   tool: UrlAsset['tool']
 ): void {
-  const clean = endpointOf(ctx, raw)
+  const clean = endpointOf(scope, raw)
   if (clean === null) return
   const detail: UrlAsset = { url: clean, method, status, tool }
-  ctx.store.recordAsset(ctx.scanId, 'url', `${method} ${clean}`, detail)
+  store.recordAsset(scanId, 'url', `${method} ${clean}`, detail)
+}
+
+export function plannerProbe(
+  store: ScanStore,
+  scanId: number,
+  guard: Guard,
+  fetchImpl?: Fetch
+): (request: PlannerProbe, signal: AbortSignal) => Promise<string> {
+  return async (request, signal) => {
+    const started = Date.now()
+    try {
+      const result = await curl(request, guard, fetchImpl, signal)
+      const output = curlText(result)
+      const callId = store.addAttempt({
+        scanId,
+        nodeId: null,
+        tool: 'curl',
+        request,
+        output,
+        error: null,
+        durationMs: Date.now() - started
+      })
+      recordUrl(store, scanId, guard.policy.scope, result.url, result.method, result.status, 'curl')
+      return forModel(callId, output)
+    } catch (error) {
+      store.addAttempt({
+        scanId,
+        nodeId: null,
+        tool: 'curl',
+        request,
+        output: '',
+        error: describeError(error),
+        durationMs: Date.now() - started
+      })
+      throw error
+    }
+  }
 }
 
 function recordTls(ctx: WorkerContext, result: SslscanResult): void {

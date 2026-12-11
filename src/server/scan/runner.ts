@@ -8,7 +8,6 @@ import {
   type ScanStatus,
   type Target
 } from '@shared/api'
-import { checklists } from '../checklists'
 import type { AegisDb } from '../db'
 import { Guard } from '../guard/guard'
 import type { ScanModels } from '../llm'
@@ -22,6 +21,7 @@ import { type PlannerTodo, runPlanner, snapshot } from './planner'
 import { type InterruptedRun, ScanStore } from './store'
 import { addVerifyIntent, type FindingToVerify, verifiesOf } from './verify'
 import { resumeSection, runWorker, type WorkerNote, type WorkerResult } from './worker'
+import { plannerProbe } from './worker-tools'
 import type { AppMessage, IntentOutcome } from '@shared/api'
 import { AppError, englishText, toAppMessage } from '@shared/i18n/errors'
 import type { Locale } from '@shared/i18n/locale'
@@ -151,18 +151,6 @@ export class ScanRunner {
           const outcome = n.payload.outcome as IntentOutcome | undefined
           if (n.state === 'blocked' && outcome?.kind === 'stopped' && outcome.reason.code === CANCELLED.code)
             this.store.setNodeState(n.id, 'open', { outcome: null, resume: true })
-        }
-      }
-      if (this.store.nodesOf(created.id, 'intent').length === 0) {
-        for (const c of checklists.slice(0, 1)) {
-          const intentId = this.store.addNode(created.id, {
-            kind: 'intent',
-            state: 'open',
-            title: c.title,
-            detail: c.body,
-            payload: { checklist: c.id }
-          })
-          this.store.link(goal, 'spawns', intentId)
         }
       }
       if (finding) addVerifyIntent(this.store, created.id, finding, true)
@@ -426,7 +414,8 @@ export class ScanRunner {
                 },
                 kill: (intentId) => this.stopRunning(scanId, intentId, STOPPED_BY_PLANNER)
               },
-              onAdd: () => this.wake(scanId)
+              onAdd: () => this.wake(scanId),
+              probe: plannerProbe(this.store, scanId, guard, this.options.fetchImpl)
             })
             if (stop.signal.aborted) {
               plannedAt = before
@@ -498,7 +487,13 @@ export class ScanRunner {
       }
       const [status, reason] =
         fatal === null
-          ? outcomeOf(controller.signal, tally.finished, tally.lastStop ?? plannerError)
+          ? outcomeOf(
+              controller.signal,
+              tally.finished,
+              tally.lastStop ??
+                plannerError ??
+                (planned && this.store.nodesOf(scanId, 'intent').length === 0 ? message('scan.no_checks') : null)
+            )
           : (['failed', toAppMessage(fatal)] as const)
       this.store.finish(scanId, status, reason)
       this.options.onUpdate(scanId, status)

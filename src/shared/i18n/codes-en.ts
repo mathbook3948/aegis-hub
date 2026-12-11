@@ -81,8 +81,11 @@ export const codesEn: MessageCatalog = {
   'scan.message_no_planner': () => 'The planner is not running in this run.',
   'scan.too_many_messages': ({ max }) => `A check can take at most ${max} messages.`,
   'planner.too_many_checks': ({ max }) => `No more than ${max} checks can be added.`,
-  'planner.unknown_checklist': ({ id }) => `There is no reference item ${id}.`,
-  'planner.checklist_used': ({ id }) => `Reference item ${id} already has a check.`,
+  'planner.nothing_checked': () => 'No check exists yet. Add checks before you close the goal.',
+  'scan.no_checks': () => 'The planner added no check.',
+  'planner.probe_after_facts': () =>
+    'Facts are already recorded, so the planner sends no requests. Dispatch an intent instead.',
+  'planner.probe_limit': ({ max }) => `The planner sends at most ${max} requests a round. Dispatch an intent instead.`,
   'planner.checks_pending': ({ count }) => `${count} checks are still open or running.`,
   'planner.no_intents': () => 'Give at least one intent.',
   'planner.goal_met': () => 'The goal is already met.',
