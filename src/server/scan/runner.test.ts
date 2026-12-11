@@ -28,6 +28,7 @@ const updates: ScanStatus[] = []
 
 const fakeFetch: typeof fetch = async (input) => {
   requested.push(String(input))
+  if (String(input).includes('/aegis-')) return new Response('not found', { status: 404 })
   return new Response('<html>admin</html>', { status: 200, headers: { server: 'demo/1.0' } })
 }
 
@@ -414,6 +415,29 @@ describe('ScanRunner', () => {
       reason: { code: 'scan.max_turns', params: { turns: 2 } }
     })
     expect(requested).toEqual(['https://app.example.com/0', 'https://app.example.com/1'])
+  })
+
+  test('the worker can probe paths and crawl through the scan pipeline', async () => {
+    const target = createTarget(db, { kind: 'url', value: 'https://app.example.com/', ownerConfirmed: true })
+    faux.setResponses(
+      respond([
+        fauxAssistantMessage([fauxToolCall('paths', { names: ['admin'] })], { stopReason: 'toolUse' }),
+        fauxAssistantMessage([fauxToolCall('crawl', { maxPages: 2 })], { stopReason: 'toolUse' })
+      ])
+    )
+    const r = runner()
+    const scan = await r.start(target)
+    await r.idle()
+
+    expect(r.store.toolCallsOf(scan.id).tools).toEqual(expect.arrayContaining(['paths', 'crawl']))
+    const [probe] = r.store.toolCallsOf(scan.id, { tool: 'paths' }).items
+    expect(r.store.toolOutput(scan.id, probe?.id ?? 0)).toContain('probed 1 path(s)')
+    expect(r.store.toolOutput(scan.id, probe?.id ?? 0)).toContain('/admin')
+    const [walk] = r.store.toolCallsOf(scan.id, { tool: 'crawl' }).items
+    expect(r.store.toolOutput(scan.id, walk?.id ?? 0)).toContain('crawled 1 page(s)')
+    expect(pageAssets(db, target.id, 'url').items.map((asset) => (asset.detail as { tool?: string }).tool)).toEqual(
+      expect.arrayContaining(['paths', 'crawl'])
+    )
   })
 
   test('a model that answers without calling finish leaves the intent blocked', async () => {
