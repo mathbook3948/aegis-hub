@@ -413,9 +413,11 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
         async () => exhausted(await crawl(params, ctx.guard, ctx.fetchImpl, signal)),
         crawlText
       )
-      for (const page of result.pages) recordUrl(ctx, page.url, 'GET', page.status, 'crawl')
+      for (const page of result.pages)
+        recordUrl(ctx.store, ctx.scanId, ctx.guard.policy.scope, page.url, 'GET', page.status, 'crawl')
       for (const route of result.routes) {
-        if (route.method === 'POST') recordUrl(ctx, route.url, 'POST', null, 'crawl')
+        if (route.method === 'POST')
+          recordUrl(ctx.store, ctx.scanId, ctx.guard.policy.scope, route.url, 'POST', null, 'crawl')
       }
       return { content: [{ type: 'text', text }], details: {} }
     }
@@ -436,7 +438,8 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
         async () => exhausted(await paths(params, ctx.guard, ctx.fetchImpl, signal)),
         pathsText
       )
-      for (const hit of result.hits) recordUrl(ctx, hit.url, 'GET', hit.status, 'paths')
+      for (const hit of result.hits)
+        recordUrl(ctx.store, ctx.scanId, ctx.guard.policy.scope, hit.url, 'GET', hit.status, 'paths')
       return { content: [{ type: 'text', text }], details: {} }
     }
   }
