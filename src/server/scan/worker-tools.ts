@@ -308,7 +308,15 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
     const started = Date.now()
     try {
       const text = await run()
-      ctx.store.addAttempt({ scanId: ctx.scanId, nodeId: ctx.intentId, tool, request, output: text, error: null, durationMs: Date.now() - started })
+      ctx.store.addAttempt({
+        scanId: ctx.scanId,
+        nodeId: ctx.intentId,
+        tool,
+        request,
+        output: text,
+        error: null,
+        durationMs: Date.now() - started
+      })
       return text
     } catch (error) {
       ctx.store.addAttempt({

@@ -119,7 +119,9 @@ describe('curl', () => {
     await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve))
     const { port } = closed.address() as AddressInfo
     await new Promise<void>((resolve) => closed.close(() => resolve()))
-    await expect(curl({ url: `http://127.0.0.1:${port}/` }, guard())).rejects.toThrow(/^The request failed: .*ECONNREFUSED/)
+    await expect(curl({ url: `http://127.0.0.1:${port}/` }, guard())).rejects.toThrow(
+      /^The request failed: .*ECONNREFUSED/
+    )
   })
 
   test('refuses a host other than the target before sending', async () => {

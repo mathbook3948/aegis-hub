@@ -235,7 +235,10 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
 function lastText(messages: AgentMessage[]): string {
   const last = messages.findLast((m) => 'role' in m && m.role === 'assistant')
   if (!last || !('role' in last) || last.role !== 'assistant') return ''
-  return last.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n').trim()
+  return last.content
+    .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+    .join('\n')
+    .trim()
 }
 
 const RESUME_ATTEMPTS = 30
