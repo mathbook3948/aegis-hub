@@ -323,14 +323,24 @@ function callOptions(llm: ResolvedLlm) {
   }
 }
 
+export function scanModelsFromEnv(): ScanModels | null {
+  const provider = ENV_FALLBACK.find((p) => getEnvApiKey(p))
+  if (!provider) return null
+  const llm: ResolvedLlm = {
+    connection: provider,
+    model: baseModel(provider, '', ''),
+    apiKey: getEnvApiKey(provider) ?? ''
+  }
+  return { planner: llm, worker: llm, retest: llm }
+}
+
 export async function resolveScanModels(db: AegisDb, secrets: Secrets): Promise<ScanModels> {
   const roles = readRoles(db)
   const fallback = rows(db)[0]?.id ?? null
   if (fallback === null) {
-    const provider = ENV_FALLBACK.find((p) => getEnvApiKey(p))
-    if (!provider) throw new LlmNotConfiguredError(message('llm.no_connection'))
-    const llm = { connection: provider, model: baseModel(provider, '', ''), apiKey: getEnvApiKey(provider) ?? '' }
-    return { planner: llm, worker: llm, retest: llm }
+    const fromEnv = scanModelsFromEnv()
+    if (!fromEnv) throw new LlmNotConfiguredError(message('llm.no_connection'))
+    return fromEnv
   }
   const cache = new Map<number, Promise<ResolvedLlm>>()
   const resolve = (id: number) => {

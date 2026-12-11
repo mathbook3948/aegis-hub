@@ -23,6 +23,7 @@
     "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json",
     "guard": "node scripts/guard.ts",
     "test": "vitest run",
+    "bench": "AEGIS_BENCH=1 vitest run bench",
     "e2e": "playwright test",
     "app": "node scripts/app.ts",
     "prepare": "git config core.hooksPath .githooks"

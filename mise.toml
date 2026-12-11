@@ -30,6 +30,10 @@ run = [
   "ast-grep test --skip-snapshot-tests",
 ]
 
+[tasks.bench]
+description = "심어 둔 취약점이 있는 로컬 대상에 실제 스캔을 돌려 보고서 출력"
+run = "npm run bench"
+
 [tasks.e2e]
 description = "빌드한 앱을 띄워 e2e 테스트 (CI가 아니면 숨긴 창)"
 run = ["npx electron-vite build", "npm run e2e"]
