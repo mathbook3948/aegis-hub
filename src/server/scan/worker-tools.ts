@@ -55,7 +55,12 @@ const MAX_VERDICT_TEXT = 8000
 
 const curlParams = Type.Object({
   url: Type.String({ description: 'Absolute http or https URL inside the authorized scope.' }),
-  method: Type.Optional(Type.String({ description: 'GET, HEAD, OPTIONS or POST. Defaults to GET.' })),
+  method: Type.Optional(
+    Type.String({
+      description:
+        'GET, HEAD, OPTIONS or POST. PUT, PATCH and DELETE are also accepted when the target allows write methods and are refused otherwise. Defaults to GET.'
+    })
+  ),
   headers: Type.Optional(Type.Record(Type.String(), Type.String())),
   body: Type.Optional(Type.String()),
   followRedirects: Type.Optional(
