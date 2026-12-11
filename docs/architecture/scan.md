@@ -27,7 +27,7 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - planner의 curl 호출은 특정 intent에 속하지 않는 도구 호출로 남고, 찾은 URL은 자산으로 기록한다.
 - Artex처럼 탐색 폭은 체크리스트 대신 대상의 발견 자산으로 넓힌다.
 - planner 개요의 assets는 웹 경로, 포트, TLS 자산 수와 아직 시험하지 않은 웹 경로 수를 보여 주고, worker 개요에는 넣지 않는다.
-- 웹 경로는 worker가 요청했거나 어떤 intent가 asset_ids로 겨눴으면 시험한 것으로 센다.
+- 웹 경로는 상태 코드가 있거나(요청한 적이 있거나) 어떤 intent가 asset_ids로 겨눴으면 시험한 것으로 센다.
 - planner는 list_assets로 자산을 종류, 미시험 여부, 검색어로 나눠 보고, add_intent의 asset_ids로 intent가 겨눌 자산을 지정한다.
 - intent 하나의 asset_ids는 20개까지다.
 - 이 대상의 자산이 아닌 id가 asset_ids에 있으면 그 intent는 만들지 않고 거절하며, 지정한 자산은 worker의 첫 메시지에 목록으로 들어간다.

@@ -772,7 +772,7 @@ export class ScanStore {
 
   discoverUrl(
     scanId: number,
-    detail: Required<Pick<UrlAsset, 'url' | 'method' | 'params' | 'source'>>
+    detail: Required<Pick<UrlAsset, 'url' | 'method' | 'params' | 'source' | 'tool'>>
   ): 'added' | 'known' | 'full' {
     const key = `${detail.method} ${detail.url}`.slice(0, MAX_ASSET_KEY)
     const before = this.assetRow(scanId, 'url', key)
@@ -786,7 +786,7 @@ export class ScanStore {
     const discovered = this.db
       .prepare(
         `SELECT COUNT(*) AS n FROM asset a JOIN scan s ON s.target_id = a.target_id
-         WHERE s.id = ? AND a.kind = 'url' AND json_extract(a.detail_json, '$.tool') = 'insert_assets'`
+         WHERE s.id = ? AND a.kind = 'url' AND json_extract(a.detail_json, '$.status') IS NULL`
       )
       .get(scanId) as { n: number }
     if (discovered.n >= MAX_DISCOVERED_URLS) return 'full'
@@ -794,7 +794,7 @@ export class ScanStore {
       url: detail.url,
       method: detail.method,
       status: null,
-      tool: 'insert_assets',
+      tool: detail.tool,
       ...(detail.params.length ? { params: detail.params.slice(0, MAX_ASSET_PARAMS) } : {}),
       ...(detail.source ? { source: detail.source } : {})
     }

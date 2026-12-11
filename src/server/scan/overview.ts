@@ -69,7 +69,7 @@ export function citedAssets(intents: ScanNode[]): Set<number> {
 }
 
 export function untestedUrl(asset: { id: number; detail: Record<string, unknown> }, cited: Set<number>): boolean {
-  return asset.detail.tool === 'insert_assets' && !cited.has(asset.id)
+  return asset.detail.status === null && !cited.has(asset.id)
 }
 
 function assetCoverage(store: ScanStore, scanId: number, intents: ScanNode[]): Record<string, unknown> {

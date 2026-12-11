@@ -8,6 +8,8 @@ import { MAX_ACTIONS, playwright } from '../tools/playwright'
 import { DNS_TYPES, dig, type DnsLookup } from '../tools/dig'
 import { whois, whoisText } from '../tools/whois'
 import { MAX_SEND_CHARS, nc, ncText, type NcProbe } from '../tools/nc'
+import { crawl } from '../tools/crawl'
+import { paths } from '../tools/paths'
 import { jq, MAX_FILTER } from '../tools/jq'
 import type { Browse } from '../browser'
 import { BudgetExhaustedError, type Guard } from '../guard/guard'
@@ -19,12 +21,14 @@ import { isAppMessage, message } from '@shared/i18n/messages'
 import type { ScanNode, TlsAsset, UrlAsset } from '@shared/api'
 import { inScope, type Scope } from '@shared/scope'
 import {
+  crawlText,
   curlText,
   forModel,
   GREP_MATCHES,
   grepOutput,
   MAX_CONTEXT,
   MODEL_OUTPUT_CHARS,
+  pathsText,
   playwrightText,
   READ_LINES,
   readOutput
@@ -178,6 +182,37 @@ const nmapParams = Type.Object({
     Type.Array(Type.Integer({ minimum: 1, maximum: 65_535 }), {
       maxItems: MAX_PORTS,
       description: `TCP ports to check, only ports inside the scope. Defaults to the port of a URL target, or ${COMMON_PORTS.length} common service ports for a host target.`
+    })
+  )
+})
+
+const crawlParams = Type.Object({
+  start: Type.Optional(
+    Type.String({
+      description: 'Absolute http or https URL inside the authorized scope to crawl from. Defaults to the scope root.'
+    })
+  ),
+  maxPages: Type.Optional(
+    Type.Integer({
+      minimum: 1,
+      maximum: 50,
+      description: 'Stop after this many pages. Defaults to 20.'
+    })
+  )
+})
+
+const pathsParams = Type.Object({
+  base: Type.Optional(
+    Type.String({
+      description:
+        'Absolute URL inside the authorized scope to resolve the path names against. Defaults to the scope root.'
+    })
+  ),
+  names: Type.Optional(
+    Type.Array(Type.String(), {
+      maxItems: 100,
+      description:
+        'Path names to probe, without the leading slash. Defaults to a built-in list of common paths, and never sends more than 100 names per call.'
     })
   )
 })
@@ -386,6 +421,53 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
     }
   }
 
+  const crawlTool: AgentTool<typeof crawlParams> = {
+    name: 'crawl',
+    label: 'crawl',
+    description:
+      'Walk the in-scope pages of the target starting from one URL, the scope root by default, following same-scope links and forms up to a page limit. It sends no cookies, and it does not follow links that look like they log out or change data (logout, delete, remove and the like); open those yourself with curl when a check needs them. Returns the pages with their titles, every route with the form field names it takes, and the script URLs. Every request, redirects included, counts against the rate limit.',
+    parameters: crawlParams,
+    executionMode: 'sequential',
+    execute: async (_id, params, signal) => {
+      const { result, text } = await recorded(
+        'crawl',
+        params,
+        signal,
+        async () => exhausted(await crawl(params, ctx.guard, ctx.fetchImpl, signal)),
+        crawlText
+      )
+      for (const page of result.pages)
+        recordUrl(ctx.store, ctx.scanId, ctx.guard.policy.scope, page.url, 'GET', page.status, 'crawl')
+      for (const route of result.routes) {
+        const url = route.method === 'POST' ? endpointOf(ctx.guard.policy.scope, route.url) : null
+        if (url !== null)
+          ctx.store.discoverUrl(ctx.scanId, { url, method: 'POST', params: route.params, source: '', tool: 'crawl' })
+      }
+      return { content: [{ type: 'text', text }], details: {} }
+    }
+  }
+
+  const pathsTool: AgentTool<typeof pathsParams> = {
+    name: 'paths',
+    label: 'paths',
+    description:
+      'Probe a bounded list of path names on the target, a built-in list of common paths by default or up to 100 names you choose, and report every answer that is not a 404 with its status, size, title and redirect. It first requests one random path that cannot exist; when the server answers that with something other than 404, such as a single page app that serves every path, answers that look the same are left out and counted instead. Each probe counts as one request against the rate limit.',
+    parameters: pathsParams,
+    executionMode: 'sequential',
+    execute: async (_id, params, signal) => {
+      const { result, text } = await recorded(
+        'paths',
+        params,
+        signal,
+        async () => exhausted(await paths(params, ctx.guard, ctx.fetchImpl, signal)),
+        pathsText
+      )
+      for (const hit of result.hits)
+        recordUrl(ctx.store, ctx.scanId, ctx.guard.policy.scope, hit.url, 'GET', hit.status, 'paths')
+      return { content: [{ type: 'text', text }], details: {} }
+    }
+  }
+
   const nmapTool: AgentTool<typeof nmapParams> = {
     name: 'nmap',
     label: 'nmap',
@@ -572,7 +654,8 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
             url,
             method: (item.method ?? 'GET').toUpperCase(),
             params: item.params ?? [],
-            source: item.source ?? ''
+            source: item.source ?? '',
+            tool: 'insert_assets'
           })
           if (fresh === 'added') added += 1
           else if (fresh === 'known') known += 1
@@ -697,6 +780,8 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
   const record = ctx.verifies === null ? findingTool : verificationTool
   return [
     curlTool,
+    crawlTool,
+    pathsTool,
     ...(scope.kind === 'host' ? [nmapTool] : []),
     sslscanTool,
     playwrightTool,
