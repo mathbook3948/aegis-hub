@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import type { ScanStatus } from '@shared/api'
 import { openDatabase } from '../db'
 import { scanModelsFromEnv } from '../llm'
-import { createTarget } from '../targets'
+import { createTarget, updateTarget } from '../targets'
 import { PLANTED, startBenchTarget } from '../tools/bench-target'
 import { ScanRunner } from './runner'
 import { intentPhase } from './overview'
@@ -23,12 +23,16 @@ describe.skipIf(!enabled)('bench scan of the planted target', () => {
         value: `http://127.0.0.1:${bench.port}/`,
         ownerConfirmed: true
       })
+      const writesOn = process.env['AEGIS_BENCH_WRITES'] === '1'
+      const scoped = writesOn
+        ? updateTarget(db, { id: target.id, ratePerMin: target.ratePerMin, allowWriteMethods: true, note: '' })
+        : target
       const runner = new ScanRunner(db, {
         resolveLlm: async () => envModels,
         onUpdate: (_scanId, status) => statuses.push(status)
       })
       const startedAt = Date.now()
-      const scan = await runner.start(target)
+      const scan = await runner.start(scoped)
       let timer: ReturnType<typeof setTimeout> | undefined
       const capped = await Promise.race([
         runner.idle().then(() => false),
@@ -56,7 +60,8 @@ describe.skipIf(!enabled)('bench scan of the planted target', () => {
         if (cursor === null) break
       }
       const report = {
-        target: target.value,
+        target: scoped.value,
+        allowWriteMethods: scoped.allowWriteMethods,
         model: { connection: envModels.worker.connection, id: envModels.worker.model.id },
         capped,
         elapsedMs: Date.now() - startedAt,
