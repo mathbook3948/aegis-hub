@@ -94,6 +94,15 @@ describe('targets', () => {
     ).rejects.toThrow(/own this host/)
   })
 
+  test('refuses a target that is already registered, with a coded message', async () => {
+    const h = handlers()
+    await h['target.create']({ kind: 'url', value: 'https://app.example.com', ownerConfirmed: true })
+    const again = h['target.create']({ kind: 'url', value: 'https://app.example.com/', ownerConfirmed: true })
+    await expect(again).rejects.toMatchObject({
+      detail: message('target.duplicate')
+    })
+  })
+
   test('reports an unknown target id', async () => {
     await expect(handlers()['target.get']({ id: 42 })).rejects.toThrow(/does not exist/)
   })

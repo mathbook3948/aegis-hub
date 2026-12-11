@@ -1,8 +1,8 @@
 import type { MessagePortMain } from 'electron'
 import type { MethodName, ParamsOf, ResultOf, EventName, ServerEvents } from '@shared/api'
 import type { ClientMessage, ServerMessage } from '@shared/protocol'
-import { toAppMessage } from '@shared/i18n/errors'
-import { message } from '@shared/i18n/messages'
+import { AppError } from '@shared/i18n/errors'
+import { type AppMessage, isAppMessage, message } from '@shared/i18n/messages'
 
 export type Handler<M extends MethodName> = (params: ParamsOf<M>) => Promise<ResultOf<M>> | ResultOf<M>
 export type HandlerMap = { [M in MethodName]: Handler<M> }
@@ -30,12 +30,7 @@ export function attachClient(clientId: number, port: MessagePortMain, handlers: 
         const result = await handler(msg.params as never)
         reply = { kind: 'response', id: msg.id, ok: true, result }
       } catch (err) {
-        reply = {
-          kind: 'response',
-          id: msg.id,
-          ok: false,
-          error: toAppMessage(err)
-        }
+        reply = { kind: 'response', id: msg.id, ok: false, error: replyError(msg.method, err) }
       }
     }
     port.postMessage(reply)
@@ -43,6 +38,13 @@ export function attachClient(clientId: number, port: MessagePortMain, handlers: 
 
   port.on('close', () => clients.delete(clientId))
   port.start()
+}
+
+function replyError(method: string, err: unknown): AppMessage {
+  if (err instanceof AppError) return err.detail
+  if (isAppMessage(err)) return err
+  console.error(`[server] ${method} failed:`, err)
+  return message('error.unexpected')
 }
 
 export function broadcast<E extends EventName>(event: E, payload: ServerEvents[E]): void {

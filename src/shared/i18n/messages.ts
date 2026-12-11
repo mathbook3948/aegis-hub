@@ -2,6 +2,7 @@ export type MessageParam = string | number | AppMessage
 
 export interface MessageParams {
   'error.internal': { detail: string }
+  'error.unexpected': Record<string, never>
   'error.unknown_method': { method: string }
   'error.connection_reset': Record<string, never>
   'target.not_found': { id: number }
@@ -12,6 +13,7 @@ export interface MessageParams {
   'target.bad_host': { value: string }
   'target.scan_running': Record<string, never>
   'target.settings_locked': Record<string, never>
+  'target.duplicate': Record<string, never>
   'scan.not_found': { id: number }
   'scan.call_not_found': { id: number }
   'scan.target_removed': { target: string }

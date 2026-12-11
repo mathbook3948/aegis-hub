@@ -25,8 +25,7 @@ ipcRenderer.on(IpcChannel.ServerPort, (event) => {
       if (!p) return
       pending.delete(data.id)
       if (data.ok) p.resolve({ ok: true, result: data.result })
-      else
-        p.resolve({ ok: false, error: data.error ?? { code: 'error.internal', params: { detail: 'unknown error' } } })
+      else p.resolve({ ok: false, error: data.error ?? { code: 'error.unexpected', params: {} } })
     } else if (data.kind === 'event') {
       listeners.get(data.event)?.forEach((fn) => fn(data.payload))
     }
