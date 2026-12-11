@@ -32,6 +32,12 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - planner 입력은 이번 라운드를 깨운 변화(끝난 intent와 그 결론, 새 fact와 finding id, 새 finding, 소유자 힌트)를 먼저 보여 주고, 그 뒤에 그래프 요약 JSON을 붙인다.
 - 변화가 없는 라운드는 정기 점검으로 알리고, 열리거나 도는 intent도 없으면 새 intent를 반드시 내라고 알린다.
 - 그래프 요약은 열린 intent 30개, 도는 intent, 최근 끝난 intent 12개, finding 10개, 최근 fact 20개와 각 수, 그리고 intent의 parents와 yields를 담는다.
+- 그래프 요약은 끝난 intent를 하나도 빠뜨리지 않고, 최근 12개를 뺀 나머지는 주제 요약이나 제목 목록으로 보여 준다.
+- 주제에 묶이지 않은 오래된 끝난 intent가 6개 이상이면 planner 라운드 앞에서 planner 모델이 그것들을 주제로 묶고 주제마다 무엇을 해 봤고 무엇을 알았는지 요약한다.
+- 주제는 `intent_topic` 테이블에, intent와 주제의 연결은 `intent_topic_member` 테이블에 두고, intent 하나는 주제 하나에만 속한다.
+- 주제 요약은 한 번에 30개까지 묶고, 모델이 빠뜨린 intent는 다음 라운드에 다시 묶을 때까지 제목 목록에 남는다.
+- 끝난 intent를 다시 열면 그 intent는 주제에서 빠지고, 비게 된 주제는 지운다.
+- 주제 요약 호출은 planner 메시지로 남아 토큰 합계에 들어간다.
 - 끝난 intent는 요약에서 done, exhausted(턴 예산을 다 씀), blocked 중 하나로 보인다.
 - planner는 열리거나 도는 intent가 없고 goal이 열려 있으면 intent를 적어도 하나 더하거나 complete_goal을 불러야 한다.
 - planner는 한 라운드에 intent를 4개까지 더하고, 라운드마다 16턴 뒤에 마무리 지시를 받고 4턴 더 돈다.

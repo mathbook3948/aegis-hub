@@ -73,6 +73,20 @@ export interface NewNode {
   payload?: Record<string, unknown>
 }
 
+export interface IntentTopic {
+  id: number
+  title: string
+  summary: string
+  intentIds: number[]
+}
+
+export interface TopicChange {
+  topicId: number | null
+  title: string
+  summary: string
+  intentIds: readonly number[]
+}
+
 export interface InterruptedRun {
   scanId: number
   targetId: number
@@ -236,12 +250,71 @@ export class ScanStore {
   }
 
   reopenIntent(nodeId: number): void {
-    this.db
+    this.transaction(() => {
+      this.db
+        .prepare(
+          `UPDATE node SET state = 'open', payload_json = json_remove(payload_json, '$.outcome', '$.verdict', '$.resume'), updated_at = ${NOW}
+           WHERE id = ? AND kind = 'intent' AND state IN ('done', 'blocked')`
+        )
+        .run(nodeId)
+      const left = this.db
+        .prepare('DELETE FROM intent_topic_member WHERE node_id = ? RETURNING topic_id')
+        .get(nodeId) as { topic_id: number } | undefined
+      if (left)
+        this.db
+          .prepare(
+            'DELETE FROM intent_topic WHERE id = ? AND NOT EXISTS (SELECT 1 FROM intent_topic_member WHERE topic_id = ?)'
+          )
+          .run(left.topic_id, left.topic_id)
+    })
+  }
+
+  topicsOf(scanId: number): IntentTopic[] {
+    const topics = this.db
+      .prepare('SELECT id, title, summary FROM intent_topic WHERE scan_id = ? ORDER BY id')
+      .all(scanId) as unknown as { id: number; title: string; summary: string }[]
+    const members = this.db
       .prepare(
-        `UPDATE node SET state = 'open', payload_json = json_remove(payload_json, '$.outcome', '$.verdict', '$.resume'), updated_at = ${NOW}
-         WHERE id = ? AND kind = 'intent' AND state IN ('done', 'blocked')`
+        `SELECT m.topic_id, m.node_id FROM intent_topic_member m JOIN intent_topic t ON t.id = m.topic_id
+         WHERE t.scan_id = ? ORDER BY m.node_id`
       )
-      .run(nodeId)
+      .all(scanId) as unknown as { topic_id: number; node_id: number }[]
+    return topics.map((t) => ({
+      ...t,
+      intentIds: members.filter((m) => m.topic_id === t.id).map((m) => m.node_id)
+    }))
+  }
+
+  saveTopics(scanId: number, changes: readonly TopicChange[]): void {
+    this.transaction(() => {
+      for (const change of changes) {
+        const updated =
+          change.topicId === null
+            ? undefined
+            : (this.db
+                .prepare(
+                  `UPDATE intent_topic SET title = ?, summary = ?, updated_at = ${NOW} WHERE id = ? AND scan_id = ? RETURNING id`
+                )
+                .get(change.title, change.summary, change.topicId, scanId) as { id: number } | undefined)
+        const id =
+          updated?.id ??
+          (
+            this.db
+              .prepare('INSERT INTO intent_topic (scan_id, title, summary) VALUES (?, ?, ?) RETURNING id')
+              .get(scanId, change.title, change.summary) as { id: number }
+          ).id
+        const join = this.db.prepare(
+          `INSERT OR IGNORE INTO intent_topic_member (node_id, topic_id)
+           SELECT id, ? FROM node WHERE id = ? AND scan_id = ? AND kind = 'intent' AND state IN ('done', 'blocked')`
+        )
+        for (const nodeId of change.intentIds) join.run(id, nodeId, scanId)
+        this.db
+          .prepare(
+            'DELETE FROM intent_topic WHERE id = ? AND NOT EXISTS (SELECT 1 FROM intent_topic_member WHERE topic_id = ?)'
+          )
+          .run(id, id)
+      }
+    })
   }
 
   recordMessage(scanId: number, nodeId: number | null, agent: AgentName, entry: NewAgentMessage): void {

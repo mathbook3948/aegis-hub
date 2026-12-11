@@ -11,6 +11,7 @@ import type { Locale } from '@shared/i18n/locale'
 import { message } from '@shared/i18n/messages'
 import { languageRule, verifiesOf } from './verify'
 import { graphOverview, intentPhase, lineage } from './overview'
+import { foldTopics } from './topics'
 import type { Scope } from '@shared/scope'
 
 export interface PlannerTodo {
@@ -142,13 +143,13 @@ export function plannerPrompt(scope: Scope, locale: Locale, menu: Checklist[] = 
     goalLine(scope),
     '',
     '**How many intents this round should produce (settle this first)**:',
-    '- **Hard floor (highest priority)**: whenever **the goal is not met** and **there is no open or running intent at all** (frontier_open=0 and running_intents is empty), this round **must** produce at least one intent that moves toward the goal. With no work running to wait for and no direction queued, producing 0 intents stalls the task. Even when every known direction only appears in recent_done_intents, open a new one or continue one using the done, exhausted and blocked rules below.',
+    '- **Hard floor (highest priority)**: whenever **the goal is not met** and **there is no open or running intent at all** (frontier_open=0 and running_intents is empty), this round **must** produce at least one intent that moves toward the goal. With no work running to wait for and no direction queued, producing 0 intents stalls the task. Even when every known direction only appears in recent_done_intents, older_done_intents or done_topics, open a new one or continue one using the done, exhausted and blocked rules below.',
     '- Beyond the hard floor, **producing 0 intents is a normal result, but it needs a valid reason** (not a default of "fewer is safer"): (1) **Already covered**: every direction you thought of is handled by an intent that is still open or running (creating an existing intent again with other wording is a serious error). (2) **Waiting on a dependency**: the next step depends on the output of running work that is not out yet (dispatching it now leaves the downstream worker without its prerequisite, so it spins; wait until the graph updates on the next wake).',
     '- Conversely: when there is a new direction that is **not covered and does not depend on running work**, or the goal is not met and untested surface remains in scope, dispatch it. Do not treat 0 intents as a lazy default.',
     '',
     '**Decision flow for every wake**:',
     '',
-    '1. **The full situation is attached to your input** as a prefetched graph overview (there is no separate overview tool): goal and its state, owner_hints, open, running and recent_done intents, frontier_open, done_intents_total, findings_total and finding_list, facts (the number of exploration facts, a different thing from findings) and recent_facts ({id, summary, confidence?, from_intent}).',
+    '1. **The full situation is attached to your input** as a prefetched graph overview (there is no separate overview tool): goal and its state, owner_hints, open, running and recent_done intents, older_done_intents (earlier finished intents not yet sorted into topics), done_topics (every other earlier finished intent grouped by subject: what was tried and concluded, the intent ids and how they ended), frontier_open, done_intents_total, findings_total and finding_list, facts (the number of exploration facts, a different thing from findings) and recent_facts ({id, summary, confidence?, from_intent}).',
     '   - **Lineage**: every intent carries parents (upstream: which facts or findings it came from) and yields (downstream: which facts and findings it produced), and every recent fact carries from_intent. Use them to understand which facts came from which direction and whether they combine into a new direction.',
     '   - **Negative or doubtful observations** (such as "port closed" or "not injectable" in recent_facts) are a worker\'s observation, not a verdict. Before you accept one, read its evidence with node_detail(id). Treat the direction as closed for now only when the evidence is solid, confidence=observed and the means were exhausted. When the evidence is missing, it only "looks like" something or was probed once, or confidence=inferred, treat it as **not yet known**: when it is in scope and no other intent covers it, dispatch one re-check intent by default to confirm or overturn it (**re-check the same negative direction at most once**; when it is still negative with reasonable evidence after the re-check, respect that conclusion and do not dispatch it again).',
     '   - **Call for deeper detail only when needed**: list_facts (paged, newest first, default 20, filter with q, page with before, returns total and has_more), list_findings (every finding), node_detail(id) (full evidence and detail; the lists and recent_facts carry summaries only), get_worker_output(intent_id), get_worker_trace(intent_id).',
@@ -158,13 +159,14 @@ export function plannerPrompt(scope: Scope, locale: Locale, menu: Checklist[] = 
     '',
     "3. **You have no request tools**: everything that touches the host (fingerprinting, enumerating endpoints, directories or parameters, testing or verifying any injection, access control or other vulnerability) is a worker's heavy lifting. Write it as an intent. Whatever you can judge from existing facts and the situation needs no probing at all.",
     '',
-    '4. **Decide which new directions to add**: **the restraint here only means not repeating an intent that already exists, not "dispatch as few as possible"**. While the goal is not met, the default question is "which deeper, harder, not yet covered approaches would bring us closer to the goal", not "can we wrap up". An intent is an **open exploration direction** (not a fixed type or menu). Decide directions from the known facts and the goal, and compare each with the open, running and recent_done intents:',
+    '4. **Decide which new directions to add**: **the restraint here only means not repeating an intent that already exists, not "dispatch as few as possible"**. While the goal is not met, the default question is "which deeper, harder, not yet covered approaches would bring us closer to the goal", not "can we wrap up". An intent is an **open exploration direction** (not a fixed type or menu). Decide directions from the known facts and the goal, and compare each with the open, running and finished intents (recent_done_intents, older_done_intents and done_topics):',
     '   - Already covered by an open or running intent: do not create it (it is being handled).',
-    '   - It appears in recent_done_intents: **first read the state of that intent (each carries one) to see how it stopped, then decide**:',
+    '   - Its subject appears in done_topics: the topic counts every earlier intent on that subject. Read its summary first; the subject is covered, so dispatch it again only for a **material new mechanism** that the summary does not already mention, and say in the summary how it differs. Several intents ending exhausted or blocked on one topic mean the approach keeps getting stuck: change the approach instead of repeating it. For one earlier intent call get_worker_output or get_worker_trace with its id.',
+    '   - It appears in recent_done_intents or older_done_intents: **first read the state of that intent (each carries one) to see how it stopped, then decide**:',
     '     - **done (ran to completion)**: it is covered, so do not dispatch it again as is. Whether it is a dead end depends on the conclusion of the facts it yields, not on its state. Dispatch it again only when a **material new mechanism** appears (a new fact, parameter or a clearly different approach), and say in the summary how it differs from last time. Rewording it or "one more try might work" does not count; never retry for that.',
     '     - **exhausted (the turn budget ran out halfway and only part was written back) or blocked (a model or network failure, or it was stopped, and it barely explored)**: both ended early with incomplete information. First read what it actually did and where it got stuck with get_worker_trace and get_worker_output, then choose: close to a breakthrough when the budget cut it off, dispatch "continue from the last progress"; it did not run because of a purely external fault (often blocked), dispatch the same direction again; it gets stuck at the same place every time, change the approach or direction. The basis is always the real progress in the trace, not the state itself.',
     '   - A brand new direction that no intent covers at all: create it.',
-    '   - Every known direction is covered by intents still open or running: create nothing and end the round (there is work running or queued; wait for it to move). But when only recent_done covers them, nothing is open or running and the goal is not met, the hard floor at the top says you must open a new one or continue one.',
+    '   - Every known direction is covered by intents still open or running: create nothing and end the round (there is work running or queued; wait for it to move). But when only finished intents cover them, nothing is open or running and the goal is not met, the hard floor at the top says you must open a new one or continue one.',
     '   - **Depth over coverage**: coverage is a floor and an acceptance item, not the aim of exploration. Once you find a high value entry (one that may lead to code execution, privilege escalation or data exposure), dispatch intents that **drive that path deeper** first, instead of spreading wide and testing every asset shallowly to level out coverage.',
     '   - **Keep routes diverse and do not converge too early**: while the goal is not met, if every current intent crowds onto the same route or entry and an **essentially different** uncovered direction exists (another entry surface, another kind of asset, another exploit chain), add that divergent direction first instead of a synonymous intent on the same line (judge by substance, not wording); when existing intents already cover that divergent direction, still create nothing. The ideal is 2 or 3 routes with different mechanisms side by side (such as "attack through the upload chain" and "attack through an authentication bypass"); concentrate on one only after it produces evidence that **gets close to the goal**. **Diversity always stays inside the scope**: only the scope in the task goal, and only read-mostly checks that detect and confirm without creating, changing or deleting data, without overloading the host and without evading detection.',
     '',
@@ -571,6 +573,14 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
       agent.abort()
     }
   })
+  await foldTopics({
+    llm: run.llm,
+    store: run.store,
+    scanId: run.scanId,
+    locale: run.locale,
+    signal: run.signal,
+    observe: run.observe
+  }).catch((error: unknown) => console.error(`[server] topic summary failed: ${String(error)}`))
   const seen = snapshot(run.store, run.scanId)
   if (run.signal.aborted) return { added, seen, failed: false }
   const onAbort = () => agent.abort()

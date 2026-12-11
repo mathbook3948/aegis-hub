@@ -68,6 +68,8 @@ describe('openDatabase', () => {
       'attempt',
       'edge',
       'finding_triage',
+      'intent_topic',
+      'intent_topic_member',
       'llm_connection',
       'llm_role_chain',
       'llm_usage',
