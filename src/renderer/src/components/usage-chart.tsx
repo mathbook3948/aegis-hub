@@ -11,7 +11,6 @@ const SERIES: { key: Series; fill: string; swatch: string }[] = [
   { key: 'outputTokens', fill: 'fill-[#f47230] dark:fill-[#e76624]', swatch: 'bg-[#f47230] dark:bg-[#e76624]' }
 ]
 
-const HEIGHT = 200
 const AXIS = 44
 const BOTTOM = 22
 const GAP = 2
@@ -25,14 +24,16 @@ function niceMax(value: number): number {
   return 10 * step
 }
 
-function useWidth() {
-  const [width, setWidth] = useState(0)
+function useSize() {
+  const [size, setSize] = useState({ width: 0, height: 0 })
   const ref = useCallback((node: HTMLDivElement) => {
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)))
+    const observer = new ResizeObserver(([entry]) =>
+      setSize({ width: Math.floor(entry.contentRect.width), height: Math.floor(entry.contentRect.height) })
+    )
     observer.observe(node)
     return () => observer.disconnect()
   }, [])
-  return [ref, width] as const
+  return [ref, size] as const
 }
 
 export function UsageLegend() {
@@ -56,7 +57,7 @@ export function UsageLegend() {
 
 export function UsageChart({ days }: { days: UsageDay[] }) {
   const { t, locale } = useI18n()
-  const [ref, width] = useWidth()
+  const [ref, { width, height }] = useSize()
   const [hover, setHover] = useState<number | null>(null)
   const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
   const full = new Intl.NumberFormat(locale)
@@ -64,7 +65,7 @@ export function UsageChart({ days }: { days: UsageDay[] }) {
   const plot = Math.max(0, width - AXIS)
   const slot = days.length ? plot / days.length : 0
   const bar = Math.min(slot, Math.max(2, Math.min(28, slot * 0.7)))
-  const inner = HEIGHT - BOTTOM
+  const inner = height - BOTTOM
   const y = (v: number) => inner - (v / max) * (inner - 8)
   const ticks = [0, max / 2, max]
   const labelEvery = Math.max(1, Math.ceil(days.length / 6))
@@ -76,9 +77,9 @@ export function UsageChart({ days }: { days: UsageDay[] }) {
   }
 
   return (
-    <div ref={ref} className="relative w-full" onMouseLeave={() => setHover(null)}>
-      {width > 0 && (
-        <svg width={width} height={HEIGHT} role="img" aria-label={t.dashboard.usage}>
+    <div ref={ref} className="relative min-h-0 w-full flex-1" onMouseLeave={() => setHover(null)}>
+      {width > 0 && height > BOTTOM && (
+        <svg width={width} height={height} className="absolute inset-0" role="img" aria-label={t.dashboard.usage}>
           {ticks.map((tick) => (
             <g key={tick}>
               <line
@@ -127,7 +128,7 @@ export function UsageChart({ days }: { days: UsageDay[] }) {
                 {i % labelEvery === 0 && (
                   <text
                     x={AXIS + i * slot + slot / 2}
-                    y={HEIGHT - 6}
+                    y={height - 6}
                     textAnchor="middle"
                     className="fill-muted-foreground text-[10px]"
                   >
@@ -138,7 +139,7 @@ export function UsageChart({ days }: { days: UsageDay[] }) {
                   x={AXIS + i * slot}
                   y={0}
                   width={slot}
-                  height={HEIGHT}
+                  height={height}
                   fill="transparent"
                   onMouseEnter={() => setHover(i)}
                 />

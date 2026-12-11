@@ -84,7 +84,7 @@ export function Dashboard({ navigate }: { navigate: Navigate }) {
         </StatCard>
       </div>
       <UsagePanel live={active > 0} />
-      <div className="grid min-h-56 flex-1 grid-cols-5 gap-4">
+      <div className="grid min-h-40 flex-1 grid-cols-5 gap-4">
         <div className="col-span-3 flex min-h-0 min-w-0">
           <Panel fill title={t.dashboard.targetStatus} actions={viewAll('targets')}>
             <VirtualTable
@@ -188,8 +188,9 @@ function UsagePanel({ live }: { live: boolean }) {
   const names = report?.modelNames ?? []
 
   return (
-    <div className="mb-6">
+    <div className="mb-6 flex max-h-76 min-h-48 flex-1">
       <Panel
+        fill
         title={t.dashboard.usage}
         actions={
           <div className="flex items-center gap-2">
@@ -223,10 +224,10 @@ function UsagePanel({ live }: { live: boolean }) {
           </div>
         }
       >
-        <div className="grid grid-cols-5">
-          <div className="col-span-3 border-r px-4 pt-3 pb-2">
+        <div className="grid min-h-0 flex-1 grid-cols-5">
+          <div className="col-span-3 flex min-h-0 flex-col gap-2 border-r px-4 pt-3 pb-2">
             <UsageLegend />
-            <div className="mt-2">{report && <UsageChart days={report.days} />}</div>
+            {report && <UsageChart days={report.days} />}
           </div>
           <div className="relative col-span-2">
             <div className="absolute inset-0 overflow-y-auto">
