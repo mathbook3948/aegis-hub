@@ -352,6 +352,16 @@ function AssetBody({
               <Row label={t.targets.seenBy}>
                 <span className="font-mono text-xs">{asset.detail.tool}</span>
               </Row>
+              {asset.detail.params && (
+                <Row label={t.targets.params}>
+                  <span className="font-mono text-xs break-all">{asset.detail.params.join(', ')}</span>
+                </Row>
+              )}
+              {asset.detail.source && (
+                <Row label={t.targets.foundIn}>
+                  <span className="font-mono text-xs break-all">{asset.detail.source}</span>
+                </Row>
+              )}
             </>
           )}
           {asset.kind === 'port' && (

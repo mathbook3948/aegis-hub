@@ -7,6 +7,7 @@ import type {
   AgentToolCall,
   AppMessage,
   AssetKind,
+  UrlAsset,
   ChatEntry,
   EdgeRel,
   IntentState,
@@ -750,7 +751,8 @@ export class ScanStore {
 
   recordAsset(scanId: number, kind: AssetKind, key: string, detail: object): void {
     const clipped = key.slice(0, MAX_ASSET_KEY)
-    const json = JSON.stringify(detail)
+    const before = this.assetRow(scanId, kind, clipped)
+    const json = JSON.stringify({ ...discoveredPart(before?.detail), ...detail })
     const updated = this.db
       .prepare(
         `UPDATE asset SET scan_id = ?, detail_json = ?, last_seen_at = ${NOW}
@@ -766,6 +768,58 @@ export class ScanStore {
          ON CONFLICT(target_id, kind, key) DO NOTHING`
       )
       .run(kind, clipped, json, scanId, kind, MAX_ASSETS_PER_KIND)
+  }
+
+  discoverUrl(
+    scanId: number,
+    detail: Required<Pick<UrlAsset, 'url' | 'method' | 'params' | 'source'>>
+  ): 'added' | 'known' | 'full' {
+    const key = `${detail.method} ${detail.url}`.slice(0, MAX_ASSET_KEY)
+    const before = this.assetRow(scanId, 'url', key)
+    if (before) {
+      const old = before.detail as Partial<UrlAsset>
+      const params = [...new Set([...(old.params ?? []), ...detail.params])].slice(0, MAX_ASSET_PARAMS)
+      const merged = { ...old, ...(params.length ? { params } : {}), source: old.source ?? detail.source }
+      this.db.prepare('UPDATE asset SET detail_json = ? WHERE id = ?').run(JSON.stringify(merged), before.id)
+      return 'known'
+    }
+    const discovered = this.db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM asset a JOIN scan s ON s.target_id = a.target_id
+         WHERE s.id = ? AND a.kind = 'url' AND json_extract(a.detail_json, '$.tool') = 'insert_assets'`
+      )
+      .get(scanId) as { n: number }
+    if (discovered.n >= MAX_DISCOVERED_URLS) return 'full'
+    const fresh: UrlAsset = {
+      url: detail.url,
+      method: detail.method,
+      status: null,
+      tool: 'insert_assets',
+      ...(detail.params.length ? { params: detail.params.slice(0, MAX_ASSET_PARAMS) } : {}),
+      ...(detail.source ? { source: detail.source } : {})
+    }
+    this.recordAsset(scanId, 'url', key, fresh)
+    return this.assetRow(scanId, 'url', key) === null ? 'full' : 'added'
+  }
+
+  assetsOf(scanId: number, kind: AssetKind): { id: number; detail: Record<string, unknown> }[] {
+    const rows = this.db
+      .prepare(
+        `SELECT a.id, a.detail_json FROM asset a JOIN scan s ON s.target_id = a.target_id
+         WHERE s.id = ? AND a.kind = ? ORDER BY a.id`
+      )
+      .all(scanId, kind) as { id: number; detail_json: string }[]
+    return rows.map((row) => ({ id: row.id, detail: JSON.parse(row.detail_json) as Record<string, unknown> }))
+  }
+
+  private assetRow(scanId: number, kind: AssetKind, key: string): { id: number; detail: object } | null {
+    const row = this.db
+      .prepare(
+        `SELECT a.id, a.detail_json FROM asset a JOIN scan s ON s.target_id = a.target_id
+         WHERE s.id = ? AND a.kind = ? AND a.key = ?`
+      )
+      .get(scanId, kind, key) as { id: number; detail_json: string } | undefined
+    return row ? { id: row.id, detail: JSON.parse(row.detail_json) as object } : null
   }
 
   countAttempts(scanId: number): number {
@@ -813,6 +867,13 @@ function emptyStats(): ScanStats {
 }
 
 const MAX_ASSETS_PER_KIND = 1000
+const MAX_ASSET_PARAMS = 50
+const MAX_DISCOVERED_URLS = 500
+
+function discoveredPart(detail: object | undefined): Partial<UrlAsset> {
+  const old = (detail ?? {}) as Partial<UrlAsset>
+  return { ...(old.params ? { params: old.params } : {}), ...(old.source ? { source: old.source } : {}) }
+}
 const MAX_MESSAGE_TEXT = 8000
 const MAX_THINKING_TEXT = 20_000
 const MAX_MESSAGES_PER_RUN = 1500

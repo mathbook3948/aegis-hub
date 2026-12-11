@@ -83,6 +83,7 @@ export interface MessageParams {
   'planner.no_intents': Record<string, never>
   'planner.goal_met': Record<string, never>
   'planner.unknown_node': { id: number }
+  'planner.unknown_asset': { id: number }
   'planner.check_not_running': { id: number }
   'scan.stopped_by_planner': Record<string, never>
   'scan.wrapping_up': Record<string, never>

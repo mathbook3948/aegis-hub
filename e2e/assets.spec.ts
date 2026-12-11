@@ -35,6 +35,19 @@ function seed(file: string) {
     const url = `${BASE}${path}`
     asset.run(target, scan, `GET ${url}`, JSON.stringify({ url, method: 'GET', status, tool: 'curl' }))
   }
+  asset.run(
+    target,
+    scan,
+    `POST ${BASE}/api/users`,
+    JSON.stringify({
+      url: `${BASE}/api/users`,
+      method: 'POST',
+      status: null,
+      tool: 'insert_assets',
+      params: ['email', 'role'],
+      source: `${BASE}/assets/main.js`
+    })
+  )
   db.prepare("INSERT INTO asset (target_id, scan_id, kind, key, detail_json) VALUES (?, ?, 'port', '22', ?)").run(
     target,
     scan,
@@ -73,6 +86,12 @@ test('discovered assets split into kinds, filter web paths and open a path with 
       await expect(sheet.getByText(`${BASE}/admin`)).toBeVisible()
       await sheet.getByRole('row', { name: /Admin panel without login/ }).click()
       await expect(page.getByRole('dialog').getByText('Require a login.')).toBeVisible()
+
+      await page.keyboard.press('Escape')
+      await page.getByLabel('Search paths').fill('users')
+      await page.getByRole('row', { name: `Details for POST ${BASE}/api/users` }).click()
+      await expect(page.getByRole('dialog').getByText('email, role')).toBeVisible()
+      await expect(page.getByRole('dialog').getByText(`${BASE}/assets/main.js`)).toBeVisible()
 
       await page.keyboard.press('Escape')
       await page.getByRole('radio', { name: /Open ports/ }).click()

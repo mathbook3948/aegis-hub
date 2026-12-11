@@ -777,6 +777,92 @@ describe('ScanRunner', () => {
     expect(r.store.timeline(first.id).items.filter((e) => e.kind === 'scan')).toHaveLength(4)
   })
 
+  test('workers register discovered endpoints and the planner aims checks at the untested ones', async () => {
+    const target = createTarget(db, { kind: 'url', value: 'https://app.example.com/', ownerConfirmed: true })
+    const inputs: string[] = []
+    const results: string[] = []
+    const workers: string[] = []
+    let aimed = false
+    const planner: FauxResponseFactory = (context) => {
+      if (lastRole(context) === 'user') {
+        inputs.push(userText(context))
+        if (aimed) return fauxAssistantMessage([fauxText('enough')])
+        return fauxAssistantMessage([fauxToolCall('list_assets', { untested: true })], { stopReason: 'toolUse' })
+      }
+      const last = JSON.stringify(context.messages.at(-1))
+      results.push(last)
+      const id = Number(/\\"id\\":(\d+)/.exec(last)?.[1] ?? 0)
+      if (!aimed && id > 0) {
+        aimed = true
+        return fauxAssistantMessage(
+          [
+            fauxToolCall('add_intent', {
+              intents: [
+                { summary: 'Test access control on https://app.example.com/api/users', asset_ids: [id] },
+                { summary: 'Made up asset', asset_ids: [9999] }
+              ]
+            })
+          ],
+          { stopReason: 'toolUse' }
+        )
+      }
+      return fauxAssistantMessage([fauxText('enough')])
+    }
+    const worker = [
+      fauxAssistantMessage(
+        [
+          fauxToolCall('insert_assets', {
+            endpoints: [
+              {
+                url: 'https://app.example.com/api/users?id=1',
+                params: ['id'],
+                source: 'https://app.example.com/main.js'
+              },
+              { url: 'https://other.example.com/api' }
+            ]
+          })
+        ],
+        { stopReason: 'toolUse' }
+      ),
+      finishMessage(),
+      fauxAssistantMessage([fauxToolCall('curl', { url: 'https://app.example.com/api/users' })], {
+        stopReason: 'toolUse'
+      }),
+      finishMessage()
+    ]
+    faux.setResponses(
+      Array.from({ length: 40 }, () => (context: Context) => {
+        if (context.systemPrompt?.startsWith('You are the "planner"'))
+          return planner(context, {} as never, {} as never, faux.getModel())
+        if (lastRole(context) === 'user') workers.push(userText(context))
+        return worker.shift() ?? finishMessage()
+      })
+    )
+    const r = runner(10, 1)
+    const scan = await r.start(target)
+    await r.idle()
+
+    expect(inputs[0]).toContain('"untested_urls":1')
+    expect(results[0]).toContain('GET https://app.example.com/api/users (params: id)')
+    expect(results[1]).toContain('Asset 9999 does not belong to this target.')
+    const aimedAt = r.store.nodesOf(scan.id, 'intent').find((n) => n.title.includes('/api/users'))
+    expect(aimedAt?.payload.assets).toEqual(['GET https://app.example.com/api/users (params: id)'])
+    expect(workers.at(-1)).toContain('Target assets:\n- GET https://app.example.com/api/users (params: id)')
+    expect(workers.every((w) => !w.includes('untested_urls'))).toBe(true)
+    expect(inputs.at(-1)).toContain('"untested_urls":0')
+    expect(pageAssets(db, target.id, 'url').items).toMatchObject([
+      {
+        detail: {
+          url: 'https://app.example.com/api/users',
+          status: 200,
+          tool: 'curl',
+          params: ['id'],
+          source: 'https://app.example.com/main.js'
+        }
+      }
+    ])
+  })
+
   test('a planner that never adds a check cannot close the goal, and the scan fails', async () => {
     const target = fastTarget()
     const results: string[] = []

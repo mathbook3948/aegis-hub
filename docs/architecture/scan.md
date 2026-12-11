@@ -22,9 +22,15 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - intent는 정해진 메뉴가 아니라 planner가 한 문장으로 쓰는 열린 탐색 방향이다.
 - 에이전트 루프와 LLM 호출은 pi(`@mariozechner/pi-agent-core`, `@mariozechner/pi-ai`)를 쓴다.
 - planner 하나가 intent를 더하거나 complete_goal로 goal을 닫는다.
-- planner 도구는 add_intent, complete_goal, node_detail, list_facts, list_findings, get_worker_output, get_worker_trace, steer_work, kill_work, todo_write, curl이다.
+- planner 도구는 add_intent, complete_goal, node_detail, list_facts, list_findings, get_worker_output, get_worker_trace, steer_work, kill_work, todo_write, list_assets, curl이다.
 - planner의 curl은 GET과 HEAD만 보내고, 그래프에 fact가 하나라도 있으면 거절하며, 한 라운드에 3번까지다.
 - planner의 curl 호출은 특정 intent에 속하지 않는 도구 호출로 남고, 찾은 URL은 자산으로 기록한다.
+- Artex처럼 탐색 폭은 체크리스트 대신 대상의 발견 자산으로 넓힌다.
+- planner 개요의 assets는 웹 경로, 포트, TLS 자산 수와 아직 시험하지 않은 웹 경로 수를 보여 주고, worker 개요에는 넣지 않는다.
+- 웹 경로는 worker가 요청했거나 어떤 intent가 asset_ids로 겨눴으면 시험한 것으로 센다.
+- planner는 list_assets로 자산을 종류, 미시험 여부, 검색어로 나눠 보고, add_intent의 asset_ids로 intent가 겨눌 자산을 지정한다.
+- intent 하나의 asset_ids는 20개까지다.
+- 이 대상의 자산이 아닌 id가 asset_ids에 있으면 그 intent는 만들지 않고 거절하며, 지정한 자산은 worker의 첫 메시지에 목록으로 들어간다.
 - planner는 steer_work로 도는 worker에게 방향 수정을 보내고, kill_work로 도는 worker를 멈출 수 있다.
 - planner의 todo 목록은 실행이 도는 동안 라운드를 넘어 유지되고 다음 입력에 붙는다.
 - planner는 intent가 끝날 때마다, worker가 도는 동안 10분마다, 그리고 열린 intent가 없을 때 깨어난다.

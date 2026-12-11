@@ -143,6 +143,8 @@ export const ko: Messages = {
     method: '메서드',
     httpStatus: '상태',
     seenBy: '발견 도구',
+    params: '파라미터',
+    foundIn: '발견 위치',
     lastSeen: '마지막 확인',
     tls: 'TLS',
     protocol: '프로토콜',
