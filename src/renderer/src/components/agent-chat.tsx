@@ -41,7 +41,18 @@ const NEAR_TOP = 4
 const STICK_PX = 48
 const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home'])
 const CHAT_EVENTS = ['scan.updated', 'scan.message'] as const
-const ATTEMPT_TOOLS = new Set(['curl', 'nmap', 'sslscan', 'playwright', 'nc', 'dig', 'whois'])
+const ATTEMPT_TOOLS = new Set([
+  'curl',
+  'nmap',
+  'sslscan',
+  'playwright',
+  'nc',
+  'dig',
+  'whois',
+  'jq',
+  'read_output',
+  'grep_output'
+])
 
 type Selected = { kind: 'planner' } | { kind: 'worker'; nodeId: number }
 

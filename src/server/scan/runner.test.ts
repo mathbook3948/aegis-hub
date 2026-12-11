@@ -237,9 +237,11 @@ describe('ScanRunner', () => {
     expect(seen[0]).toMatch(/\[Output too large: .* saved as call \d+\./)
     expect(seen[1]).toMatch(/\d+-<p>row 2999<\/p>\n +\d+:api_key=sk-live-123\n +\d+-<\/html>/)
     expect(seen[1]).toContain('[1 matching lines in call')
-    const [call] = r.store.toolCallsOf(scan.id).items
+    const [call] = r.store.toolCallsOf(scan.id, { tool: 'curl' }).items
     expect(r.store.toolOutput(scan.id, call.id)).toContain(body)
     expect(r.store.toolCall(scan.id, call.id)).toMatchObject({ outputCut: true })
+    const [grep] = r.store.toolCallsOf(scan.id, { tool: 'grep_output' }).items
+    expect(r.store.toolOutput(scan.id, grep.id)).toBe(seen[1])
   })
 
   test('refuses a second scan of the same target while one runs', async () => {

@@ -11,6 +11,7 @@ export default defineConfig({
   main: {
     resolve: { alias },
     build: {
+      externalizeDeps: { exclude: ['jq-wasm'] },
       rollupOptions: {
         input: {
           index: resolve('src/main/index.ts'),

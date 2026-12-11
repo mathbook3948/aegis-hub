@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import { raw } from 'jq-wasm'
+import { raw } from 'jq-wasm/inline'
 
 const { input, filter, flags } = workerData as { input: string; filter: string; flags: string[] }
 raw(input, filter, flags).then(
