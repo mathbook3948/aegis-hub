@@ -1,5 +1,7 @@
 import type { CurlResult } from '@shared/api'
 import type { BrowseResult } from '@shared/protocol'
+import type { CrawlResult } from '../tools/crawl'
+import type { PathsResult } from '../tools/paths'
 import { AppError } from '@shared/i18n/errors'
 import { message } from '@shared/i18n/messages'
 
@@ -112,6 +114,37 @@ export function curlText(r: CurlResult): string {
     '',
     r.body,
     ...(r.truncated ? ['', '[body cut: the response was larger than the read limit]'] : [])
+  ].join('\n')
+}
+
+export function crawlText(r: CrawlResult & { budgetExhausted: boolean }): string {
+  const section = (title: string, items: string[]) => (items.length === 0 ? [] : ['', `## ${title}`, ...items])
+  return [
+    `crawled ${r.pages.length} page(s)${r.budgetExhausted ? ' (request budget used up)' : ''}`,
+    ...(r.skipped > 0 ? [`skipped ${r.skipped} link(s) outside the scope`] : []),
+    ...section(
+      'pages',
+      r.pages.map((page) => `${page.status} ${page.url}${page.title ? ` [${page.title}]` : ''}`)
+    ),
+    ...section(
+      'routes',
+      r.routes.map(
+        (route) => `${route.method} ${route.path}${route.params.length ? ` (${route.params.join(', ')})` : ''}`
+      )
+    ),
+    ...section('scripts', r.scripts)
+  ].join('\n')
+}
+
+export function pathsText(r: PathsResult & { budgetExhausted: boolean }): string {
+  return [
+    `probed ${r.probed} path(s) under ${r.base}: ${r.hits.length} answered, ${r.missing} missing${
+      r.budgetExhausted ? ' (request budget used up before the list ended)' : ''
+    }`,
+    ...r.hits.map(
+      (hit) =>
+        `${hit.status} ${hit.path}${hit.location ? ` redirect to ${hit.location}` : ''} [${hit.title}] ${hit.bytes}B`
+    )
   ].join('\n')
 }
 
