@@ -62,6 +62,28 @@ export function doneIntents(store: ScanStore, intents: readonly ScanNode[], scan
   return { topics, recent: loose.slice(0, RECENT_DONE), older: loose.slice(RECENT_DONE) }
 }
 
+export function citedAssets(intents: ScanNode[]): Set<number> {
+  return new Set(
+    intents.flatMap((n) => (Array.isArray(n.payload.assetIds) ? n.payload.assetIds : [])).filter(Number.isInteger)
+  )
+}
+
+export function untestedUrl(asset: { id: number; detail: Record<string, unknown> }, cited: Set<number>): boolean {
+  return asset.detail.status === null && !cited.has(asset.id)
+}
+
+function assetCoverage(store: ScanStore, scanId: number, intents: ScanNode[]): Record<string, unknown> {
+  const cited = citedAssets(intents)
+  const urls = store.assetsOf(scanId, 'url')
+  return {
+    urls: urls.length,
+    untested_urls: urls.filter((a) => untestedUrl(a, cited)).length,
+    ports: store.assetsOf(scanId, 'port').length,
+    tls: store.assetsOf(scanId, 'tls').length,
+    note: 'Rough asset coverage, for reference only: an endpoint counts as tested once a worker requested it or an intent targeted it with asset_ids. Large enumerations keep it low, so do not read it as the whole surface being tested. list_assets shows the assets and which are untested (usually not needed; follow the task).'
+  }
+}
+
 export function graphOverview(store: ScanStore, scanId: number): Record<string, unknown> {
   const nodes = store.detail(scanId).nodes
   const links = lineage(store.edgesOf(scanId), nodes)
@@ -135,6 +157,7 @@ export function graphOverview(store: ScanStore, scanId: number): Record<string, 
       summary: n.title,
       ...(typeof n.payload.confidence === 'string' ? { confidence: n.payload.confidence } : {}),
       from_intent: links.fromIntent.get(n.id)
-    }))
+    })),
+    assets: assetCoverage(store, scanId, intents)
   }
 }

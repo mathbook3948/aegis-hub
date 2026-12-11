@@ -154,6 +154,8 @@ export const en = {
     method: 'Method',
     httpStatus: 'Status',
     seenBy: 'Seen by',
+    params: 'Parameters',
+    foundIn: 'Found in',
     lastSeen: 'Last seen',
     tls: 'TLS',
     protocol: 'Protocol',

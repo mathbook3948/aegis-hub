@@ -1,6 +1,6 @@
 import { Agent, type AgentEvent, type AgentTool } from '@mariozechner/pi-agent-core'
 import { recordTranscript } from './transcript'
-import type { IntentOutcome, ScanNode } from '@shared/api'
+import type { AssetKind, IntentOutcome, ScanNode } from '@shared/api'
 import { type Static, Type } from 'typebox'
 import type { ResolvedLlm } from '../llm'
 import { llmChain } from '../llm-chain'
@@ -9,7 +9,7 @@ import { AppError, englishText } from '@shared/i18n/errors'
 import type { Locale } from '@shared/i18n/locale'
 import { message } from '@shared/i18n/messages'
 import { languageRule, verifiesOf } from './verify'
-import { graphOverview, intentPhase, lineage } from './overview'
+import { citedAssets, graphOverview, intentPhase, lineage, untestedUrl } from './overview'
 import { foldTopics } from './topics'
 import type { Scope } from '@shared/scope'
 
@@ -62,6 +62,8 @@ const TRACE_LIMIT = 30
 const FACT_PAGE = 20
 const MAX_FACT_PAGE = 100
 export const MAX_PROBES = 3
+const MAX_INTENT_ASSETS = 20
+const MAX_ASSET_LABEL = 300
 
 const intentFields = {
   summary: Type.String({
@@ -75,6 +77,13 @@ const intentFields = {
     Type.Array(Type.Integer(), {
       description:
         'Upstream anchors (optional, 0, 1 or more): which confirmed facts or findings this direction was synthesized from. Only existing fact or finding ids, never intents or the goal: an intent must be anchored on confirmed knowledge, driven by discovery instead of planned from nothing. Pass several when several facts together produce one intent; leave it empty for a brand new top level direction.'
+    })
+  ),
+  asset_ids: Type.Optional(
+    Type.Array(Type.Integer(), {
+      maxItems: MAX_INTENT_ASSETS,
+      description:
+        'Ids of the target assets this direction tests or attacks (optional, 0, 1 or more, from list_assets). Pass them whenever the direction is about concrete assets (pages, endpoints, parameters, ports): they count toward coverage and are handed to the worker. Pass all of them when it spans several; leave it empty only for global recon with no concrete asset.'
     })
   ),
   priority: Type.Optional(
@@ -126,6 +135,21 @@ const factsParams = Type.Object({
     Type.Integer({ minimum: 1, maximum: MAX_FACT_PAGE, description: `Page size, default ${FACT_PAGE}.` })
   )
 })
+const assetsParams = Type.Object({
+  kind: Type.Optional(
+    Type.Union([Type.Literal('url'), Type.Literal('port'), Type.Literal('tls')], { description: 'Default url.' })
+  ),
+  untested: Type.Optional(
+    Type.Boolean({
+      description: 'Only endpoints no worker requested and no intent targeted yet. Ports and TLS have none untested.'
+    })
+  ),
+  q: Type.Optional(Type.String({ description: 'Only assets whose URL, parameters or source contain this text.' })),
+  before: Type.Optional(Type.Integer({ description: 'Only assets with an id below this, for paging.' })),
+  limit: Type.Optional(
+    Type.Integer({ minimum: 1, maximum: MAX_FACT_PAGE, description: `Page size, default ${FACT_PAGE}.` })
+  )
+})
 const todoParams = Type.Object({
   todos: Type.Array(
     Type.Object({
@@ -166,10 +190,10 @@ export function plannerPrompt(scope: Scope, allowWriteMethods: boolean, note: st
     '',
     '**Decision flow for every wake**:',
     '',
-    '1. **The full situation is attached to your input** as a prefetched graph overview (there is no separate overview tool): goal and its state, owner_hints, open, running and recent_done intents, older_done_intents (earlier finished intents not yet sorted into topics), done_topics (every other earlier finished intent grouped by subject: what was tried and concluded, the intent ids and how they ended), frontier_open, done_intents_total, findings_total and finding_list, facts (the number of exploration facts, a different thing from findings) and recent_facts ({id, summary, confidence?, from_intent}).',
+    '1. **The full situation is attached to your input** as a prefetched graph overview (there is no separate overview tool): goal and its state, owner_hints, open, running and recent_done intents, older_done_intents (earlier finished intents not yet sorted into topics), done_topics (every other earlier finished intent grouped by subject: what was tried and concluded, the intent ids and how they ended), frontier_open, done_intents_total, findings_total and finding_list, facts (the number of exploration facts, a different thing from findings), recent_facts ({id, summary, confidence?, from_intent}) and assets (counts of the discovered endpoints, ports and TLS services of the target, and how many endpoints are still untested).',
     '   - **Lineage**: every intent carries parents (upstream: which facts or findings it came from) and yields (downstream: which facts and findings it produced), and every recent fact carries from_intent. Use them to understand which facts came from which direction and whether they combine into a new direction.',
     '   - **Negative or doubtful observations** (such as "port closed" or "not injectable" in recent_facts) are a worker\'s observation, not a verdict. Before you accept one, read its evidence with node_detail(id). Treat the direction as closed for now only when the evidence is solid, confidence=observed and the means were exhausted. When the evidence is missing, it only "looks like" something or was probed once, or confidence=inferred, treat it as **not yet known**: when it is in scope and no other intent covers it, dispatch one re-check intent by default to confirm or overturn it (**re-check the same negative direction at most once**; when it is still negative with reasonable evidence after the re-check, respect that conclusion and do not dispatch it again).',
-    '   - **Call for deeper detail only when needed**: list_facts (paged, newest first, default 20, filter with q, page with before, returns total and has_more), list_findings (every finding), node_detail(id) (full evidence and detail; the lists and recent_facts carry summaries only), get_worker_output(intent_id), get_worker_trace(intent_id).',
+    '   - **Call for deeper detail only when needed**: list_facts (paged, newest first, default 20, filter with q, page with before, returns total and has_more), list_findings (every finding), node_detail(id) (full evidence and detail; the lists and recent_facts carry summaries only), get_worker_output(intent_id), get_worker_trace(intent_id), list_assets (the discovered assets of the target: filter by kind, untested or q, page with before; do not pull everything by default).',
     '',
     '2. **Judge the goal (core duty)**: the goal is met only when every finding has been re-tested (its verification intent is no longer open or running), every lead in the facts has been followed, and the surfaces that apply to this host were explored to depth. Then call complete_goal with the summary; it is refused while any intent is open or running.',
     '   - **Never stamp it early**: do not call complete_goal on grounds such as "mostly done" or "the core is covered". When a part is missing, dispatch intents to close the gap instead.',
@@ -196,6 +220,7 @@ export function plannerPrompt(scope: Scope, allowWriteMethods: boolean, note: st
     '',
     '5. **Submit**: put the new directions you chose into **one** add_intent call (the intents array, at most 4 of the highest value; do not call it once per intent):',
     '   - **summary**: one sentence in natural language for the direction (the full target address, what to do and why), not a fixed category. Deduplication relies mainly on comparing it with existing intents.',
+    '   - **asset_ids**: the ids of the target assets this direction tests or attacks (pass them whenever you can, 0, 1 or more, from list_assets). Whenever the direction is about concrete assets (pages, endpoints, parameters, ports), be sure to pass them: they are used for coverage and handed to the worker; pass all of them when it spans several. Leave it empty only for pure global recon with no concrete asset.',
     '   - **parent_ids**: which upstream facts or findings this direction was synthesized from (optional, 0, 1 or more). Pass all of them when several facts combine into one intent; leave it empty for a brand new top level direction.',
     '',
     'Every finding automatically gets a re-test intent that reproduces it on its own; you do not add those.',
@@ -206,6 +231,17 @@ export function plannerPrompt(scope: Scope, allowWriteMethods: boolean, note: st
     '',
     languageRule(locale)
   ].join('\n')
+}
+
+const ASSET_KINDS: AssetKind[] = ['url', 'port', 'tls']
+
+function assetLabel(kind: AssetKind, detail: Record<string, unknown>): string {
+  if (kind === 'port')
+    return `port ${String(detail.port)}${detail.banner ? ` (${String(detail.banner).slice(0, 80)})` : ''}`
+  if (kind === 'tls') return `TLS on port ${String(detail.port)}`
+  const params = Array.isArray(detail.params) && detail.params.length ? ` (params: ${detail.params.join(', ')})` : ''
+  const status = typeof detail.status === 'number' ? ` [${detail.status}]` : ''
+  return `${String(detail.method)} ${String(detail.url)}${status}${params}`.slice(0, MAX_ASSET_LABEL)
 }
 
 export function ownerNoteSection(note: string): string[] {
@@ -337,6 +373,11 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
     if (added.length >= run.maxNewIntents)
       throw new AppError(message('planner.too_many_checks', { max: run.maxNewIntents }))
     const parents = run.store.evidence(run.scanId, item.parent_ids ?? []).map((n) => n.id)
+    const targets = [...new Set(item.asset_ids ?? [])].map((assetId) => {
+      const asset = assetsById().get(assetId)
+      if (!asset) throw new AppError(message('planner.unknown_asset', { id: assetId }))
+      return asset
+    })
     const id = run.store.addNode(run.scanId, {
       kind: 'intent',
       state: 'open',
@@ -344,7 +385,10 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
       detail: item.detail?.trim() ?? '',
       payload: {
         priority: item.priority ?? 'normal',
-        ...(parents.length ? { parentIds: parents } : {})
+        ...(parents.length ? { parentIds: parents } : {}),
+        ...(targets.length
+          ? { assetIds: targets.map((a) => a.id), assets: targets.map((a) => assetLabel(a.kind, a.detail)) }
+          : {})
       }
     })
     if (parents.length === 0) run.store.link(run.goalId, 'spawns', id)
@@ -379,6 +423,38 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
       }
       if (ids.some((id) => id > 0)) run.onAdd?.()
       return json({ ids, ...(errors.length ? { errors } : {}) })
+    }
+  }
+  const assetsById = () =>
+    new Map(
+      ASSET_KINDS.flatMap((kind) => run.store.assetsOf(run.scanId, kind).map((a) => [a.id, { ...a, kind }] as const))
+    )
+  const listAssets: AgentTool<typeof assetsParams> = {
+    name: 'list_assets',
+    label: 'List assets',
+    description: `Discovered assets of the target, newest first, ${FACT_PAGE} per page by default: endpoints (url, default), ports or TLS services. untested keeps only endpoints no worker requested and no intent targeted yet. Filter with q, page with before. Returns total and has_more.`,
+    parameters: assetsParams,
+    execute: async (_id, params) => {
+      const kind = params.kind ?? 'url'
+      const q = params.q?.toLowerCase()
+      const cited = citedAssets(run.store.nodesOf(run.scanId, 'intent'))
+      const all = run.store
+        .assetsOf(run.scanId, kind)
+        .reverse()
+        .filter((a) => !params.untested || (kind === 'url' && untestedUrl(a, cited)))
+        .filter((a) => !q || `${assetLabel(kind, a.detail)} ${String(a.detail.source ?? '')}`.toLowerCase().includes(q))
+      const page = all.filter((a) => params.before === undefined || a.id < params.before)
+      const limit = params.limit ?? FACT_PAGE
+      return json({
+        total: all.length,
+        has_more: page.length > limit,
+        assets: page.slice(0, limit).map((a) => ({
+          id: a.id,
+          asset: assetLabel(kind, a.detail),
+          ...(kind === 'url' ? { tested: !untestedUrl(a, cited) } : {}),
+          ...(typeof a.detail.source === 'string' ? { source: a.detail.source } : {})
+        }))
+      })
     }
   }
   let probes = 0
@@ -575,6 +651,7 @@ export async function runPlanner(run: PlannerRun): Promise<PlannerResult> {
         steerWork,
         killWork,
         todoWrite,
+        listAssets,
         ...(curlTool ? [curlTool] : [])
       ] as AgentTool[]
     },

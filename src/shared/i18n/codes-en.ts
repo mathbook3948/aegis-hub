@@ -91,6 +91,7 @@ export const codesEn: MessageCatalog = {
   'planner.checks_pending': ({ count }) => `${count} checks are still open or running.`,
   'planner.no_intents': () => 'Give at least one intent.',
   'planner.goal_met': () => 'The goal is already met.',
+  'planner.unknown_asset': ({ id }) => `Asset ${id} does not belong to this target.`,
   'planner.unknown_node': ({ id }) => `Node ${id} is not part of this scan.`,
   'planner.check_not_running': ({ id }) => `Check ${id} is not running.`,
   'scan.stopped_by_planner': () => 'The planner stopped this check.',

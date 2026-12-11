@@ -88,6 +88,7 @@ export const codesKo: MessageCatalog = {
   'planner.checks_pending': ({ count }) => `아직 열려 있거나 진행 중인 점검이 ${count}개 있습니다.`,
   'planner.no_intents': () => 'intent를 하나 이상 주세요.',
   'planner.goal_met': () => '목표는 이미 달성되었습니다.',
+  'planner.unknown_asset': ({ id }) => `${id} 자산은 이 대상에 없습니다.`,
   'planner.unknown_node': ({ id }) => `${id} 노드는 이 스캔에 없습니다.`,
   'planner.check_not_running': ({ id }) => `${id} 점검은 실행 중이 아닙니다.`,
   'scan.stopped_by_planner': () => '플래너가 이 점검을 멈췄습니다.',

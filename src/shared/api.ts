@@ -43,7 +43,9 @@ export interface UrlAsset {
   url: string
   method: string
   status: number | null
-  tool: 'curl' | 'playwright' | 'crawl' | 'paths'
+  tool: 'curl' | 'playwright' | 'crawl' | 'paths' | 'insert_assets'
+  params?: string[]
+  source?: string
 }
 
 export interface TlsAsset {

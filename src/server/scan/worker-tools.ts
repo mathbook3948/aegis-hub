@@ -57,6 +57,29 @@ export interface WorkerOutcome {
 }
 
 const MAX_VERDICT_TEXT = 8000
+const MAX_ENDPOINTS = 50
+
+const endpointParams = Type.Object({
+  endpoints: Type.Array(
+    Type.Object({
+      url: Type.String({ maxLength: 2000, description: 'Absolute URL of the endpoint inside the authorized scope.' }),
+      method: Type.Optional(Type.String({ pattern: '^[A-Za-z]{1,10}$', description: 'HTTP method. Defaults to GET.' })),
+      params: Type.Optional(
+        Type.Array(Type.String({ maxLength: 100 }), {
+          maxItems: 50,
+          description: 'Names of the query, body or path parameters it takes.'
+        })
+      ),
+      source: Type.Optional(
+        Type.String({
+          maxLength: 200,
+          description: 'Where you found it, such as a script URL, a link or an API description.'
+        })
+      )
+    }),
+    { minItems: 1, maxItems: MAX_ENDPOINTS }
+  )
+})
 
 const curlParams = Type.Object({
   url: Type.String({ description: 'Absolute http or https URL inside the authorized scope.' }),
@@ -416,8 +439,9 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
       for (const page of result.pages)
         recordUrl(ctx.store, ctx.scanId, ctx.guard.policy.scope, page.url, 'GET', page.status, 'crawl')
       for (const route of result.routes) {
-        if (route.method === 'POST')
-          recordUrl(ctx.store, ctx.scanId, ctx.guard.policy.scope, route.url, 'POST', null, 'crawl')
+        const url = route.method === 'POST' ? endpointOf(ctx.guard.policy.scope, route.url) : null
+        if (url !== null)
+          ctx.store.discoverUrl(ctx.scanId, { url, method: 'POST', params: route.params, source: '', tool: 'crawl' })
       }
       return { content: [{ type: 'text', text }], details: {} }
     }
@@ -608,6 +632,40 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
     }
   }
 
+  const insertAssetsTool: AgentTool<typeof endpointParams> = {
+    name: 'insert_assets',
+    label: 'Insert assets',
+    description:
+      'Register endpoints you discovered but did not request yourself, such as API paths in a script bundle, links and forms on a page, or entries of an API description, with their method and parameter names. Requests you send are recorded as assets automatically. Only record the assets themselves here; conclusions go to record_fact. Endpoints outside the scope are skipped.',
+    parameters: endpointParams,
+    execute: async (_id, params) => {
+      const text = await local('insert_assets', params, () => {
+        let added = 0
+        let known = 0
+        let outside = 0
+        let full = 0
+        for (const item of params.endpoints) {
+          const url = endpointOf(ctx.guard.policy.scope, item.url)
+          if (url === null) {
+            outside += 1
+            continue
+          }
+          const fresh = ctx.store.discoverUrl(ctx.scanId, {
+            url,
+            method: (item.method ?? 'GET').toUpperCase(),
+            params: item.params ?? [],
+            source: item.source ?? '',
+            tool: 'insert_assets'
+          })
+          if (fresh === 'added') added += 1
+          else if (fresh === 'known') known += 1
+          else full += 1
+        }
+        return JSON.stringify({ added, known, out_of_scope: outside, ...(full ? { not_kept_list_full: full } : {}) })
+      })
+      return { content: [{ type: 'text', text }], details: {} }
+    }
+  }
   const factTool: AgentTool<typeof factParams> = {
     name: 'record_fact',
     label: 'Record fact',
@@ -733,6 +791,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
     readOutputTool,
     grepOutputTool,
     jqTool,
+    ...(ctx.verifies === null ? [insertAssetsTool] : []),
     factTool,
     record,
     finishTool
