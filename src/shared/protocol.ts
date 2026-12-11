@@ -71,6 +71,12 @@ export interface BrowseForm {
   fields: { name: string; type: string }[]
 }
 
+export interface BrowseCall {
+  method: string
+  url: string
+  status: number
+}
+
 export interface BrowseResult {
   finalUrl: string
   status: number | null
@@ -80,6 +86,8 @@ export interface BrowseResult {
   forms: BrowseForm[]
   console: string[]
   requests: number
+  calls: BrowseCall[]
+  scripts: string[]
   blocked: string[]
   actionErrors: string[]
   evaluations: string[]

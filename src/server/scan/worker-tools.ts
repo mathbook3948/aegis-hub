@@ -11,6 +11,7 @@ import { MAX_SEND_CHARS, nc, ncText, type NcProbe } from '../tools/nc'
 import { crawl } from '../tools/crawl'
 import { paths } from '../tools/paths'
 import { jq, MAX_FILTER } from '../tools/jq'
+import { linkfinder } from '../tools/linkfinder'
 import type { Browse } from '../browser'
 import { BudgetExhaustedError, type Guard } from '../guard/guard'
 import type { PlannerProbe } from './planner'
@@ -26,6 +27,7 @@ import {
   forModel,
   GREP_MATCHES,
   grepOutput,
+  linkfinderText,
   MAX_CONTEXT,
   MODEL_OUTPUT_CHARS,
   pathsText,
@@ -199,6 +201,12 @@ const crawlParams = Type.Object({
       description: 'Stop after this many pages. Defaults to 20.'
     })
   )
+})
+
+const linkfinderParams = Type.Object({
+  url: Type.String({
+    description: 'Absolute URL of a script inside the authorized scope, such as one listed by crawl or playwright.'
+  })
 })
 
 const pathsParams = Type.Object({
@@ -447,6 +455,40 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
     }
   }
 
+  const linkfinderTool: AgentTool<typeof linkfinderParams> = {
+    name: 'linkfinder',
+    label: 'linkfinder',
+    description:
+      'Download one script of the target and pull out the endpoints written in it (API paths, routes, other scripts), like LinkFinder. In-scope endpoints are registered as discovered assets with the script as their source; the method is not known from the script, so they are recorded as GET. One request against the rate limit.',
+    parameters: linkfinderParams,
+    executionMode: 'sequential',
+    execute: async (_id, params, signal) => {
+      const { result, text } = await recorded(
+        'linkfinder',
+        params,
+        signal,
+        () => linkfinder(params, ctx.guard, (url) => endpointOf(scope, url) !== null, ctx.fetchImpl, signal, jar),
+        linkfinderText
+      )
+      recordUrl(ctx.store, ctx.scanId, scope, result.url, 'GET', result.status, 'linkfinder')
+      let full = 0
+      for (const raw of result.endpoints) {
+        const url = endpointOf(scope, raw)
+        if (url === null) continue
+        const kept = ctx.store.discoverUrl(ctx.scanId, {
+          url,
+          method: 'GET',
+          params: [],
+          source: result.url,
+          tool: 'linkfinder'
+        })
+        if (kept === 'full') full += 1
+      }
+      const note = full ? `\n${full} endpoint(s) were not kept: the list of unrequested endpoints is full.` : ''
+      return { content: [{ type: 'text', text: `${text}${note}` }], details: {} }
+    }
+  }
+
   const pathsTool: AgentTool<typeof pathsParams> = {
     name: 'paths',
     label: 'paths',
@@ -529,6 +571,8 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
       )
       if (result.finalUrl)
         recordUrl(ctx.store, ctx.scanId, ctx.guard.policy.scope, result.finalUrl, 'GET', result.status, 'playwright')
+      for (const call of result.calls)
+        recordUrl(ctx.store, ctx.scanId, ctx.guard.policy.scope, call.url, call.method, call.status, 'playwright')
       return { content: [{ type: 'text', text }], details: { status: result.status } }
     }
   }
@@ -782,6 +826,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
     curlTool,
     crawlTool,
     pathsTool,
+    linkfinderTool,
     ...(scope.kind === 'host' ? [nmapTool] : []),
     sslscanTool,
     playwrightTool,

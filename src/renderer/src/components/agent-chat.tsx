@@ -45,6 +45,8 @@ const ATTEMPT_TOOLS = new Set([
   'curl',
   'crawl',
   'paths',
+  'linkfinder',
+  'insert_assets',
   'nmap',
   'sslscan',
   'playwright',

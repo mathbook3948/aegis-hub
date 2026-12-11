@@ -887,6 +887,76 @@ describe('ScanRunner', () => {
     ])
   })
 
+  test('linkfinder and the API calls of a page register endpoints for the planner', async () => {
+    const target = createTarget(db, { kind: 'url', value: 'https://app.example.com/', ownerConfirmed: true })
+    const inputs: string[] = []
+    const worker = [
+      fauxAssistantMessage([fauxToolCall('linkfinder', { url: 'https://app.example.com/assets/main.js' })], {
+        stopReason: 'toolUse'
+      }),
+      fauxAssistantMessage([fauxToolCall('playwright', { url: 'https://app.example.com/' })], {
+        stopReason: 'toolUse'
+      }),
+      finishMessage()
+    ]
+    faux.setResponses(
+      Array.from({ length: 40 }, () => (context: Context) => {
+        if (context.systemPrompt?.startsWith('You are the "planner"')) {
+          if (lastRole(context) === 'user') inputs.push(userText(context))
+          return fauxAssistantMessage([fauxText('enough')])
+        }
+        return worker.shift() ?? finishMessage()
+      })
+    )
+    const r = new ScanRunner(db, {
+      concurrency: 1,
+      resolveLlm: async () => fauxModels(),
+      onUpdate: () => undefined,
+      plannerDelayMs: 0,
+      fetchImpl: async () =>
+        new Response('fetch("/api/v1/users");axios.get("https://cdn.other.com/x.js");const i="/img/a.png"', {
+          status: 200
+        }),
+      browse: async (job, ticket) => {
+        await ticket()
+        return {
+          finalUrl: job.url,
+          status: 200,
+          title: 'Home',
+          text: '',
+          links: [],
+          forms: [],
+          console: [],
+          requests: 1,
+          calls: [{ method: 'POST', url: 'https://app.example.com/api/v1/session?x=1', status: 401 }],
+          scripts: ['https://app.example.com/assets/main.js'],
+          blocked: [],
+          actionErrors: [],
+          evaluations: [],
+          cookies: [],
+          error: null
+        }
+      }
+    })
+    const scan = await r.start(target)
+    await r.idle()
+
+    const urls = pageAssets(db, target.id, 'url').items.map((a) =>
+      a.kind === 'url' ? [a.detail.method, a.detail.url, a.detail.status, a.detail.tool] : []
+    )
+    expect(urls).toEqual(
+      expect.arrayContaining([
+        ['GET', 'https://app.example.com/assets/main.js', 200, 'linkfinder'],
+        ['GET', 'https://app.example.com/api/v1/users', null, 'linkfinder'],
+        ['POST', 'https://app.example.com/api/v1/session', 401, 'playwright']
+      ])
+    )
+    expect(urls.some(([, url]) => String(url).includes('other.com') || String(url).endsWith('.png'))).toBe(false)
+    expect(inputs.at(-1)).toContain('"untested_urls":1')
+    const calls = r.store.toolCallsOf(scan.id).items.map((c) => c.tool)
+    expect(calls).toEqual(expect.arrayContaining(['linkfinder', 'playwright']))
+  })
+
   test('a planner that never adds a check cannot close the goal, and the scan fails', async () => {
     const target = fastTarget()
     const results: string[] = []
