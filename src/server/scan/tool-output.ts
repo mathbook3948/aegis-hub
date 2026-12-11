@@ -1,3 +1,4 @@
+import type { LinkfinderResult } from '../tools/linkfinder'
 import type { CurlResult } from '@shared/api'
 import type { BrowseResult } from '@shared/protocol'
 import type { CrawlResult } from '../tools/crawl'
@@ -117,6 +118,16 @@ export function curlText(r: CurlResult): string {
   ].join('\n')
 }
 
+export function linkfinderText(r: LinkfinderResult): string {
+  return [
+    `GET ${r.url}`,
+    `HTTP ${r.status}, ${r.bytes} characters${r.truncated ? ' (body cut at the size limit)' : ''}`,
+    `${r.endpoints.length} endpoint(s) in scope`,
+    ...r.endpoints,
+    ...(r.outside.length ? ['', `## outside the scope (not registered)`, ...r.outside] : [])
+  ].join('\n')
+}
+
 export function crawlText(r: CrawlResult & { budgetExhausted: boolean }): string {
   const section = (title: string, items: string[]) => (items.length === 0 ? [] : ['', `## ${title}`, ...items])
   return [
@@ -169,6 +180,11 @@ export function playwrightText(r: BrowseResult & { budgetExhausted: boolean }): 
     ...(r.error === null ? [] : [`error: ${r.error}`]),
     ...section('action errors', r.actionErrors),
     ...section('evaluate results', r.evaluations),
+    ...section(
+      'API calls the page made',
+      r.calls.map((c) => `${c.method} ${c.url} ${c.status}`)
+    ),
+    ...section('scripts', r.scripts),
     ...section('blocked requests', r.blocked),
     ...section('console', r.console),
     ...section(

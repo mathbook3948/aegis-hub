@@ -1,5 +1,13 @@
 import { app, BrowserWindow, session, type Session, type WebContents } from 'electron'
-import type { BrowseCookie, BrowseJob, BrowseReply, BrowseRequest, BrowseResult, TicketAsk } from '@shared/protocol'
+import type {
+  BrowseCall,
+  BrowseCookie,
+  BrowseJob,
+  BrowseReply,
+  BrowseRequest,
+  BrowseResult,
+  TicketAsk
+} from '@shared/protocol'
 import {
   actionScript,
   clip,
@@ -14,6 +22,8 @@ const SETTLE_MS = 1500
 const SNAPSHOT_GRACE_MS = 2000
 const MAX_CONSOLE = 30
 const MAX_BLOCKED = 30
+const MAX_CALLS = 100
+const MAX_SCRIPTS = 50
 const ISOLATED_WORLD = 1999
 const EVAL_CHARS = 4000
 
@@ -107,6 +117,8 @@ export class Browser {
     let used = 0
     let status: number | null = null
     const blocked: string[] = []
+    const calls: BrowseCall[] = []
+    const scripts: string[] = []
     const consoleLines: string[] = []
     const actionErrors: string[] = []
     const evaluations: string[] = []
@@ -150,6 +162,10 @@ export class Browser {
     })
     ses.webRequest.onCompleted({ urls: ['<all_urls>'] }, (details) => {
       if (details.resourceType === 'mainFrame') status = details.statusCode
+      if (details.resourceType === 'xhr' && calls.length < MAX_CALLS)
+        calls.push({ method: details.method, url: clip(details.url, 2000), status: details.statusCode })
+      if (details.resourceType === 'script' && scripts.length < MAX_SCRIPTS && !scripts.includes(details.url))
+        scripts.push(clip(details.url, 2000))
     })
 
     const win = new BrowserWindow({
@@ -238,6 +254,8 @@ export class Browser {
       status,
       console: consoleLines,
       requests: used,
+      calls,
+      scripts,
       blocked,
       actionErrors,
       evaluations,

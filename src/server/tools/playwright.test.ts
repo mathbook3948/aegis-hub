@@ -32,6 +32,8 @@ function fakePage(requests: number, jobs: BrowseJob[] = []): Browse {
       forms: [],
       console: [],
       requests: granted,
+      calls: [],
+      scripts: [],
       blocked,
       actionErrors: [],
       evaluations: [],
