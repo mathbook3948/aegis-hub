@@ -111,7 +111,7 @@ export function ModelSettings() {
           </>
         }
       />
-      <ErrorText error={error ?? overview.error} />
+      <ErrorText className="mb-4" error={error ?? overview.error} />
       {data && (
         <Panel title={t.model.connections}>
           <Table>

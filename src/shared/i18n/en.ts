@@ -123,6 +123,8 @@ export const en = {
     remove: 'Remove',
     removeLabel: (v: string) => `Remove ${v}`,
     removeLocked: 'Cancel the running scan before removing this target',
+    settingsLocked: 'Settings are locked while a scan is running',
+    settingsLockedHint: 'You can edit them again once the scan finishes or is cancelled.',
     openLabel: (v: string) => `Open ${v}`,
     allTargets: 'All targets',
     overview: 'Overview',

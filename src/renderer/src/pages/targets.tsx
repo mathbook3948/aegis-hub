@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useState } from 'react'
-import { ArrowLeft, Download, Pause, Play, Plus, Search, Square, Trash2 } from 'lucide-react'
+import { ArrowLeft, Download, Lock, Pause, Play, Plus, Search, Square, Trash2 } from 'lucide-react'
 import type { PageParams, ScanSummary, Target, TargetKind, TargetRow as TargetRowData } from '@shared/api'
 import { message } from '@shared/i18n/messages'
 import { useAgents } from '@renderer/components/agent-activity'
@@ -26,6 +26,7 @@ import { ScanGraph } from '@renderer/components/scan-graph'
 import { TargetAssets } from '@renderer/components/target-assets'
 import { ScanFindings, Timeline, ToolCalls } from '@renderer/components/scan-tabs'
 import { WorkStats } from '@renderer/components/target-work'
+import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
@@ -117,7 +118,7 @@ function TargetList({ navigate }: { navigate: Navigate }) {
         description={t.targets.description}
         actions={<AddTarget onAdded={rows.reload} />}
       />
-      <ErrorText error={actions.error} />
+      <ErrorText className="mb-4" error={actions.error} />
       <Panel fill>
         <div className="flex items-center gap-3 border-b p-3">
           <div className="relative w-72">
@@ -333,7 +334,10 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
           )
         }
       />
-      <ErrorText error={error ?? actions.error ?? (missing ? null : targets.error) ?? summary.error ?? detail.error} />
+      <ErrorText
+        className="mb-4"
+        error={error ?? actions.error ?? (missing ? null : targets.error) ?? summary.error ?? detail.error}
+      />
       {target && (
         <>
           <Tabs
@@ -441,7 +445,7 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
               <TargetAssets target={target} onSelectFinding={setSelected} />
             </TabsContent>
             <TabsContent value="settings" className="mt-2 min-h-0 overflow-y-auto">
-              <TargetSettingsForm key={target.id} target={target} onSaved={targets.reload} />
+              <TargetSettingsForm key={target.id} target={target} locked={active} onSaved={targets.reload} />
             </TabsContent>
           </Tabs>
           {work && (
@@ -475,7 +479,15 @@ const toDraft = (target: Target): SettingsDraft => ({
   note: target.note
 })
 
-function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () => Promise<void> }) {
+function TargetSettingsForm({
+  target,
+  locked,
+  onSaved
+}: {
+  target: Target
+  locked: boolean
+  onSaved: () => Promise<void>
+}) {
   const { t } = useI18n()
   const [draft, setDraft] = useState(() => toDraft(target))
   const [error, setError] = useState<unknown>(null)
@@ -511,41 +523,50 @@ function TargetSettingsForm({ target, onSaved }: { target: Target; onSaved: () =
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault()
-        void save()
+        if (!locked) void save()
       }}
     >
-      <FormSection title={t.targets.limitsSection}>
-        <FormRow id="target-rate" label={t.targets.ratePerMin} hint={t.targets.ratePerMinHint}>
-          <Input
-            id="target-rate"
-            inputMode="numeric"
-            className="w-32"
-            value={draft.ratePerMin}
-            onChange={(e) => set('ratePerMin', e.target.value)}
-          />
-        </FormRow>
-        <FormRow id="target-write" label={t.targets.allowWrite} hint={t.targets.allowWriteHint}>
-          <Checkbox
-            id="target-write"
-            checked={draft.allowWriteMethods}
-            onCheckedChange={(value) => set('allowWriteMethods', value === true)}
-          />
-        </FormRow>
-      </FormSection>
-      <FormSection title={t.targets.otherSection}>
-        <FormRow id="target-note" label={t.targets.note} hint={t.targets.noteHint}>
-          <Textarea
-            id="target-note"
-            rows={4}
-            className="max-h-40 resize-none"
-            value={draft.note}
-            onChange={(e) => set('note', e.target.value)}
-          />
-        </FormRow>
-      </FormSection>
-      <div className="flex items-center justify-end gap-3">
-        <ErrorText error={error} />
-        <SaveButton dirty={dirty} saving={saving} saved={saved} />
+      {locked && (
+        <Alert>
+          <Lock />
+          <AlertTitle>{t.targets.settingsLocked}</AlertTitle>
+          <AlertDescription>{t.targets.settingsLockedHint}</AlertDescription>
+        </Alert>
+      )}
+      <fieldset disabled={locked} className="grid min-w-0 gap-4 disabled:opacity-60">
+        <FormSection title={t.targets.limitsSection}>
+          <FormRow id="target-rate" label={t.targets.ratePerMin} hint={t.targets.ratePerMinHint}>
+            <Input
+              id="target-rate"
+              inputMode="numeric"
+              className="w-32"
+              value={draft.ratePerMin}
+              onChange={(e) => set('ratePerMin', e.target.value)}
+            />
+          </FormRow>
+          <FormRow id="target-write" label={t.targets.allowWrite} hint={t.targets.allowWriteHint}>
+            <Checkbox
+              id="target-write"
+              checked={draft.allowWriteMethods}
+              onCheckedChange={(value) => set('allowWriteMethods', value === true)}
+            />
+          </FormRow>
+        </FormSection>
+        <FormSection title={t.targets.otherSection}>
+          <FormRow id="target-note" label={t.targets.note} hint={t.targets.noteHint}>
+            <Textarea
+              id="target-note"
+              rows={4}
+              className="max-h-40 resize-none"
+              value={draft.note}
+              onChange={(e) => set('note', e.target.value)}
+            />
+          </FormRow>
+        </FormSection>
+      </fieldset>
+      {!locked && <ErrorText error={error} />}
+      <div className="flex justify-end">
+        <SaveButton dirty={dirty} saving={saving} saved={saved} locked={locked} />
       </div>
     </form>
   )

@@ -112,6 +112,8 @@ export const ko: Messages = {
     remove: '삭제',
     removeLabel: (v) => `${v} 삭제`,
     removeLocked: '스캔을 취소한 뒤 삭제할 수 있습니다',
+    settingsLocked: '스캔이 도는 동안에는 설정을 바꿀 수 없습니다',
+    settingsLockedHint: '스캔이 끝나거나 취소되면 다시 수정할 수 있습니다.',
     openLabel: (v) => `${v} 열기`,
     allTargets: '모든 대상',
     overview: '개요',
