@@ -552,7 +552,7 @@ function TargetSettingsForm({
             />
           </FormRow>
         </FormSection>
-        <FormSection title={t.targets.otherSection}>
+        <FormSection title={t.targets.agentSection}>
           <FormRow id="target-note" label={t.targets.note} hint={t.targets.noteHint}>
             <Textarea
               id="target-note"

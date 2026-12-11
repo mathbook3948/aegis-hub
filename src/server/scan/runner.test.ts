@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { checklists } from '../checklists'
 import { pageAssets } from '../assets'
 import { openDatabase, type AegisDb } from '../db'
-import { createTarget, getTarget } from '../targets'
+import { createTarget, getTarget, updateTarget } from '../targets'
 import { listFindings } from '../findings'
 import { ScanRunner } from './runner'
 
@@ -286,6 +286,71 @@ describe('ScanRunner', () => {
         outcome: { kind: 'finished', summary: 'Verdict: reproduced, /admin still opens without login.' }
       }
     })
+  })
+
+  test('the target note reaches the planner, the worker and the re-test as owner input', async () => {
+    const created = createTarget(db, { kind: 'url', value: 'https://app.example.com/', ownerConfirmed: true })
+    const target = updateTarget(db, {
+      id: created.id,
+      ratePerMin: created.ratePerMin,
+      allowWriteMethods: false,
+      note: 'Test account: demo / demo123\nLeave /billing alone.'
+    })
+    const prompts = new Map<string, string>()
+    const work = [
+      fauxAssistantMessage(
+        [
+          fauxToolCall('report_finding', {
+            title: 'Admin panel without login',
+            severity: 'high',
+            category: 'A01',
+            evidence: 'GET /admin returned 200 with the admin page',
+            detail: 'Require authentication for /admin.'
+          })
+        ],
+        { stopReason: 'toolUse' }
+      )
+    ]
+    faux.setResponses(
+      Array.from({ length: 80 }, () => (context: Context) => {
+        const system = context.systemPrompt ?? ''
+        prompts.set(system.slice(0, system.indexOf('"', 13)), system)
+        if (system.startsWith('You are the "planner"')) return fauxAssistantMessage([fauxText('done')])
+        return work.shift() ?? finishMessage()
+      })
+    )
+    const r = runner()
+    await r.start(target)
+    await r.idle()
+
+    expect([...prompts.keys()].sort()).toEqual([
+      'You are the "executor',
+      'You are the "finding re-test',
+      'You are the "planner'
+    ])
+    for (const prompt of prompts.values()) {
+      expect(prompt).toContain('## Note from the host owner')
+      expect(prompt).toContain('not a response from the target')
+      expect(prompt).toContain('> Test account: demo / demo123\n> Leave /billing alone.')
+    }
+  })
+
+  test('a target without a note adds no owner note to the prompts', async () => {
+    const target = createTarget(db, { kind: 'url', value: 'https://app.example.com/', ownerConfirmed: true })
+    const prompts: string[] = []
+    faux.setResponses(
+      Array.from({ length: 80 }, () => (context: Context) => {
+        prompts.push(context.systemPrompt ?? '')
+        if (context.systemPrompt?.startsWith('You are the "planner"')) return fauxAssistantMessage([fauxText('done')])
+        return finishMessage()
+      })
+    )
+    const r = runner()
+    await r.start(target)
+    await r.idle()
+
+    expect(prompts.length).toBeGreaterThan(1)
+    expect(prompts.some((p) => p.includes('Note from the host owner'))).toBe(false)
   })
 
   test('refuses a second scan of the same target while one runs', async () => {

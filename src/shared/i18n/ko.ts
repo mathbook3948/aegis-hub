@@ -184,8 +184,8 @@ export const ko: Messages = {
     ratePerMinHint: '가드가 요청 사이를 기다려 이 속도를 넘지 않게 합니다.',
     allowWrite: '쓰기 메서드 허용',
     allowWriteHint: 'POST, PUT, DELETE 등을 허용합니다. 운영 호스트는 끄세요.',
-    otherSection: '기타',
-    noteHint: '담당자, 점검 가능 시간 등'
+    agentSection: '에이전트에 전달',
+    noteHint: '스캔할 때마다 플래너와 작업자가 읽습니다. 테스트 계정, 집중하거나 건드리지 말 곳 등을 적으세요.'
   },
   scans: {
     checksSummary: (running, open, done) => `진행 ${running}, 대기 ${open}, 완료 ${done}`,
