@@ -71,9 +71,10 @@ describe('attachClient', () => {
       kind: 'response',
       id: 4,
       ok: false,
-      error: { code: 'error.internal', params: { detail: 'ping exploded' } }
+      error: { code: 'error.unexpected', params: {} }
     })
     expect(reply).not.toHaveProperty('result')
+    expect(JSON.stringify(reply), 'the raw exception text stays in the server log').not.toContain('ping exploded')
   })
 
   test('messages that are not requests get no reply', async () => {

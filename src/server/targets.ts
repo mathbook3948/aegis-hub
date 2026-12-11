@@ -111,6 +111,10 @@ export function createTarget(db: AegisDb, input: NewTarget): Target {
   }
   const { value } = normalizeTarget(input.kind, input.value)
   const projectId = defaultProjectId(db)
+  const existing = db
+    .prepare('SELECT 1 FROM target WHERE project_id = ? AND kind = ? AND value = ?')
+    .get(projectId, input.kind, value)
+  if (existing) throw new InvalidTargetError(message('target.duplicate'))
   const result = db
     .prepare('INSERT INTO target (project_id, kind, value) VALUES (?, ?, ?)')
     .run(projectId, input.kind, value)

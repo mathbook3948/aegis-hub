@@ -5,6 +5,7 @@ const NUMBER = { temperature: 'Temperature', max_tokens: '최대 출력 토큰',
 
 export const codesKo: MessageCatalog = {
   'error.internal': ({ detail }) => `문제가 생겼습니다: ${detail}`,
+  'error.unexpected': () => '요청을 처리하지 못했습니다. 다시 시도해 주세요.',
   'error.unknown_method': ({ method }) => `알 수 없는 요청입니다: ${method}`,
   'error.connection_reset': () => '백그라운드 서버 연결이 끊겼습니다. 다시 시도하세요.',
   'target.not_found': ({ id }) => `대상 ${id}이(가) 없습니다.`,
@@ -13,6 +14,7 @@ export const codesKo: MessageCatalog = {
   'target.bad_url': ({ value }) => `${value}은(는) http나 https URL이 아닙니다.`,
   'target.url_credentials': () => '대상 URL에 사용자 이름이나 비밀번호를 넣을 수 없습니다.',
   'target.bad_host': ({ value }) => `${value}은(는) 호스트 이름이나 IP 주소가 아닙니다.`,
+  'target.duplicate': () => '이미 등록된 대상입니다.',
   'target.scan_running': () => '이 대상의 스캔이 실행 중입니다. 먼저 취소하세요.',
   'target.settings_locked': () =>
     '이 대상의 스캔이 도는 동안에는 설정을 바꿀 수 없습니다. 끝나기를 기다리거나 스캔을 취소하세요.',
