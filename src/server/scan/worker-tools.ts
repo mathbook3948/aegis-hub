@@ -87,6 +87,12 @@ const factFields = {
       description:
         'observed when you saw it directly in the output, inferred when you deduced it from symptoms. Mark negative conclusions honestly.'
     })
+  ),
+  lead: Type.Optional(
+    Type.Boolean({
+      description:
+        'true when this fact is a suspicion you could not turn into a finding in this run but a dedicated intent should attack it specifically, such as a filter that almost broke or an endpoint that reacted oddly. The planner guarantees a follow-up intent for every lead. Leave it out for settled conclusions, including negative ones.'
+    })
   )
 }
 
@@ -527,7 +533,8 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
       'Write exploration facts and conclusions to the exploration graph, linked to your intent. Use it for exploration results: positive conclusions such as fingerprints or enumerations, and negative ones such as "port closed", "parameter not injectable" or "no login entry found".',
       'Merge the observations of one exploration into one fact instead of splitting them: summary is one sentence that sums up the conclusion, detail holds the specifics (it can hold several items). For a fingerprint intent write one fact such as {summary: "Identified the stack and response traits of the site", detail: "nginx 1.25 / Vue 3 / 200 / title=... / body_len=..."}, not one fact each for the status, the fingerprint and the title. One intent usually yields one fact; splitting too finely bloats the graph.',
       'The facts array writes several different conclusions at once. The returned ids match its order.',
-      'Write only conclusions you actually saw in tool output; never fill gaps with guesses. evidence and confidence keep inaccurate conclusions out of the graph. A negative conclusion states only what you saw and a tentative reading; whether the direction is dropped is for the planner to decide. Always give evidence for it, and mark it inferred when the means were not exhausted or the evidence is weak (probed once, only looks like), observed only when exhausted and seen directly.'
+      'Write only conclusions you actually saw in tool output; never fill gaps with guesses. evidence and confidence keep inaccurate conclusions out of the graph. A negative conclusion states only what you saw and a tentative reading; whether the direction is dropped is for the planner to decide. Always give evidence for it, and mark it inferred when the means were not exhausted or the evidence is weak (probed once, only looks like), observed only when exhausted and seen directly.',
+      'A suspicion you could not confirm but that deserves its own dedicated attack goes into a fact with lead: true; the planner is guaranteed to follow it up. Do not force it into a finding, and do not mark settled or negative conclusions as leads.'
     ].join('\n'),
     parameters: factParams,
     execute: async (_id, params) => {
@@ -544,7 +551,10 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
           detail: [item.detail, item.evidence === undefined ? undefined : `Evidence: ${item.evidence}`]
             .filter((part) => part !== undefined && part.length > 0)
             .join('\n\n'),
-          payload: item.confidence === undefined ? {} : { confidence: item.confidence }
+          payload: {
+            ...(item.confidence === undefined ? {} : { confidence: item.confidence }),
+            ...(item.lead === true ? { lead: true } : {})
+          }
         })
         ctx.store.link(ctx.intentId, 'yields', id)
         return id

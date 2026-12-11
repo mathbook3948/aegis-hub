@@ -52,6 +52,10 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - worker 하나는 intent 하나를 맡아 실행한다.
 - worker는 첫 입력으로 맡은 intent와 그래프 요약을 받고, 요약은 중복을 피하고 단서를 fact로 넘기기 위한 참고로만 쓴다.
 - worker는 record_fact로 관찰을 한 건의 fact(요약, 상세, 근거 한 줄, observed 또는 inferred)로 묶어 남기고, 직접 재현한 취약점만 report_finding으로 남긴다.
+- worker는 재현하지 못했지만 전용 점검이 필요한 의심을 record_fact의 lead 표시로 남긴다.
+- 그래프 요약은 어떤 intent의 근거로도 연결되지 않은 lead fact를 open_leads로 보여 준다.
+- planner는 open lead가 있으면 그것을 공격하는 intent를 기본으로 더하고, intent 근거로 한 번이라도 연결된 lead는 처리된 것으로 본다.
+- goal은 모든 finding의 재검증과 모든 open lead의 처리가 끝나야 충족된다.
 - worker가 턴 예산을 다 쓰면 요청 도구를 막고 마무리 지시를 보낸 뒤 10턴 안에 기록과 finish를 하게 하며, 그 안에 끝내면 intent는 exhausted로 남는다.
 - 동시에 도는 worker 수는 설정값으로 제한하고 기본값은 3이다.
 - 동시에 도는 worker들은 스캔의 guard 하나를 함께 써서 요청 간격과 요청 상한을 나눠 쓴다.

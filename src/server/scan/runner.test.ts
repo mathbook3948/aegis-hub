@@ -353,6 +353,76 @@ describe('ScanRunner', () => {
     expect(prompts.some((p) => p.includes('Note from the host owner'))).toBe(false)
   })
 
+  test('a recorded lead stays an open lead until an intent cites it', async () => {
+    const target = createTarget(db, { kind: 'url', value: 'https://app.example.com/', ownerConfirmed: true })
+    const systems = new Map<string, string>()
+    const plannerInputs: string[] = []
+    let cited = false
+    const work = [
+      fauxAssistantMessage(
+        [
+          fauxToolCall('record_fact', {
+            summary: 'The /api/import filter echoes the marker half-escaped',
+            detail: 'A double quote survives but angle brackets are stripped.',
+            evidence: 'GET /api/import?x="><m returned 200 with the marker quoted but not encoded.',
+            confidence: 'inferred',
+            lead: true
+          })
+        ],
+        { stopReason: 'toolUse' }
+      )
+    ]
+    faux.setResponses(
+      Array.from({ length: 80 }, () => (context: Context) => {
+        const system = context.systemPrompt ?? ''
+        systems.set(system.slice(0, system.indexOf('"', 13)), system)
+        if (system.startsWith('You are the "planner"')) {
+          const last = [...context.messages].reverse().find((m) => m.role === 'user')
+          plannerInputs.push(
+            typeof last?.content === 'string'
+              ? last.content
+              : (last?.content ?? []).map((part) => (part.type === 'text' ? part.text : '')).join('')
+          )
+          const leadId = Number(/"open_leads":\[\{"id":(\d+)/.exec(plannerInputs.at(-1) ?? '')?.[1] ?? 0)
+          if (!cited && leadId > 0) {
+            cited = true
+            return fauxAssistantMessage(
+              [
+                fauxToolCall('add_intent', {
+                  summary: 'Break the half-escaped filter on https://app.example.com/api/import',
+                  detail: 'The worker saw quotes survive: try encoded and nested payload variants.',
+                  parent_ids: [leadId],
+                  priority: 'high'
+                })
+              ],
+              { stopReason: 'toolUse' }
+            )
+          }
+          return fauxAssistantMessage([fauxText('enough')])
+        }
+        return work.shift() ?? finishMessage()
+      })
+    )
+    const r = runner()
+    const scan = await r.start(target)
+    await r.idle()
+
+    const detail = r.store.detail(scan.id)
+    const lead = detail.nodes.find((n) => n.kind === 'fact' && n.payload.lead === true)
+    expect(lead?.payload).toMatchObject({ confidence: 'inferred', lead: true })
+    const followId = detail.edges.find((e) => e.rel === 'derived_from' && e.srcId === lead?.id)?.dstId
+    const follow = detail.nodes.find((n) => n.kind === 'intent' && n.id === followId)
+    expect(follow).toMatchObject({ state: 'done', payload: { priority: 'high' } })
+    expect(detail.edges.some((e) => e.rel === 'derived_from' && e.srcId === lead?.id && e.dstId === follow?.id)).toBe(
+      true
+    )
+    expect(plannerInputs.some((input) => input.includes('"open_leads":[{"id":'))).toBe(true)
+    expect(plannerInputs.at(-1)).not.toContain('"open_leads"')
+    expect(plannerInputs.some((input) => input.includes('"lead":true'))).toBe(true)
+    expect(systems.get('You are the "executor')).toContain('mark the fact with lead: true')
+    expect(systems.get('You are the "planner')).toContain('open_leads')
+  })
+
   test('refuses a second scan of the same target while one runs', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     faux.setResponses(respond())

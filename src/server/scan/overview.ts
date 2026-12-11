@@ -69,6 +69,14 @@ export function graphOverview(store: ScanStore, scanId: number): Record<string, 
   const intents = nodes.filter((n) => n.kind === 'intent')
   const facts = nodes.filter((n) => n.kind === 'fact').reverse()
   const findings = nodes.filter((n) => n.kind === 'finding').reverse()
+  const factIds = new Set(facts.map((n) => n.id))
+  const cited = new Set(
+    store
+      .edgesOf(scanId)
+      .filter((e) => e.rel === 'derived_from' && factIds.has(e.srcId))
+      .map((e) => e.srcId)
+  )
+  const openLeads = facts.filter((n) => n.payload.lead === true && !cited.has(n.id))
   const compact = (n: ScanNode) => {
     const verifies = verifiesOf(n.payload)
     const parents = links.parentsOf.get(n.id)
@@ -134,7 +142,18 @@ export function graphOverview(store: ScanStore, scanId: number): Record<string, 
       id: n.id,
       summary: n.title,
       ...(typeof n.payload.confidence === 'string' ? { confidence: n.payload.confidence } : {}),
+      ...(n.payload.lead === true ? { lead: true } : {}),
       from_intent: links.fromIntent.get(n.id)
-    }))
+    })),
+    ...(openLeads.length
+      ? {
+          open_leads: openLeads.map((n) => ({
+            id: n.id,
+            summary: n.title,
+            ...(typeof n.payload.confidence === 'string' ? { confidence: n.payload.confidence } : {}),
+            from_intent: links.fromIntent.get(n.id)
+          }))
+        }
+      : {})
   }
 }
