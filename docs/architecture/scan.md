@@ -60,6 +60,7 @@ aegis-hub는 사용자가 등록한 호스트 전체(포트, 웹, API, LLM 기�
 - 동시에 도는 worker 수는 설정값으로 제한하고 기본값은 3이다.
 - 동시에 도는 worker들은 스캔의 guard 하나를 함께 써서 요청 간격과 요청 상한을 나눠 쓴다.
 - worker당 최대 턴 수(기본 40)를 둔다.
+- high 우선순위 intent의 worker는 기본 턴 수의 두 배를 쓴다.
 - 스캔 전체에는 제한 시간이 없고, planner가 complete_goal을 부르거나, 사용자가 멈추거나, 실패할 때만 끝난다.
 - 에이전트는 server 프로세스에서 돈다.
 - LLM 연결은 `llm_connection` 테이블에 여러 개 둔다.

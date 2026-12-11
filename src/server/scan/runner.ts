@@ -44,12 +44,17 @@ export interface ScanRunnerOptions {
 
 const DEFAULT_MAX_TURNS = 40
 const DEFAULT_CONCURRENCY = 3
+const HIGH_PRIORITY_TURN_FACTOR = 2
 const MAX_PLANNER_FAILURES = 3
 const DEFAULT_PLANNER_DELAY_MS = 1500
 const DEFAULT_PLANNER_HEARTBEAT_MS = 10 * 60 * 1000
 const PLANNED_PER_ROUND = 4
 const MAX_IDLE_ROUNDS = 2
 const MAX_RESUMES = 3
+
+export function workerBudget(priority: unknown, base: number): number {
+  return priority === 'high' ? base * HIGH_PRIORITY_TURN_FACTOR : base
+}
 
 export class ScanRunner {
   readonly store: ScanStore
@@ -553,7 +558,7 @@ export class ScanRunner {
         locale,
         intent,
         resume,
-        maxTurns: this.options.maxTurns ?? DEFAULT_MAX_TURNS,
+        maxTurns: workerBudget(intent.payload.priority, this.options.maxTurns ?? DEFAULT_MAX_TURNS),
         signal: AbortSignal.any([controller.signal, own.signal]),
         context: {
           store: this.store,

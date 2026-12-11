@@ -486,6 +486,51 @@ describe('ScanRunner', () => {
     expect(requested).toEqual(['https://app.example.com/0', 'https://app.example.com/1'])
   })
 
+  test('a high priority intent gets twice the turn budget', async () => {
+    const created = createTarget(db, { kind: 'url', value: 'https://app.example.com/', ownerConfirmed: true })
+    const target = updateTarget(db, {
+      id: created.id,
+      ratePerMin: 600,
+      allowWriteMethods: false,
+      note: ''
+    })
+    let planned = false
+    faux.setResponses(
+      Array.from({ length: 80 }, () => (context: Context) => {
+        if (context.systemPrompt?.startsWith('You are the "planner"')) {
+          if (!planned) {
+            planned = true
+            return fauxAssistantMessage(
+              [
+                fauxToolCall('add_intent', {
+                  summary: 'Dig into the admin session handling on https://app.example.com/admin',
+                  detail: 'Follow the leads the recon facts recorded.',
+                  priority: 'high'
+                })
+              ],
+              { stopReason: 'toolUse' }
+            )
+          }
+          return fauxAssistantMessage([fauxText('enough')])
+        }
+        return fauxAssistantMessage([fauxToolCall('curl', { url: `https://app.example.com/${requested.length}` })], {
+          stopReason: 'toolUse'
+        })
+      })
+    )
+    const r = runner(2)
+    const scan = await r.start(target)
+    await r.idle()
+
+    const stopped = r.store
+      .detail(scan.id)
+      .nodes.filter((n) => n.kind === 'intent' && n.state === 'blocked')
+      .map((n) => (n.payload.outcome as { reason?: { params?: { turns?: number } } }).reason?.params?.turns)
+      .toSorted((a, b) => (a ?? 0) - (b ?? 0))
+    expect(stopped).toEqual([2, 4])
+    expect(requested).toHaveLength(6)
+  })
+
   test('a model that answers without calling finish leaves the intent blocked', async () => {
     const target = createTarget(db, { kind: 'host', value: 'app.example.com', ownerConfirmed: true })
     faux.setResponses(respond([fauxAssistantMessage([fauxText('I am done')])]))
