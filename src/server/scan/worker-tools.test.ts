@@ -23,7 +23,7 @@ function setup() {
   const guard = new Guard({ scope, ratePerMin: 600, allowWriteMethods: false })
   const tools = workerTools(
     { store, guard, scanId, intentId, verifies: null, onBudgetExhausted: () => undefined },
-    { summary: null, wrappingUp: false },
+    { summary: null, wrappingUp: false, verified: false },
     scope
   )
   const report = tools.find((t) => t.name === 'report_finding') as AgentTool

@@ -1,4 +1,4 @@
-import { Agent, type AgentEvent } from '@mariozechner/pi-agent-core'
+import { Agent, type AgentEvent, type AgentMessage } from '@mariozechner/pi-agent-core'
 import type { ScanNode } from '@shared/api'
 import type { ScanStore } from './store'
 import type { ResolvedLlm } from '../llm'
@@ -140,7 +140,7 @@ export function plannerNote(text: string): string {
 }
 
 export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
-  const outcome: WorkerOutcome = { summary: null, wrappingUp: false }
+  const outcome: WorkerOutcome = { summary: null, wrappingUp: false, verified: false }
   const verifying = run.context.verifies !== null
   const chain = llmChain(run.llm)
   const agent = new Agent({
@@ -216,6 +216,8 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
   } finally {
     run.signal.removeEventListener('abort', onAbort)
   }
+  if (outcome.summary === null && outcome.verified && stopReason === null && !agent.state.errorMessage)
+    outcome.summary = lastText(agent.state.messages)
   if (outcome.summary !== null)
     return outcome.wrappingUp
       ? { kind: 'finished', summary: outcome.summary, exhausted: true }
@@ -228,6 +230,12 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
         ? message('scan.stopped_detail', { detail: agent.state.errorMessage })
         : message('scan.no_finish'))
   }
+}
+
+function lastText(messages: AgentMessage[]): string {
+  const last = messages.findLast((m) => 'role' in m && m.role === 'assistant')
+  if (!last || !('role' in last) || last.role !== 'assistant') return ''
+  return last.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n').trim()
 }
 
 const RESUME_ATTEMPTS = 30
