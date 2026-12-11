@@ -61,9 +61,9 @@ test('scrolling up in a streaming chat stops following until the bottom is reach
   await addTarget(page, target)
   await page.getByRole('button', { name: `Start testing ${target}` }).click()
   await page.getByRole('tab', { name: /Agents/ }).click()
-  await page.getByRole('button', { name: /Recon/ }).click()
+  await page.getByRole('button', { name: /Planner/ }).click()
 
-  const chat = page.getByRole('heading', { name: 'Recon', level: 3 }).locator('xpath=ancestor::section')
+  const chat = page.getByRole('heading', { name: 'Planner', level: 3 }).locator('xpath=ancestor::section')
   const viewport = chat.locator('[data-slot="scroll-area-viewport"]')
   const gap = () => viewport.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)
   await expect.poll(() => viewport.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(600)
