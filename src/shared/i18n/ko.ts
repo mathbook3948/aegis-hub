@@ -111,6 +111,7 @@ export const ko: Messages = {
     findingsColumn: '취약점',
     remove: '삭제',
     removeLabel: (v) => `${v} 삭제`,
+    removeLocked: '스캔을 취소한 뒤 삭제할 수 있습니다',
     openLabel: (v) => `${v} 열기`,
     allTargets: '모든 대상',
     overview: '개요',

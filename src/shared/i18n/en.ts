@@ -122,6 +122,7 @@ export const en = {
     findingsColumn: 'Findings',
     remove: 'Remove',
     removeLabel: (v: string) => `Remove ${v}`,
+    removeLocked: 'Cancel the running scan before removing this target',
     openLabel: (v: string) => `Open ${v}`,
     allTargets: 'All targets',
     overview: 'Overview',

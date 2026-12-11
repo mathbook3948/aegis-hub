@@ -200,15 +200,23 @@ function TargetRow({
       </TableCell>
       <RowActions>
         <ScanControl target={target} scan={scan} start={start} pause={pause} resume={resume} />
-        <IconAction
-          icon={Trash2}
-          destructive
-          tip={t.targets.remove}
-          label={t.targets.removeLabel(target.value)}
-          onClick={remove}
-        />
+        <RemoveAction target={target} active={scan !== null && isActive(scan.status)} remove={remove} />
       </RowActions>
     </LinkRow>
+  )
+}
+
+function RemoveAction({ target, active, remove }: { target: Target; active: boolean; remove: () => void }) {
+  const { t } = useI18n()
+  return (
+    <IconAction
+      icon={Trash2}
+      destructive
+      tip={active ? t.targets.removeLocked : t.targets.remove}
+      label={t.targets.removeLabel(target.value)}
+      disabled={active}
+      onClick={remove}
+    />
   )
 }
 
@@ -322,13 +330,7 @@ function TargetView({ targetId, nodeId, navigate }: { targetId: number; nodeId: 
                   {scanId === null ? t.targets.scan : t.targets.continue}
                 </Button>
               )}
-              <IconAction
-                icon={Trash2}
-                destructive
-                tip={t.targets.remove}
-                label={t.targets.removeLabel(target.value)}
-                onClick={() => actions.remove(target.id)}
-              />
+              <RemoveAction target={target} active={active} remove={() => actions.remove(target.id)} />
             </>
           )
         }
