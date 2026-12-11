@@ -5,6 +5,7 @@ const NUMBER = { temperature: 'Temperature', max_tokens: 'Max output tokens', co
 
 export const codesEn: MessageCatalog = {
   'error.internal': ({ detail }) => `Something went wrong: ${detail}`,
+  'error.unexpected': () => 'The request could not be completed. Try again.',
   'error.unknown_method': ({ method }) => `Unknown method: ${method}`,
   'error.connection_reset': () => 'The connection to the background server was reset. Try again.',
   'target.not_found': ({ id }) => `Target ${id} does not exist.`,
@@ -13,6 +14,7 @@ export const codesEn: MessageCatalog = {
   'target.bad_url': ({ value }) => `${value} is not an http or https URL.`,
   'target.url_credentials': () => 'A target URL must not carry a user name or password.',
   'target.bad_host': ({ value }) => `${value} is not a bare host name or IP address.`,
+  'target.duplicate': () => 'This target is already added.',
   'target.scan_running': () => 'Cancel the running scan of this target before removing it.',
   'target.settings_locked': () =>
     'Settings cannot change while a scan of this target is running. Wait for it to finish or cancel it.',

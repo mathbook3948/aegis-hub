@@ -25,6 +25,16 @@ test('a target is added only after ownership is confirmed', async ({ page }) => 
   await expect(page.getByRole('cell', { name: origin, exact: true })).toBeVisible()
 })
 
+test('adding a target twice explains it instead of showing the database error', async ({ page }) => {
+  await addTarget(page, origin)
+  await page.getByRole('button', { name: 'Add target' }).click()
+  await page.getByLabel('Target', { exact: true }).fill(origin)
+  await page.getByLabel('I own this host or am authorized to test it').check()
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.getByText('This target is already added.')).toBeVisible()
+  await expect(page.getByText(/UNIQUE constraint/)).toHaveCount(0)
+})
+
 test('removing a target clears it from the list', async ({ page }) => {
   await addTarget(page, origin)
   await page.getByRole('button', { name: `Remove ${origin}` }).click()

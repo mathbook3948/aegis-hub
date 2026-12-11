@@ -32,7 +32,7 @@ export class MainSecrets implements Secrets {
     this.pending.delete(reply.id)
     if (reply.ok) waiter.resolve({ text: reply.text, reencrypt: reply.reencrypt === true })
     else if (reply.unavailable) waiter.reject(new AppError(message('secrets.unavailable')))
-    else waiter.reject(new AppError(message('error.internal', { detail: reply.error })))
+    else waiter.reject(new Error(reply.error))
   }
 
   async status(): Promise<KeyStorage> {
