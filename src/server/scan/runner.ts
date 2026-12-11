@@ -22,7 +22,7 @@ import { type PlannerTodo, runPlanner, snapshot } from './planner'
 import { type InterruptedRun, ScanStore } from './store'
 import { addVerifyIntent, type FindingToVerify, verifiesOf } from './verify'
 import { resumeSection, runWorker, type WorkerNote, type WorkerResult } from './worker'
-import type { AppMessage } from '@shared/api'
+import type { AppMessage, IntentOutcome } from '@shared/api'
 import { AppError, englishText, toAppMessage } from '@shared/i18n/errors'
 import type { Locale } from '@shared/i18n/locale'
 import { message } from '@shared/i18n/messages'
@@ -145,7 +145,14 @@ export class ScanRunner {
           title: englishText(message('scan.goal', { host: target.value })),
           payload: { label: message('scan.goal', { host: target.value }) }
         })
-      if (!finding) this.reopenGoal(created.id)
+      if (!finding) {
+        this.reopenGoal(created.id)
+        for (const n of this.store.nodesOf(created.id, 'intent')) {
+          const outcome = n.payload.outcome as IntentOutcome | undefined
+          if (n.state === 'blocked' && outcome?.kind === 'stopped' && outcome.reason.code === CANCELLED.code)
+            this.store.setNodeState(n.id, 'open', { outcome: null, resume: true })
+        }
+      }
       if (this.store.nodesOf(created.id, 'intent').length === 0) {
         for (const c of checklists.slice(0, 1)) {
           const intentId = this.store.addNode(created.id, {

@@ -428,6 +428,17 @@ describe('ScanRunner', () => {
     expect(r.agents(scan.id)).toEqual([])
     expect(seen).toEqual(['https://app.example.com/a'])
     expect(r.store.getScan(scan.id).status).toBe('cancelled')
+    expect(r.store.intentOf(scan.id, recon?.id ?? 0)).toMatchObject({
+      state: 'blocked',
+      payload: { outcome: { reason: { code: 'scan.cancelled_by_user' } } }
+    })
+
+    await r.start(target)
+    await r.idle()
+    const again = r.store.intentOf(scan.id, recon?.id ?? 0)
+    expect(again).toMatchObject({ state: 'done', payload: { outcome: { kind: 'finished' } } })
+    expect(again?.payload.resume).toBeUndefined()
+    expect(r.store.messagesOf(scan.id, recon?.id ?? 0).items.length).toBeGreaterThan(1)
   })
 
   test('runs up to the concurrency limit of workers at once', async () => {

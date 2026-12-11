@@ -57,7 +57,7 @@ const MAX_FACT_PAGE = 100
 const intentFields = {
   summary: Type.String({
     description:
-      'One sentence describing this exploration direction in natural language: the full target address, what to do and why. It is the main key for deduplication against existing intents.'
+      'One sentence describing this exploration direction in natural language: the full target address, what to do and why. It is the main key for deduplication against existing intents. It is shown to the owner as the title of the check, so do not cite node ids such as "fact 416" in it; put the nodes it builds on in parent_ids.'
   }),
   detail: Type.Optional(
     Type.String({ description: 'Optional notes for the worker: concrete leads, parameters or steps to try.' })
