@@ -43,6 +43,8 @@ const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home'])
 const CHAT_EVENTS = ['scan.updated', 'scan.message'] as const
 const ATTEMPT_TOOLS = new Set([
   'curl',
+  'crawl',
+  'paths',
   'nmap',
   'sslscan',
   'playwright',
