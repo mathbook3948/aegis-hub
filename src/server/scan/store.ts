@@ -359,7 +359,9 @@ export class ScanStore {
 
   lastAttempts(scanId: number, nodeId: number, limit: number): ScanAttempt[] {
     const rows = this.db
-      .prepare(`SELECT ${ATTEMPT_COLUMNS} FROM attempt WHERE scan_id = ? AND node_id = ? ORDER BY id DESC LIMIT ?`)
+      .prepare(
+        `SELECT ${ATTEMPT_COLUMNS} FROM attempt WHERE scan_id = ? AND node_id = ? AND tool NOT IN ${LOCAL_TOOLS} ORDER BY id DESC LIMIT ?`
+      )
       .all(scanId, nodeId, limit) as unknown as AttemptRow[]
     return rows.reverse().map(toAttempt)
   }
@@ -746,6 +748,8 @@ const SUMMARY_CHARS = 300
 const PREVIEW_CHARS = 2048
 const ATTEMPT_COLUMNS = `id, node_id, tool, request_json, substr(output, 1, ${PREVIEW_CHARS}) AS preview,
   length(output) > ${PREVIEW_CHARS} AS output_cut, error, duration_ms, created_at`
+const LOCAL_TOOLS = "('jq', 'read_output', 'grep_output')"
+
 const ATTEMPT_SUMMARY = `substr(trim(
   COALESCE(json_extract(request_json, '$.method'), '') || ' ' ||
   COALESCE(json_extract(request_json, '$.url'), json_extract(request_json, '$.host'),

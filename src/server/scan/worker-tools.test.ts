@@ -23,7 +23,7 @@ function setup() {
   const guard = new Guard({ scope, ratePerMin: 600, allowWriteMethods: false })
   const tools = workerTools(
     { store, guard, scanId, intentId, verifies: null, onBudgetExhausted: () => undefined },
-    { summary: null, wrappingUp: false, verified: false },
+    { summary: null, wrappingUp: false, verdict: null },
     scope
   )
   const report = tools.find((t) => t.name === 'report_finding') as AgentTool
@@ -85,4 +85,5 @@ test('jq and output reads are kept as tool calls, failures with their error', as
     ['curl', true]
   ])
   expect(store.toolOutput(scanId, calls[2].id).trim()).toBe('2')
+  expect(store.lastAttempts(scanId, intentId, 30).map((a) => a.tool)).toEqual(['curl'])
 })

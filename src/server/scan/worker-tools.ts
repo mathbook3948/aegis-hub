@@ -48,7 +48,7 @@ export interface WorkerContext {
 export interface WorkerOutcome {
   summary: string | null
   wrappingUp: boolean
-  verified: boolean
+  verdict: string | null
 }
 
 const MAX_VERDICT_TEXT = 8000
@@ -615,7 +615,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
         steps: params.steps.slice(0, MAX_VERDICT_TEXT),
         evidence: params.evidence.slice(0, MAX_VERDICT_TEXT)
       })
-      outcome.verified = true
+      outcome.verdict = params.result
       return { content: [{ type: 'text', text: 'verification recorded' }], details: {} }
     }
   }

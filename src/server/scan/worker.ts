@@ -140,7 +140,7 @@ export function plannerNote(text: string): string {
 }
 
 export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
-  const outcome: WorkerOutcome = { summary: null, wrappingUp: false, verified: false }
+  const outcome: WorkerOutcome = { summary: null, wrappingUp: false, verdict: null }
   const verifying = run.context.verifies !== null
   const chain = llmChain(run.llm)
   const agent = new Agent({
@@ -216,8 +216,8 @@ export async function runWorker(run: WorkerRun): Promise<WorkerResult> {
   } finally {
     run.signal.removeEventListener('abort', onAbort)
   }
-  if (outcome.summary === null && outcome.verified && stopReason === null && !agent.state.errorMessage)
-    outcome.summary = lastText(agent.state.messages)
+  if (outcome.summary === null && outcome.verdict !== null && stopReason === null && !agent.state.errorMessage)
+    outcome.summary = lastText(agent.state.messages) || outcome.verdict
   if (outcome.summary !== null)
     return outcome.wrappingUp
       ? { kind: 'finished', summary: outcome.summary, exhausted: true }
