@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useState } from 'react'
 import { AlertTriangle, ArrowLeft, Bug, Download, Info, RotateCcw, Search, ShieldAlert } from 'lucide-react'
 import { FINDING_STATUSES, type Finding, type FindingFilter, type PageParams, type Severity } from '@shared/api'
 import { message } from '@shared/i18n/messages'
+import { Markdown } from '@renderer/components/markdown'
 import {
   ErrorText,
   FindingStatus as FindingStatusBadge,
@@ -268,9 +269,11 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
       {f && (
         <div className="grid gap-4 xl:min-h-[32rem] xl:flex-1 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-rows-[auto_minmax(0,1fr)]">
           <Panel title={t.findings.description2}>
-            <p className="whitespace-pre-wrap break-words p-4 text-sm [scrollbar-width:thin] xl:max-h-44 xl:overflow-y-auto">
-              {f.detail || '-'}
-            </p>
+            {f.detail ? (
+              <Markdown text={f.detail} className="p-4 text-sm [scrollbar-width:thin] xl:max-h-44 xl:overflow-y-auto" />
+            ) : (
+              <p className="p-4 text-sm">-</p>
+            )}
           </Panel>
           <Panel title={t.findings.info}>
             <dl className="grid gap-3 p-4 text-sm">
@@ -303,7 +306,7 @@ function FindingView({ findingId, navigate }: { findingId: number; navigate: Nav
             </Panel>
             {f.verification?.steps && (
               <Panel title={t.findings.steps}>
-                <p className="whitespace-pre-wrap break-words p-4 text-sm">{f.verification.steps}</p>
+                <Markdown text={f.verification.steps} className="p-4 text-sm" />
               </Panel>
             )}
             {f.verification?.evidence && (

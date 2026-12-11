@@ -24,6 +24,7 @@ import {
   type ScanDetail,
   type ScanNode
 } from '@shared/api'
+import { Markdown } from '@renderer/components/markdown'
 import { FullOutputButton, summarize, ToolCallSheet } from '@renderer/components/node-sheet'
 import { ErrorText, useNodeTitle } from '@renderer/components/page'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
@@ -403,9 +404,7 @@ function ChatItem({
   return (
     <li {...measure} className="flex min-w-0 flex-col gap-1">
       {entry.thinking.trim() !== '' && <Thinking text={entry.thinking} streaming={false} />}
-      {entry.text.trim() !== '' && (
-        <p className="whitespace-pre-wrap break-words rounded-xl bg-muted/60 px-4 py-2 text-sm">{entry.text}</p>
-      )}
+      {entry.text.trim() !== '' && <Markdown text={entry.text} className="rounded-xl bg-muted/60 px-4 py-2 text-sm" />}
       {calls.map((call, i) => (
         <ToolCallRow key={`${call.name}-${i}`} call={call} />
       ))}
@@ -529,7 +528,7 @@ function LiveBubble({ live }: { live: AgentActivity }) {
   return (
     <div className="mx-4 mb-4 flex min-w-0 flex-col gap-1 rounded-xl border border-dashed px-4 py-2 text-sm">
       {thinking && <Thinking text={live.thinking} streaming={!text && tool === null} />}
-      {text && <p className="whitespace-pre-wrap break-words">{live.text}</p>}
+      {text && <Markdown text={live.text} streaming />}
       {tool !== null ? (
         <span className="flex min-w-0 items-center gap-2 text-xs">
           <LoaderCircle className="size-3.5 shrink-0 animate-spin text-info" />
