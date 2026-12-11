@@ -201,6 +201,17 @@ describe('intent topics', () => {
     expect(visibleIds(graphOverview(store, scanId))).toEqual(ids.filter((id) => !folded.includes(id)))
   })
 
+  test('a topic removed during a fold is saved as a new one', () => {
+    const { store, scanId, ids } = graph(['a on /', 'b on /'])
+    store.saveTopics(scanId, [{ topicId: null, title: 'a', summary: 'old', intentIds: [ids[0] ?? 0] }])
+    const gone = store.topicsOf(scanId)[0]?.id ?? 0
+    store.reopenIntent(ids[0] ?? 0)
+
+    store.saveTopics(scanId, [{ topicId: gone, title: 'b', summary: 'new', intentIds: [ids[1] ?? 0] }])
+
+    expect(store.topicsOf(scanId)).toMatchObject([{ title: 'b', summary: 'new', intentIds: [ids[1]] }])
+  })
+
   test('the planner input carries the topics', async () => {
     const { store, scanId } = graph(Array.from({ length: 20 }, (_, i) => `auth filter bypass on /admin try ${i}`))
     faux.setResponses(topicOrPlanner(foldBySubject(), () => fauxAssistantMessage([fauxText('-')])))

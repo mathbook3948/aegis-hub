@@ -288,20 +288,21 @@ export class ScanStore {
   saveTopics(scanId: number, changes: readonly TopicChange[]): void {
     this.transaction(() => {
       for (const change of changes) {
-        const id =
+        const updated =
           change.topicId === null
-            ? (
-                this.db
-                  .prepare('INSERT INTO intent_topic (scan_id, title, summary) VALUES (?, ?, ?) RETURNING id')
-                  .get(scanId, change.title, change.summary) as { id: number }
-              ).id
-            : (
-                this.db
-                  .prepare(
-                    `UPDATE intent_topic SET title = ?, summary = ?, updated_at = ${NOW} WHERE id = ? AND scan_id = ? RETURNING id`
-                  )
-                  .get(change.title, change.summary, change.topicId, scanId) as { id: number }
-              ).id
+            ? undefined
+            : (this.db
+                .prepare(
+                  `UPDATE intent_topic SET title = ?, summary = ?, updated_at = ${NOW} WHERE id = ? AND scan_id = ? RETURNING id`
+                )
+                .get(change.title, change.summary, change.topicId, scanId) as { id: number } | undefined)
+        const id =
+          updated?.id ??
+          (
+            this.db
+              .prepare('INSERT INTO intent_topic (scan_id, title, summary) VALUES (?, ?, ?) RETURNING id')
+              .get(scanId, change.title, change.summary) as { id: number }
+          ).id
         const join = this.db.prepare(
           `INSERT OR IGNORE INTO intent_topic_member (node_id, topic_id)
            SELECT id, ? FROM node WHERE id = ? AND scan_id = ? AND kind = 'intent' AND state IN ('done', 'blocked')`

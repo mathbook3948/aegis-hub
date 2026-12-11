@@ -174,7 +174,7 @@ export async function foldTopics(run: TopicRun): Promise<number> {
   } finally {
     run.signal.removeEventListener('abort', onAbort)
   }
-  if (agent.state.errorMessage && pending.size === batch.length)
+  if (agent.state.errorMessage && pending.size === batch.length && !run.signal.aborted)
     console.error(`[server] topic summary stopped: ${agent.state.errorMessage}`)
   return batch.length - pending.size
 }
