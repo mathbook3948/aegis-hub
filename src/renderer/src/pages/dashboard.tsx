@@ -16,7 +16,7 @@ import {
 import { UsageChart, UsageLegend } from '@renderer/components/usage-chart'
 import { VirtualTable } from '@renderer/components/virtual-list'
 import { Button } from '@renderer/components/ui/button'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@renderer/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
 import { useI18n } from '@renderer/i18n'
 import { useCursorList, usePolling, useQuery } from '@renderer/lib/hooks'
@@ -228,50 +228,52 @@ function UsagePanel({ live }: { live: boolean }) {
             <UsageLegend />
             <div className="mt-2">{report && <UsageChart days={report.days} />}</div>
           </div>
-          <div className="col-span-2">
-            <Table className="table-fixed">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-[40%] pl-4">{t.dashboard.model}</TableHead>
-                  <TableHead className="text-right">{t.dashboard.input}</TableHead>
-                  <TableHead className="text-right">{t.dashboard.cacheRead}</TableHead>
-                  <TableHead className="pr-4 text-right">{t.dashboard.output}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {usage.error ? (
+          <div className="relative col-span-2">
+            <div className="absolute inset-0 overflow-y-auto">
+              <table data-slot="table" className="w-full table-fixed caption-bottom text-sm">
+                <TableHeader className="sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0">
                   <TableRow>
-                    <TableCell colSpan={4} className="px-4 py-6">
-                      <ErrorText error={usage.error} />
-                    </TableCell>
+                    <TableHead className="w-[40%] pl-4">{t.dashboard.model}</TableHead>
+                    <TableHead className="text-right">{t.dashboard.input}</TableHead>
+                    <TableHead className="text-right">{t.dashboard.cacheRead}</TableHead>
+                    <TableHead className="pr-4 text-right">{t.dashboard.output}</TableHead>
                   </TableRow>
-                ) : !report || report.models.length === 0 ? (
-                  <EmptyRow colSpan={4} text={t.dashboard.noUsage} />
-                ) : (
-                  report.models.slice(0, 6).map((m) => (
-                    <TableRow key={JSON.stringify([m.connection, m.model])}>
-                      <TableCell className="pl-4">
-                        <div className="truncate font-medium" title={m.model}>
-                          {m.model}
-                        </div>
-                        <div className="truncate text-xs text-muted-foreground" title={m.connection}>
-                          {t.dashboard.modelCalls(m.connection || '-', number(m.calls))}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums" title={number(m.inputTokens)}>
-                        {compact(m.inputTokens)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums" title={number(m.cacheReadTokens)}>
-                        {compact(m.cacheReadTokens)}
-                      </TableCell>
-                      <TableCell className="pr-4 text-right tabular-nums" title={number(m.outputTokens)}>
-                        {compact(m.outputTokens)}
+                </TableHeader>
+                <TableBody>
+                  {usage.error ? (
+                    <TableRow>
+                      <TableCell colSpan={4} className="px-4 py-6">
+                        <ErrorText error={usage.error} />
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : !report || report.models.length === 0 ? (
+                    <EmptyRow colSpan={4} text={t.dashboard.noUsage} />
+                  ) : (
+                    report.models.map((m) => (
+                      <TableRow key={JSON.stringify([m.connection, m.model])}>
+                        <TableCell className="pl-4">
+                          <div className="truncate font-medium" title={m.model}>
+                            {m.model}
+                          </div>
+                          <div className="truncate text-xs text-muted-foreground" title={m.connection}>
+                            {t.dashboard.modelCalls(m.connection || '-', number(m.calls))}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums" title={number(m.inputTokens)}>
+                          {compact(m.inputTokens)}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums" title={number(m.cacheReadTokens)}>
+                          {compact(m.cacheReadTokens)}
+                        </TableCell>
+                        <TableCell className="pr-4 text-right tabular-nums" title={number(m.outputTokens)}>
+                          {compact(m.outputTokens)}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </table>
+            </div>
           </div>
         </div>
       </Panel>

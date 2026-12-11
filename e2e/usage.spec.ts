@@ -48,3 +48,34 @@ test('the dashboard charts token usage per day and model', async () => {
     rmSync(profile, { recursive: true, force: true })
   }
 })
+
+test('many models scroll inside the usage panel instead of the dashboard page', async () => {
+  test.setTimeout(60_000)
+  const profile = mkdtempSync(join(tmpdir(), 'aegis-e2e-'))
+  try {
+    const first = await launchApp(profile)
+    await readServerPid(await first.firstWindow())
+    await first.close()
+    const db = new DatabaseSync(join(profile, 'aegis.db'))
+    const add = db.prepare(
+      `INSERT INTO llm_usage (day, connection, model, agent, call_count, input_tokens, output_tokens, cache_read_tokens)
+       VALUES (date('now', 'localtime'), 'Main', ?, 'worker', 1, 1000, 100, 0)`
+    )
+    for (let i = 0; i < 8; i++) add.run(`model-${i}`)
+    db.close()
+
+    const app = await launchApp(profile)
+    try {
+      const page = await app.firstWindow()
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900))
+      await page.locator('[data-sidebar="menu-button"]', { hasText: 'Dashboard' }).click()
+      await expect(page.getByText('Model calls: 8')).toBeVisible()
+      const main = page.locator('main main')
+      expect(await main.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+    } finally {
+      await app.close()
+    }
+  } finally {
+    rmSync(profile, { recursive: true, force: true })
+  }
+})
