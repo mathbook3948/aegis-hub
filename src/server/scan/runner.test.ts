@@ -237,9 +237,55 @@ describe('ScanRunner', () => {
     expect(seen[0]).toMatch(/\[Output too large: .* saved as call \d+\./)
     expect(seen[1]).toMatch(/\d+-<p>row 2999<\/p>\n +\d+:api_key=sk-live-123\n +\d+-<\/html>/)
     expect(seen[1]).toContain('[1 matching lines in call')
-    const [call] = r.store.toolCallsOf(scan.id).items
+    const [call] = r.store.toolCallsOf(scan.id, { tool: 'curl' }).items
     expect(r.store.toolOutput(scan.id, call.id)).toContain(body)
     expect(r.store.toolCall(scan.id, call.id)).toMatchObject({ outputCut: true })
+    const [grep] = r.store.toolCallsOf(scan.id, { tool: 'grep_output' }).items
+    expect(r.store.toolOutput(scan.id, grep.id)).toBe(seen[1])
+  })
+
+  test('a re-test that saves its verdict but never calls finish still ends done', async () => {
+    const target = createTarget(db, { kind: 'url', value: 'https://app.example.com/', ownerConfirmed: true })
+    const retest = [
+      fauxAssistantMessage(
+        [fauxToolCall('record_verification', { result: 'reproduced', steps: 'GET /admin', evidence: '200 admin' })],
+        { stopReason: 'toolUse' }
+      ),
+      fauxAssistantMessage([fauxText('Verdict: reproduced, /admin still opens without login.')])
+    ]
+    const work = [
+      fauxAssistantMessage(
+        [
+          fauxToolCall('report_finding', {
+            title: 'Admin panel without login',
+            severity: 'high',
+            category: 'A01',
+            evidence: 'GET /admin returned 200 with the admin page',
+            detail: 'Require authentication for /admin.'
+          })
+        ],
+        { stopReason: 'toolUse' }
+      )
+    ]
+    faux.setResponses(
+      Array.from({ length: 80 }, () => (context: Context) => {
+        if (context.systemPrompt?.startsWith('You are the "planner"')) return fauxAssistantMessage([fauxText('done')])
+        if (context.systemPrompt?.startsWith('You are the "finding re-test"')) return retest.shift() ?? finishMessage()
+        return work.shift() ?? finishMessage()
+      })
+    )
+    const r = runner()
+    const scan = await r.start(target)
+    await r.idle()
+
+    const verify = r.store.detail(scan.id).nodes.find((n) => n.kind === 'intent' && n.payload.verifies !== undefined)
+    expect(verify).toMatchObject({
+      state: 'done',
+      payload: {
+        verdict: { result: 'reproduced' },
+        outcome: { kind: 'finished', summary: 'Verdict: reproduced, /admin still opens without login.' }
+      }
+    })
   })
 
   test('refuses a second scan of the same target while one runs', async () => {
@@ -382,6 +428,17 @@ describe('ScanRunner', () => {
     expect(r.agents(scan.id)).toEqual([])
     expect(seen).toEqual(['https://app.example.com/a'])
     expect(r.store.getScan(scan.id).status).toBe('cancelled')
+    expect(r.store.intentOf(scan.id, recon?.id ?? 0)).toMatchObject({
+      state: 'blocked',
+      payload: { outcome: { reason: { code: 'scan.cancelled_by_user' } } }
+    })
+
+    await r.start(target)
+    await r.idle()
+    const again = r.store.intentOf(scan.id, recon?.id ?? 0)
+    expect(again).toMatchObject({ state: 'done', payload: { outcome: { kind: 'finished' } } })
+    expect(again?.payload.resume).toBeUndefined()
+    expect(r.store.messagesOf(scan.id, recon?.id ?? 0).items.length).toBeGreaterThan(1)
   })
 
   test('runs up to the concurrency limit of workers at once', async () => {

@@ -23,12 +23,14 @@ function setup() {
   const guard = new Guard({ scope, ratePerMin: 600, allowWriteMethods: false })
   const tools = workerTools(
     { store, guard, scanId, intentId, verifies: null, onBudgetExhausted: () => undefined },
-    { summary: null, wrappingUp: false },
+    { summary: null, wrappingUp: false, verdict: null },
     scope
   )
   const report = tools.find((t) => t.name === 'report_finding') as AgentTool
   const call = (params: Record<string, unknown>) => report.execute('call', params as never)
-  return { store, scanId, call }
+  const run = (name: string, params: Record<string, unknown>) =>
+    (tools.find((t) => t.name === name) as AgentTool).execute('call', params as never)
+  return { store, scanId, intentId, call, run }
 }
 
 const storedXss = {
@@ -59,4 +61,29 @@ test('a different vulnerability on the same endpoint is recorded once the existi
     'Missing CSRF token',
     'Other page'
   ])
+})
+
+test('jq and output reads are kept as tool calls, failures with their error', async () => {
+  const { store, scanId, intentId, run } = setup()
+  const saved = store.addAttempt({
+    scanId,
+    nodeId: intentId,
+    tool: 'curl',
+    request: { url: 'http://localhost/api' },
+    output: 'GET http://localhost/api\nHTTP 200\n\n{"paths":{"/a":{},"/b":{}}}',
+    error: null,
+    durationMs: 1
+  })
+  await run('jq', { call_id: saved, filter: '.paths | length' })
+  await expect(run('jq', { call_id: saved, filter: '.paths |' })).rejects.toThrow('jq failed')
+  await expect(run('read_output', { call_id: saved + 99 })).rejects.toThrow()
+  const calls = store.toolCallsOf(scanId).items.map((c) => store.toolCall(scanId, c.id))
+  expect(calls.map((c) => [c.tool, c.error === null])).toEqual([
+    ['read_output', false],
+    ['jq', false],
+    ['jq', true],
+    ['curl', true]
+  ])
+  expect(store.toolOutput(scanId, calls[2].id).trim()).toBe('2')
+  expect(store.lastAttempts(scanId, intentId, 30).map((a) => a.tool)).toEqual(['curl'])
 })

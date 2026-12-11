@@ -59,6 +59,20 @@ describe('nc', () => {
     expect(result).toMatchObject({ port: bannerPort, tls: false, received: '220 mail ready\r\n' })
   })
 
+  test('refuses write requests in the raw data unless the target allows write methods', async () => {
+    const pipelined = 'GET /a HTTP/1.1\r\nHost: x\r\n\r\nDELETE /api/secrets HTTP/1.1\r\nHost: x\r\n\r\n'
+    await expect(nc({ port: echoPort, data: pipelined }, hostGuard())).rejects.toThrow('DELETE is not enabled')
+    await expect(nc({ port: echoPort, data: 'patch /x http/1.1\n\n' }, hostGuard())).rejects.toThrow(GuardError)
+    await expect(nc({ port: echoPort, data: 'MOVE /a HTTP/1.1\r\n\r\n' }, hostGuard())).rejects.toThrow('MOVE')
+    await expect(nc({ port: echoPort, data: 'PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n' }, hostGuard())).rejects.toThrow('PRI')
+    const writable = new Guard(
+      { scope: { kind: 'host', host: '127.0.0.1' }, ratePerMin: 600, allowWriteMethods: true },
+      instant
+    )
+    const result = await nc({ port: echoPort, data: pipelined }, writable)
+    expect(result.end).toBe('closed')
+  })
+
   test('needs a port for a host target', async () => {
     await expect(nc({}, hostGuard())).rejects.toThrow(GuardError)
   })

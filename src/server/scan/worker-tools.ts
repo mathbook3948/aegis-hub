@@ -48,6 +48,7 @@ export interface WorkerContext {
 export interface WorkerOutcome {
   summary: string | null
   wrappingUp: boolean
+  verdict: string | null
 }
 
 const MAX_VERDICT_TEXT = 8000
@@ -303,6 +304,34 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
     }
   }
 
+  async function local(tool: string, request: unknown, run: () => Promise<string> | string): Promise<string> {
+    const started = Date.now()
+    try {
+      const text = await run()
+      ctx.store.addAttempt({
+        scanId: ctx.scanId,
+        nodeId: ctx.intentId,
+        tool,
+        request,
+        output: text,
+        error: null,
+        durationMs: Date.now() - started
+      })
+      return text
+    } catch (error) {
+      ctx.store.addAttempt({
+        scanId: ctx.scanId,
+        nodeId: ctx.intentId,
+        tool,
+        request,
+        output: '',
+        error: describeError(error),
+        durationMs: Date.now() - started
+      })
+      throw error
+    }
+  }
+
   function exhausted<T extends { budgetExhausted: boolean }>(result: T): T {
     if (result.budgetExhausted) ctx.onBudgetExhausted()
     return result
@@ -312,7 +341,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
     name: 'curl',
     label: 'curl',
     description:
-      'Send one HTTP request inside the authorized scope, like curl -i. Requests outside it are refused. Returns the status line, the headers and the body as text.',
+      'Send one HTTP request inside the authorized scope, like curl -i. Requests outside it are refused. Returns the status line, the headers and the body as text. It cannot send the Upgrade, Transfer-Encoding, Keep-Alive or Expect headers; write such requests (WebSocket handshakes, chunked or smuggling probes) by hand with nc.',
     parameters: curlParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
@@ -428,7 +457,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
     name: 'nc',
     label: 'nc',
     description:
-      'Open one raw TCP connection to the registered target host on a port inside the scope, like nc (netcat) or telnet: optionally send data, then return what the service answers until it closes, goes quiet or the timeout ends. Use it for banners, hand-written HTTP requests that curl cannot send, and other text protocols. One call counts as one request against the rate limit.',
+      'Open one raw TCP connection to the registered target host on a port inside the scope, like nc (netcat) or telnet: optionally send data, then return what the service answers until it closes, goes quiet or the timeout ends. Use it for banners, hand-written HTTP requests that curl cannot send, and other text protocols. HTTP request lines in the data follow the same method rules as curl, so PUT, PATCH and DELETE are refused unless the target allows write methods. One call counts as one request against the rate limit.',
     parameters: ncParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {
@@ -450,9 +479,10 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
       'Run a jq filter over the saved output of an earlier request tool call, like jq. It reads the JSON in that output: the whole output for nmap, sslscan and dig, the body for curl, the RDAP JSON for whois. It sends no request to the target.',
     parameters: jqParams,
     execute: async (_id, params, signal) => {
-      const output = ctx.store.toolOutput(ctx.scanId, params.call_id)
-      const result = await jq(output, params.filter, params.raw ?? false, signal)
-      return { content: [{ type: 'text', text: cut(result) }], details: {} }
+      const text = await local('jq', params, async () =>
+        cut(await jq(ctx.store.toolOutput(ctx.scanId, params.call_id), params.filter, params.raw ?? false, signal))
+      )
+      return { content: [{ type: 'text', text }], details: {} }
     }
   }
 
@@ -463,11 +493,10 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
       'Read the full saved output of an earlier request tool call by line range, with line numbers. Use it when a result was cut. It sends no request to the target.',
     parameters: readOutputParams,
     execute: async (_id, params) => {
-      const output = ctx.store.toolOutput(ctx.scanId, params.call_id)
-      return {
-        content: [{ type: 'text', text: readOutput(params.call_id, output, params.offset, params.limit) }],
-        details: {}
-      }
+      const text = await local('read_output', params, () =>
+        readOutput(params.call_id, ctx.store.toolOutput(ctx.scanId, params.call_id), params.offset, params.limit)
+      )
+      return { content: [{ type: 'text', text }], details: {} }
     }
   }
 
@@ -478,14 +507,15 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
       'Search the full saved output of an earlier request tool call with a regular expression, like grep -n. Returns the matching lines with their line numbers; read around them with read_output. It sends no request to the target.',
     parameters: grepOutputParams,
     execute: async (_id, params) => {
-      const output = ctx.store.toolOutput(ctx.scanId, params.call_id)
-      const text = grepOutput(params.call_id, output, {
-        pattern: params.pattern,
-        ignoreCase: params.ignore_case,
-        context: params.context,
-        headLimit: params.head_limit,
-        offset: params.offset
-      })
+      const text = await local('grep_output', params, () =>
+        grepOutput(params.call_id, ctx.store.toolOutput(ctx.scanId, params.call_id), {
+          pattern: params.pattern,
+          ignoreCase: params.ignore_case,
+          context: params.context,
+          headLimit: params.head_limit,
+          offset: params.offset
+        })
+      )
       return { content: [{ type: 'text', text }], details: {} }
     }
   }
@@ -585,6 +615,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
         steps: params.steps.slice(0, MAX_VERDICT_TEXT),
         evidence: params.evidence.slice(0, MAX_VERDICT_TEXT)
       })
+      outcome.verdict = params.result
       return { content: [{ type: 'text', text: 'verification recorded' }], details: {} }
     }
   }
