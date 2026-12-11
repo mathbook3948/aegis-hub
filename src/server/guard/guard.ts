@@ -36,6 +36,7 @@ const realClock: Clock = {
 
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'POST'])
 const WRITE_METHODS = new Set(['PUT', 'PATCH', 'DELETE'])
+const REQUEST_LINE = /^[ \t]*([A-Za-z]+)[ \t]+\S+[ \t]+HTTP\/\d/gm
 const WEB_PROTOCOLS = new Set(['http:', 'https:'])
 
 export class Guard {
@@ -69,12 +70,21 @@ export class Guard {
       throw new GuardError(message('guard.origin_denied', { origin: url.origin, target: scope.origin }))
     }
     const method = rawMethod.toUpperCase()
-    if (WRITE_METHODS.has(method)) {
-      if (!this.policy.allowWriteMethods) throw new GuardError(message('guard.method_disabled', { method }))
-    } else if (!READ_METHODS.has(method)) {
+    this.checkWrite(method)
+    if (!WRITE_METHODS.has(method) && !READ_METHODS.has(method)) {
       throw new GuardError(message('guard.method_denied', { method }))
     }
     return url
+  }
+
+  checkRawRequests(data: string): void {
+    for (const [, method] of data.matchAll(REQUEST_LINE)) this.checkWrite(method.toUpperCase())
+  }
+
+  private checkWrite(method: string): void {
+    if (WRITE_METHODS.has(method) && !this.policy.allowWriteMethods) {
+      throw new GuardError(message('guard.method_disabled', { method }))
+    }
   }
 
   checkPort(port: number): void {

@@ -428,7 +428,7 @@ export function workerTools(ctx: WorkerContext, outcome: WorkerOutcome, scope: S
     name: 'nc',
     label: 'nc',
     description:
-      'Open one raw TCP connection to the registered target host on a port inside the scope, like nc (netcat) or telnet: optionally send data, then return what the service answers until it closes, goes quiet or the timeout ends. Use it for banners, hand-written HTTP requests that curl cannot send, and other text protocols. One call counts as one request against the rate limit.',
+      'Open one raw TCP connection to the registered target host on a port inside the scope, like nc (netcat) or telnet: optionally send data, then return what the service answers until it closes, goes quiet or the timeout ends. Use it for banners, hand-written HTTP requests that curl cannot send, and other text protocols. HTTP request lines in the data follow the same method rules as curl, so PUT, PATCH and DELETE are refused unless the target allows write methods. One call counts as one request against the rate limit.',
     parameters: ncParams,
     executionMode: 'sequential',
     execute: async (_id, params, signal) => {

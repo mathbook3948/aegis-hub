@@ -62,6 +62,7 @@ export async function nc(
   guard.checkPort(port)
   const data = input.data ?? ''
   if (data.length > MAX_SEND_CHARS) throw new GuardError(message('tool.data_too_long', { max: MAX_SEND_CHARS }))
+  guard.checkRawRequests(data)
   const tls = input.tls ?? (scope.kind === 'origin' && scope.origin.startsWith('https:') && port === scope.port)
   const host = socketHost(scope.host)
   const timeoutMs = Math.min(Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 100), MAX_TIMEOUT_MS)
